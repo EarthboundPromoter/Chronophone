@@ -57,7 +57,7 @@ static void mode_begin()
     hold_begin(); keys_branch_mode(true);
     log_line("branch", "branch mode on");
 }
-static bool is_mode_key(int k) { return k == 'w' || k == '8' || k == '2' || k == '4' || k == '6' || k == '5' || k == '0'; }
+static bool is_mode_key(int k) { return k == 'w' || k == '^' || k == '8' || k == '2' || k == '4' || k == '6' || k == '5' || k == '0'; }   // '^': the pad's left stick click, which is M on the map
 // once per frame while the mode is on: the checks that keep the hold, then the lease
 static void mode_frame(const KeyDrain &kd)
 {

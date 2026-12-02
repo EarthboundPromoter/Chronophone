@@ -1,14 +1,13 @@
-// keys.cpp - player input, as a note-only listener on SDL's own event watch (SDL is inside the game's
-// lime.ndll, which exports it). Keyboard, gamepad and mouse presses are seen above the device, as the game
-// receives them. The listener only writes the event into a small ring; the pump drains it once per frame:
-// any press stops speech, and a mod key becomes an action. Nothing is withheld from the game, so the mod's
-// keys are keys the game does not read.
+// keys.cpp - player input, as a listener on SDL's own event watch (SDL is inside the game's lime.ndll, which
+// exports it). Keyboard, gamepad and mouse presses are seen above the device, as the game receives them. The
+// listener writes the event into a small ring; the pump drains it once per frame: any press stops speech, and a
+// mod key becomes an action. Nothing is withheld from the game but the gamepad's right stick (THE GAMEPAD,
+// below), so the mod's keys are keys the game does not read.
 //
 // Mod keys (following Words of Power, SKALD and the Citizen Sleeper mods): Z repeats the current line,
 // left bracket and right bracket walk the speech history back and forward, backslash returns to the newest
-// line. On a gamepad: left stick click repeats, left and right trigger walk back and forward, right stick
-// click returns to the newest line. While a text field is active the mod's keys and pad chords are suspended,
-// because every character key types there.
+// line. While a text field is active the mod's keys and its gamepad inputs are suspended, because every
+// character key types there.
 //
 // A mod key fires only with exactly the modifiers its binding names: a plain key never fires while Ctrl, Shift,
 // Alt or the Windows key is held (Ctrl+Z and Alt+F4 are the system's), and a binding may name a chord such as
@@ -19,11 +18,28 @@
 // order as one line; 1 to 6 a quick check of the allies in battle (the hero faces on the mission map), Ctrl+1 to
 // Ctrl+6 of the enemies; E Encyclopedias and P Particles wherever the game draws that counter; Ctrl+C on the map
 // reads the seed and copies it; F2 to F4 the dialogue history; Home, End, Ctrl+Home, Ctrl+End the selection's
-// panel; M the map's branch mode. On a gamepad the two stick clicks double as holds: with the left stick held
-// in, the triggers step the selection's panel (as Home and End) and a right stick click reads its top line; with
-// the right stick held in, the left trigger steps the allies' quick check (on the map the hero faces) and the
-// right trigger the enemies' (on the map the counters), and a left stick click reads the turn order in battle
-// (elsewhere the panel's top line). A stick click on its own acts when it is let go.
+// panel; M the map's branch mode.
+//
+// THE GAMEPAD (the owner's scheme, 2026-12-02; every mapping is one line of pad_binds below). The right stick
+// up and down, and the left and right trigger, step the selection's panel: the line before and the next line,
+// as Home and End. The right stick click repeats the current line, as Z. The left stick click reads the turn
+// order in battle, as T, and turns the mission map's branch mode on and off, as M; elsewhere it does nothing
+// (the readers decide which, from where the player is). Right stick left and right do nothing. Off the pad: the
+// speech history, the dialogue history, the quick checks and hero faces, the counters, instability, the panel's
+// top and bottom jumps, the seed, and every chord. A click acts when pressed. The right stick steps once per
+// push: past half way, the stronger axis deciding a diagonal, and again only after it has come back near the
+// centre; holding it does not repeat. A trigger steps once per press: past half way, and again after it is let go.
+//
+// THE RIGHT STICK IS TAKEN FROM THE GAME (owner, 2026-12-02). The game reads the right stick as a fourth set of
+// directions (Flixel's ids 38 to 41) and would move its selection with it. The game hears a pad only through
+// SDL's game controller events (lime's Gamepad, under OpenFL's GameInput, under Flixel), so the listener below,
+// the one place where the mod changes what the game receives, notes each right stick motion (controller axes 2
+// and 3) with its real value and then sets the event's value to the centre before SDL queues it. The game sees
+// a right stick that never leaves the centre, in every direction; if a direction was held when the mod started,
+// the next motion lets it go. It cannot send the game anything: the value only ever becomes the centre. If the
+// mod's update stops, the listener still centres the right stick, which then does nothing at all; the d-pad and
+// the left stick still move. The raw joystick events beside the controller events are left alone: the game does
+// not read them.
 #include "mod.h"
 #include <ctype.h>
 
@@ -41,7 +57,7 @@
 // does, and the default key. The whole scheme is provisional (the owner redesigns it after the first build): a
 // key is changed in the settings file, or its default here, and nowhere else. The readers never see the real
 // key: they are handed the action's letter (the letter after ACT_READER_KEY), whatever key is bound to it.
-// The gamepad chords are the block marked PAD CHORDS in keys_drain below, the only other place.
+// The gamepad has its own table, pad_binds, just below this one.
 struct Bind { const char *name; int action; char key[32]; int sym; const char *help; int mods; };
 static Bind binds[] = {
     { "key_repeat",            ACT_REPEAT,           "z",  0, "repeat the current line" },
@@ -74,6 +90,24 @@ static Bind binds[] = {
     { "key_panel_jump_bottom", ACT_READER_KEY + '}', "ctrl+end", 0, "panel review: the bottom line" },
     { "key_map_branch_mode",   ACT_READER_KEY + 'w', "m",  0, "mission map: branch mode on and off. In the mode the arrows browse the routes ahead of the party (up and down between branches, right deeper, left back), select puts the game's cursor on the node and leaves the mode, Escape or this key leaves without moving" },
 };
+
+// THE ONE PLACE FOR THE MOD'S GAMEPAD INPUTS (the owner's scheme, 2026-12-02). Each line: the input's name and
+// what it does, 0 for nothing. Not in the settings file. Every other input of the pad is the game's, untouched: A, B, X, Y, the shoulders, Back, Start, the d-pad and the left stick (in the
+// branch mode the d-pad, A and B are read by the mod instead: branch_pad_of). The right stick is the mod's alone.
+struct PadBind { const char *name; int action; };
+enum { PAD_LEFT_CLICK, PAD_RIGHT_CLICK, PAD_LEFT_TRIGGER, PAD_RIGHT_TRIGGER, PAD_RIGHT_UP, PAD_RIGHT_DOWN, PAD_RIGHT_LEFT, PAD_RIGHT_RIGHT, PAD_INPUTS };
+static const PadBind pad_binds[PAD_INPUTS] = {
+    { "left stick click",  ACT_READER_KEY + '^' },   // battle: the turn order (T); mission map: branch mode on and off (M); elsewhere nothing
+    { "right stick click", ACT_REPEAT },             // repeat the current line (Z)
+    { "left trigger",      ACT_READER_KEY + '<' },   // the selection's panel: the line before (Home)
+    { "right trigger",     ACT_READER_KEY + '>' },   // the selection's panel: the next line (End)
+    { "right stick up",    ACT_READER_KEY + '<' },   // the selection's panel: the line before (Home)
+    { "right stick down",  ACT_READER_KEY + '>' },   // the selection's panel: the next line (End)
+    { "right stick left",  0 },                      // nothing (owner, 2026-12-02: the speech history is off the pad); still kept from the game
+    { "right stick right", 0 },                      // nothing; still kept from the game
+};
+#define PAD_HALF 16000      // a stick or trigger past this (of 32767) is pushed
+#define PAD_QUARTER 8000    // the right stick back under this is near the centre again: the next push steps
 enum { KMOD_C = 1, KMOD_S = 2, KMOD_A = 4 };
 // the modifiers a binding names before its key: "ctrl+home", "shift+f5", "ctrl+alt+x"; returns the key part
 static const char *mods_of(const char *v, int &mods)
@@ -125,6 +159,7 @@ static Ev ring[256]; static volatile long ring_w; static long ring_r;
 static CRITICAL_SECTION ring_cs;
 static void (*sdl_add_watch)(int (*)(void *, void *), void *);
 static int (*sdl_set_clip)(const char *);
+static void *(*sdl_ctrl_of)(int);             // SDL_GameControllerFromInstanceID: is this joystick also open as a game controller?
 
 static void put(unsigned type, int a, int b, int c = 0)
 {
@@ -158,17 +193,24 @@ static int branch_pad_of(int button)
 }
 
 
+// SDL calls this for every event it is about to queue, on the thread that raises it, with the very event it then
+// queues. It notes the event in the ring, and changes one thing only: a game controller's right stick (axes 2 and
+// 3) goes on to the queue, and so to the game, at the centre (THE RIGHT STICK IS TAKEN FROM THE GAME, at the top).
 static int watch(void *, void *ev)
 {
-    unsigned type = *(unsigned *)ev; const unsigned char *b = (const unsigned char *)ev;
+    unsigned type = *(unsigned *)ev; unsigned char *b = (unsigned char *)ev;
     switch (type) {
     case SDL_WINDOWEVENT: if (b[12] == 13) put(type, 13, 0); break;               // the window lost the keyboard: the branch mode ends
     case SDL_KEYDOWN: put(type, *(int *)(b + 20), b[13], *(unsigned short *)(b + 24)); break;   // keycode, repeat flag, modifiers held
     case SDL_MOUSEBUTTONDOWN: put(type, 0, 0); break;
-    case SDL_JOYBUTTONDOWN: put(type, b[12], 0); break;
-    case SDL_JOYHATMOTION: if (b[13]) put(type, b[13], 0); break;                 // a d-pad direction pressed
-    case SDL_CONTROLLERBUTTONDOWN: case SDL_CONTROLLERBUTTONUP: put(type, b[12], 0); break; // button
-    case SDL_CONTROLLERAXISMOTION: case SDL_JOYAXISMOTION: put(type, b[12], *(short *)(b + 16)); break; // axis, value
+    case SDL_JOYBUTTONDOWN: put(type, b[12], 0, *(int *)(b + 8)); break;           // button, -, the joystick
+    case SDL_JOYHATMOTION: if (b[13]) put(type, b[13], 0, *(int *)(b + 8)); break; // a d-pad direction pressed, -, the joystick
+    case SDL_JOYAXISMOTION: put(type, b[12], *(short *)(b + 16), *(int *)(b + 8)); break;   // axis, value, the joystick
+    case SDL_CONTROLLERBUTTONDOWN: put(type, b[12], 0); break;                     // button
+    case SDL_CONTROLLERAXISMOTION:                                                  // axis, value
+        put(type, b[12], *(short *)(b + 16));
+        if (b[12] == 2 || b[12] == 3) *(short *)(b + 16) = 0;                      // the right stick: the mod's; the game gets the centre
+        break;
     }
     return 1;
 }
@@ -179,6 +221,7 @@ bool keys_install()
     for (auto &b : binds) { if (!b.sym) b.sym = sym_of(b.key); mods_of(b.key, b.mods); }
     *(void **)&sdl_add_watch = GetProcAddress(g.real, "SDL_AddEventWatch");
     *(void **)&sdl_set_clip = GetProcAddress(g.real, "SDL_SetClipboardText");
+    *(void **)&sdl_ctrl_of = GetProcAddress(g.real, "SDL_GameControllerFromInstanceID");
     if (!sdl_add_watch) return false;
     sdl_add_watch(watch, 0);
     return true;
@@ -188,10 +231,15 @@ bool keys_install()
 // thread (the pump), as UTF-8; false when SDL has no such call or refuses
 bool keys_set_clipboard(const char *utf8) { return sdl_set_clip && sdl_set_clip(utf8) == 0; }
 
+static int mag(int x, int y) { if (x < 0) x = -x; if (y < 0) y = -y; return x > y ? x : y; }   // how far a stick is out: its stronger axis
+
 void keys_drain(KeyDrain &out, bool text_entry_active)
 {
-    static bool axis_down[2][8]; static bool stick_held[2], stick_chord[2];   // [0] left stick click, [1] right
+    static bool ls_out[2], trig_down[2], rs_out, raw_out[8];   // pushed: the left stick's two axes, the triggers, the right stick, a raw joystick's axes
+    static int rs_x, rs_y;                                      // the right stick as last seen
     out.any_input = false; out.cancel = false; out.focus_lost = false;
+    bool rs_moved = false; int rs_peak = 0, peak_x = 0, peak_y = 0;
+    auto pad = [&](int i) { if (!text_entry_active && pad_binds[i].action) out.actions.push_back(pad_binds[i].action); };   // a pad input's action, if it has one
     for (;;) {
         Ev e;
         EnterCriticalSection(&ring_cs);
@@ -215,42 +263,55 @@ void keys_drain(KeyDrain &out, bool text_entry_active)
             if (branch_keys && !held && branch_key_of(sym)) { out.actions.push_back(ACT_READER_KEY + branch_key_of(sym)); continue; }   // the branch mode's own keys
             for (auto &bd : binds) if (bd.sym == sym && bd.mods == held) { out.actions.push_back(bd.action); break; }   // the table at the top of this file: the key with exactly its modifiers
         } else if (e.type == SDL_CONTROLLERBUTTONDOWN) {
+            // THE GAMEPAD's buttons (the table pad_binds at the top): the two stick clicks, on press. While a text
+            // field is open the pad does nothing of the mod's, like the keyboard's mod keys; a press still stops speech.
             out.any_input = true;
             if (e.a == 1) out.cancel = true;                                      // the pad's B: the game's cancel
-            if (branch_keys && !text_entry_active && branch_pad_of(e.a)) out.actions.push_back(ACT_READER_KEY + branch_pad_of(e.a));   // the branch mode's own keys on the pad: d-pad, A, B
-            // PAD CHORDS: this block, the button-up block and the trigger block below are the gamepad's whole scheme
-            // (Q7-KEYS: mapped by the same test as the keyboard). While a text field is open they do nothing, like the
-            // keyboard's mod keys. Left stick held: the selection's panel (the keyboard's Home, End and Ctrl+Home, which
-            // have no pad button). Right stick held: the quick checks (the triggers step the allies' and the enemies'
-            // places, on the map the hero faces and the counters) and the turn order.
-            if ((e.a == 7 || e.a == 8) && !text_entry_active) {                   // a stick click: alone it acts on release; held, it changes what the triggers and the other click do
-                int me = e.a - 7, other = 1 - me;
-                // left held, then the right click: the panel's top line (Ctrl+Home); right held, then the left click: the
-                // turn order in battle, the panel's top line elsewhere (the readers decide)
-                if (stick_held[other]) { out.actions.push_back(ACT_READER_KEY + (me == 1 ? '{' : '^')); stick_chord[other] = true; stick_chord[me] = true; }
-                else stick_chord[me] = false;
-                stick_held[me] = true;
+            if (text_entry_active) continue;
+            if (branch_keys && branch_pad_of(e.a)) out.actions.push_back(ACT_READER_KEY + branch_pad_of(e.a));   // the branch mode's own keys on the pad: d-pad, A, B
+            else if (e.a == 7 || e.a == 8) pad(e.a == 7 ? PAD_LEFT_CLICK : PAD_RIGHT_CLICK);
+        } else if (e.type == SDL_CONTROLLERAXISMOTION) {
+            int axis = e.a, v = e.b;
+            if (axis == 2 || axis == 3) {                                         // the right stick: read once the ring is empty, below
+                if (axis == 2) rs_x = v; else rs_y = v;
+                rs_moved = true;
+                if (mag(rs_x, rs_y) > rs_peak) { rs_peak = mag(rs_x, rs_y); peak_x = rs_x; peak_y = rs_y; }
+            } else if (axis == 4 || axis == 5) {                                  // a trigger: past half way is a press; it presses again after it is let go
+                bool down = v > PAD_HALF;
+                if (down && !trig_down[axis - 4]) { out.any_input = true; pad(PAD_LEFT_TRIGGER + axis - 4); }
+                trig_down[axis - 4] = down;
+            } else if (axis == 0 || axis == 1) {                                  // the left stick, the game's: a push past half way stops speech
+                bool down = v > PAD_HALF || v < -PAD_HALF;
+                if (down && !ls_out[axis]) out.any_input = true;
+                ls_out[axis] = down;
             }
-        } else if (e.type == SDL_CONTROLLERBUTTONUP) {
-            if (e.a == 7 || e.a == 8) {
-                int me = e.a - 7;
-                if (stick_held[me] && !stick_chord[me] && !text_entry_active) { out.any_input = true; out.actions.push_back(me == 0 ? ACT_REPEAT : ACT_HISTORY_NEWEST); }
-                stick_held[me] = false;
-            }
-        } else if (e.type == SDL_CONTROLLERAXISMOTION || e.type == SDL_JOYAXISMOTION) {
-            int kind = e.type == SDL_CONTROLLERAXISMOTION ? 0 : 1, axis = e.a & 7;
-            bool down = e.b > 16000 || e.b < -16000;
-            if (down && !axis_down[kind][axis]) {                                 // a stick or trigger pushed past half way
-                out.any_input = true;
-                if (kind == 0 && (axis == 4 || axis == 5) && !text_entry_active) { // left trigger back, right trigger forward
-                    bool fwd = axis == 5;
-                    if (stick_held[0]) { out.actions.push_back(ACT_READER_KEY + (fwd ? '>' : '<')); stick_chord[0] = true; }      // the panel's next line, the line before
-                    else if (stick_held[1]) { out.actions.push_back(ACT_READER_KEY + (fwd ? ')' : '(')); stick_chord[1] = true; } // the next enemy place (map: counters), the next ally place (map: hero face)
-                    else out.actions.push_back(fwd ? ACT_HISTORY_NEXT : ACT_HISTORY_PREV);
-                }
-            }
-            axis_down[kind][axis] = down;
+        } else if (e.type == SDL_JOYBUTTONDOWN || e.type == SDL_JOYHATMOTION || e.type == SDL_JOYAXISMOTION) {
+            // A raw joystick event. SDL raises one beside every controller event of a pad it knows as a game
+            // controller; for such a pad the controller event is the one read (a raw trigger rests at one end of its
+            // axis, so its raw release would look like a push and cut speech off). A joystick that is not a game
+            // controller, which the game cannot read, only stops speech, as any press does.
+            if (sdl_ctrl_of && sdl_ctrl_of(e.c)) continue;
+            if (e.type != SDL_JOYAXISMOTION) { out.any_input = true; continue; }
+            int axis = e.a & 7, m = mag(e.b, 0);
+            if (!raw_out[axis] && m > PAD_HALF) { raw_out[axis] = true; out.any_input = true; }
+            else if (raw_out[axis] && m < PAD_QUARTER) raw_out[axis] = false;
         } else out.any_input = true;
+    }
+    // The right stick, once the ring is empty: SDL sends its two axes as two events, so a diagonal is read with
+    // both and the stronger axis decides it. A push past half way steps once (and stops speech, sideways too); it
+    // steps again only after it has come back under a quarter. A push and return inside one slow frame counts too,
+    // read at the furthest point the frame saw.
+    if (rs_moved) {
+        int m = mag(rs_x, rs_y);
+        if (!rs_out) {
+            int x = m > PAD_HALF ? rs_x : peak_x, y = m > PAD_HALF ? rs_y : peak_y;
+            if (mag(x, y) > PAD_HALF) {
+                int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+                int i = ay >= ax ? (y < 0 ? PAD_RIGHT_UP : PAD_RIGHT_DOWN) : (x < 0 ? PAD_RIGHT_LEFT : PAD_RIGHT_RIGHT);
+                rs_out = true; out.any_input = true; pad(i);
+            }
+        }
+        if (rs_out && m < PAD_QUARTER) rs_out = false;
     }
 }
 

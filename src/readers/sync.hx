@@ -10,9 +10,9 @@
 // each key's internal letter, whatever key the player bound: "i" instability; "t" the turn order; "A" to "F" the
 // quick check of places 1 to 6 (allies in battle, the hero faces on the map), "G" to "L" the enemies' places;
 // "e" Encyclopedias, "$" Particles; "s" the seed (Ctrl+C on the map); "p", "n", "m" the dialogue history; "w" and
-// the branch mode's own keys; "<", ">", "{", "}" the panel review. The pad's chords: "(" and ")" step the allies'
-// and the enemies' places (on the map the hero faces and the counters), "^" the turn order in battle and the
-// panel's top line elsewhere.
+// the branch mode's own keys; "<", ">", "{", "}" the panel review. The pad (owner's scheme, 2026-12-02) sends
+// "<" and ">" for its right stick and triggers, and "^" for its left stick click: the turn order in battle, the
+// branch mode on and off on the mission map (as "w"), nothing elsewhere.
 tba_SupplyChrome = Type.resolveClass("timegame.ui.SupplyChrome"); tba_BookChrome = Type.resolveClass("timegame.ui.BookChrome");
 // E and P: the counter wherever the game draws it (the mission map's two boxes, the Particles beside the Break menu,
 // a vendor's), as drawn ("126 Particles"); elsewhere "not shown here"
@@ -27,14 +27,6 @@ tba_counterKey = function(books) {
     w = t;
   }
   var out = [w == "" ? ["I", "key", "word", (books ? "Encyclopedias" : "Particles") + " not shown here", ""] : ["I", "key", "text", w, ""]]; out;
-};
-// the pad's quick-check steps: each press the next place (1 to 6, round again), starting at 1 after a pause
-tba_qcPadSide = 0; tba_qcPadN = 0; tba_qcPadAt = -99999;
-tba_qcPadStep = function(side) {
-  var now = FlxG.game.ticks;
-  if (side != tba_qcPadSide || now - tba_qcPadAt > 5000) tba_qcPadN = 0;
-  tba_qcPadSide = side; tba_qcPadAt = now; tba_qcPadN = tba_qcPadN % 6 + 1;
-  tba_qcPadN;
 };
 tba_key = function(k) {
   var r = [];
@@ -56,12 +48,9 @@ tba_key = function(k) {
   else if (k == "w" || k == "8" || k == "2" || k == "4" || k == "6" || k == "5" || k == "0") r = tba_brKey(k);      // the mission map's branch mode: its toggle, and in the mode the arrows, select and cancel
   else if (k == "<" || k == ">" || k == "{" || k == "}") r = tba_prKey(fst, k);
   else if (k == "t" || (k == "^" && inBattle)) r = inBattle ? tba_orderLine(b) : [["I", "key", "word", "No turn order here", ""]];
-  else if (k == "^") r = tba_prKey(fst, "{");
+  else if (k == "^" && onMap) r = tba_brKey("w");      // the pad's left stick click on the map: M (elsewhere outside battle it says nothing)
   else if (k == "e" || k == "$") r = tba_counterKey(k == "e");
   else if (k == "s") r = onMap ? tba_seedKey(fst) : [["I", "key", "word", "No seed here", ""]];
-  else if (k == "(" && onMap) r = tba_mapFaceLine(fst, tba_qcPadStep(3));
-  else if (k == ")" && onMap) { var cw = tba_mapCounters(fst, false); r.push(["I", "key", "text", cw.length == 0 ? "Nothing shown" : cw.join(", "), ""]); }
-  else if (k == "(" || k == ")") r = inBattle ? tba_quickLine(b, k == "(" ? 1 : 2, tba_qcPadStep(k == "(" ? 1 : 2)) : [["I", "key", "word", "No battle", ""]];
   else if (qa >= 0 && k.length == 1) r = inBattle ? tba_quickLine(b, 1, qa + 1) : (onMap ? tba_mapFaceLine(fst, qa + 1) : [["I", "key", "word", "No party shown here", ""]]);
   else if (qe >= 0 && k.length == 1) r = inBattle ? tba_quickLine(b, 2, qe + 1) : [["I", "key", "word", "No enemies here", ""]];
   r;
