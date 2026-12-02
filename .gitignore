@@ -1,0 +1,9 @@
+# built, not tracked
+build/
+package/
+*.obj
+*.exp
+*.pdb
+*.ilk
+__pycache__/
+src/exports.inc

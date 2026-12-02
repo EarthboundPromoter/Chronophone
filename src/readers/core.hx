@@ -1,0 +1,932 @@
+// readers/core.hx - THE CORE AND MENUS: labels, menus and titles, the screens that keep their own selection, pages,
+// dialogue and its history, help lines, the general pointer reader, tooltips, context and detail lines, the focus
+// reader, text entry.
+//
+// One of the mod's reader files, split by area from the single readers.hx (Q7-R, 2026-12-01). The library runs
+// every file through the game's own script interpreter in the order of manifest.txt. The functions are globals,
+// so any file may call any other's. The HOUSE RULES at the top of core.hx bind every file. Each file ends with
+// "tba ok", so the library can tell that it ran to its end.
+
+// readers.hx - the mod's readers: what the game shows, read from its live objects by name.
+//
+// This file is run once at start by the game's own compiled-in script interpreter. It defines the functions the
+// pump calls. The readers only read; they never set a field or call a method that changes the game.
+// tba_sync is called at the end of a frame in which something happened (a hook's note or player input).
+// It looks at what now has the selection, compares it with what was last spoken, and returns records for the
+// composer: each record is [mode, why, type, text, icons, type, text, icons, ...]. Mode "I" is focus speech
+// (it interrupts), "Q" is queued, "C" is a control record for the pump. Parts are typed and uncleaned: the
+// composer does the cleanup and the joining.
+//
+// HOUSE RULES FOR THIS FILE, learned from the interpreter version the game ships:
+// 1. Never start a statement with "[": it is read as an index into the statement before it. Name the array first.
+// 2. Do not rely on try and catch for the interpreter's own errors (an unknown name, a parse error); the
+//    library catches those and logs them in words.
+// 3. No "return" statements anywhere. In the interpreter version the game ships, a
+// function that leaves through "return" does not unwind its local variables, and they later overwrite
+// same-named variables of its caller. Every function here ends with its result as its last expression.
+
+tba_Chrome = Type.resolveClass("timegame.ui.Chrome");
+tba_Label = Type.resolveClass("timegame.ui.Label");
+tba_Dialog = Type.resolveClass("timegame.ui.Dialog");
+tba_Slider = Type.resolveClass("timegame.ui.Slider");
+tba_Tooltip = Type.resolveClass("timegame.ui.Tooltip");
+tba_FlxText = Type.resolveClass("flixel.text.FlxText");
+tba_UIElement = Type.resolveClass("timegame.ui.UIElement");
+tba_debug = false;      // dev: set true through the bridge to log every look
+
+tba_cn = function(o) {
+  var r = "";
+  if (o != null) { var c = Type.getClass(o); if (c != null) r = Type.getClassName(c); }
+  r;
+};
+tba_trim = function(s) { s == null ? "" : StringTools.trim(s); };
+
+// ---- text of a label, and the images of the icons drawn inside it ----
+tba_lt = function(l) {
+  var r = "";
+  if (l != null) {
+    if (Std.is(l, tba_Label)) {
+      var t = null;
+      if (l._typeWriterLength != null) t = l.typewriterText;      // a page being typed out: the whole page
+      if (t == null && l.text != null) t = l.text.text;
+      if (t != null) r = t;
+    } else if (Std.is(l, tba_FlxText)) { if (l.text != null) r = l.text; }
+  }
+  r;
+};
+tba_li = function(l) {
+  var r = "";
+  if (l != null && Std.is(l, tba_Label) && l._icons != null) {
+    var a = [];
+    for (s in l._icons) if (s != null && s.frameName != null) a.push(s.frameName + "@" + (s.data == null ? -1 : Std.int(s.data) - 1));
+    r = a.join(",");
+  }
+  r;
+};
+// a label's text, with the word for an infinity sign the game draws inside it as a picture ("turns" after the sign)
+tba_ltx = function(l) {
+  var t = tba_lt(l); var inf = false; var ms = l == null ? null : Reflect.field(l, "members");
+  if (ms != null) for (g in ms) if (g != null && Reflect.field(g, "members") != null) for (m in g.members) if (m != null && m.visible != false && Reflect.field(m, "animation") != null && m.animation.frameName != null && Std.string(m.animation.frameName).indexOf("infinity") == 0) inf = true;
+  inf ? "infinite " + t : t;
+};
+tba_has = function(l) { l != null && tba_trim(tba_lt(l)) != ""; };
+
+// the children of a UI element (a Flixel group), as an array
+tba_kids = function(o) {
+  var r = [];
+  if (o != null) { var ch = Reflect.field(o, "children"); if (ch != null && ch.members != null) r = ch.members; }
+  r;
+};
+
+// every label inside a UI element, in the game's own order (children first to last, nested elements in place)
+tba_gather = function(o, acc, depth) {
+  if (o != null && depth <= 6 && Reflect.field(o, "exists") != false && Reflect.field(o, "visible") != false) {
+    if (Std.is(o, tba_Label) && tba_has(o)) acc.push(o);
+    for (k in tba_kids(o)) tba_gather(k, acc, depth + 1);
+  }
+  acc;
+};
+// a battle skill sub-menu (Four Pillars, Direct) draws no title of its own: on opening it the row that opened it
+// is named as its title (coordinator default 2026-12-01; menu titles are on by default)
+tba_isSubMenu = function(b, c) {
+  var subs = b == null ? null : Reflect.field(b, "skillSubChromes"); var r = false;
+  if (subs != null) { var k = Std.string(Type.typeof(subs)); if (k == "TClass(Array)") { for (x in subs) if (x == c) r = true; } else if (Reflect.field(subs, "members") != null) { for (x in subs.members) if (x == c) r = true; } }
+  r;
+};
+// S40 (Q7-4): a row of a sub-menu filled during battle with another fighter's skills (Direct, Command, Instruct,
+// Order Imp, Deja Vu): the owner, from the child skill's own character, when it is not the acting hero: "Maul,
+// Khaled's". The children are the parent skill's cached sub-menu list (Skill._subMenuSkills), matched by name.
+tba_subOwner = function(c, text) {
+  var b = Reg.getBattleState(); var r = "";
+  if (b != null && tba_isSubMenu(b, c) && b.selectedCharacter != null) {
+    var ps = Reflect.field(b, "selectedSkill"); var kids = ps == null ? null : Reflect.field(ps, "_subMenuSkills"); var tn = tba_trim(text);
+    if (kids != null) for (k in kids) if (r == "" && k != null && Reflect.field(k, "get_name") != null && tba_trim(Std.string(k.get_name())) == tn) {
+      var ow = Reflect.field(k, "character");
+      if (ow != null && ow != b.selectedCharacter && Reflect.field(ow, "battleEffects") != null) r = tba_name(ow) + "'s";
+    }
+  }
+  r;
+};
+tba_subTitle = function(rec, c) {
+  var b = Reg.getBattleState();
+  if (b != null && b.skillChrome != null && tba_isSubMenu(b, c) && b.skillChrome.optionList.length > 0) {
+    var si = b.skillChrome.selectedOption; if (si < 0) si = 0;
+    var t = si < b.skillChrome.optionList.length ? tba_trim(tba_lt(b.skillChrome.optionList[si])) : "";
+    if (t != "") { rec.push("title"); rec.push(t); rec.push(""); }
+  }
+  0;
+};
+// a dimmed battle skill row whose effect the acting hero carries: a stance being held (the game only dims the row)
+// S34: the two marks a skill row draws beside its name with no word: the bonus-action picture and the picture
+// of a skill that opens a menu of further skills. (The skill-type badge beside them is not said here.)
+tba_rowPics = function(o) {
+  var r = [];
+  if (Reg.getBattleState() != null) for (k in tba_kids(o)) if (tba_shown(k) && !Std.is(k, tba_Label)) for (k2 in [k].concat(tba_kids(k))) if (tba_shown(k2)) {
+    var fn = Reflect.field(k2, "frameName"); fn = fn == null ? "" : Std.string(fn);
+    var rw = fn == "" ? null : tba_mechGet("row:" + fn, "say", null);      // the "row:" entries of the mechanics table (mechanics.hx)
+    if (rw != null && r.indexOf(rw) < 0) r.push(rw);
+  }
+  r;
+};
+// a row's "bonus action" mark is dropped again when the description read after it opens with the same words
+tba_rowPicDedup = function(out) {
+  for (rec in out) if (rec != null && rec.length > 2 && rec[0] != "C") {
+    var at = -1; var dup = false; var i = 2;
+    while (i + 2 < rec.length + 1) { if (rec[i] == "state" && rec[i + 1] == "bonus action") at = i; else if (at >= 0 && rec[i + 1] != null && Std.string(rec[i + 1]).toLowerCase().indexOf("bonus action") == 0) dup = true; i += 3; }
+    if (at >= 0 && dup) rec.splice(at, 3);
+  }
+  0;
+};
+tba_heldStance = function(c, text) {
+  var b = Reg.getBattleState(); var r = false;
+  var info = b == null || Reflect.field(b, "infoText") == null ? "" : tba_trim(tba_lt(b.infoText));
+  if (b != null && StringTools.startsWith(info, "Stance") && (c == b.skillChrome || tba_isSubMenu(b, c)) && b.selectedCharacter != null) for (n in tba_fxList(b.selectedCharacter.battleEffects)) if (n == tba_trim(text)) r = true;
+  r;
+};
+// the same, leaving out what sits inside an effect picture row (its stack numbers)
+tba_gatherNoFx = function(o, acc, depth) {
+  if (o != null && depth <= 6 && Reflect.field(o, "exists") != false && Reflect.field(o, "visible") != false && tba_cn(o).indexOf("EffectIcon") < 0) {
+    if (Std.is(o, tba_Label) && tba_has(o)) acc.push(o);
+    for (k in tba_kids(o)) tba_gatherNoFx(k, acc, depth + 1);
+  }
+  acc;
+};
+// ---- a menu's title labels: its title and small title ----
+tba_titleLabel = function(t) {
+  var r = null;
+  if (t != null) { if (Std.is(t, tba_Label)) r = t; else { r = Reflect.field(t, "titleText"); if (r == null) { var tg = tba_gather(t, [], 0); if (tg.length > 0) r = tg[0]; } } }
+  r;
+};
+
+// ---- what frames a control: the titles of the control and of every container around it, outermost first.
+// Each entry is a label; an entry is spoken once, when the selection first comes inside it.
+tba_chain = function(o) {
+  var chain = [];
+  var p = o; var depth = 0;
+  while (p != null && depth < 8) {
+    if (Std.is(p, tba_Chrome) && !Std.is(p, tba_Dialog)) {     // (a dialogue box's speaker line is said by the dialogue reader)
+      var st = tba_titleLabel(p.smallTitle);
+      if (tba_has(st)) chain.unshift(st);
+      var t = tba_titleLabel(p.title);
+      if (tba_has(t)) chain.unshift(t);
+    }
+    // a heading label placed just before this control among its parent's children ("Text Speed" above its row)
+    var par = Reflect.field(p, "parent");
+    var sib = tba_kids(par);
+    // (a dialogue box's own page is not a heading for the choice under it: the dialogue reader has said it)
+    if (sib.length > 0 && !Std.is(par, tba_Dialog)) {
+      var i = sib.indexOf(p);
+      var heads = []; var hi = i - 1;
+      while (hi >= 0 && heads.length < 3 && Std.is(sib[hi], tba_Label)) { if (tba_has(sib[hi])) heads.unshift(sib[hi]); hi--; }
+      chain = heads.concat(chain);
+    }
+    p = par; depth++;
+  }
+  chain;
+};
+
+// ---- state kept between syncs ----
+tba_spokenChain = [];     // title labels already spoken for the current place
+tba_focus = null;         // the control that last had the selection
+tba_item = null;          // the option object last spoken
+tba_itemKey = "";         // its text and state as spoken
+tba_front = null;         // the front screen at the last sync
+tba_preKey = "";         // the key of the arrival lines last said by a screen reader
+tba_settle = 0;           // frames left to keep looking after an event that found nothing selected
+
+tba_live = function(c) { c != null && c.exists && c.alive && c.visible; };
+
+// is this UI element part of the given screen (and not of a screen underneath it)?
+tba_groupHas = function(g, target, depth) {
+  var found = false;
+  var m = Reflect.field(g, "members");
+  if (m != null) {
+    if (m.indexOf(target) >= 0) found = true;
+    else if (depth > 0) for (k in m) if (!found && k != null && Reflect.field(k, "members") != null && !Std.is(k, tba_UIElement) && tba_groupHas(k, target, depth - 1)) found = true;
+  }
+  found;
+};
+tba_inState = function(st, c) {
+  var top = c; var d = 0;
+  while (top.parent != null && d < 8) { top = top.parent; d++; }
+  tba_groupHas(st, top, 2);
+};
+
+// the focused menu of the front screen (the newest, if the screen has several), or null.
+// First the menus found directly in the front screen. Failing that, a focused menu that is not part of any
+// screen underneath it either (a menu a widget keeps in its own group, such as a reward's confirm menu).
+tba_focusedChrome = function(st) {
+  var r = null;
+  for (c in Chrome.currentChromes) if (c.hasInputFocus && tba_live(c) && !Std.is(c, tba_Dialog) && !Std.is(c, tba_Tooltip) && tba_inState(st, c)) r = c;
+  if (r == null) {
+    for (c in Chrome.currentChromes) if (c.hasInputFocus && tba_live(c) && !Std.is(c, tba_Dialog) && !Std.is(c, tba_Tooltip)) {
+      var under = false; var ps = Reflect.field(st, "_parentState"); var depth = 0;
+      while (ps != null && depth < 6) { if (tba_inState(ps, c)) under = true; ps = Reflect.field(ps, "_parentState"); depth++; }
+      if (!under) r = c;
+    }
+  }
+  r;
+};
+// a slider with the selection, among the children of the front screen's menus, or null
+tba_focusedSlider = function(st) {
+  var r = null;
+  for (c in Chrome.currentChromes) if (r == null && tba_live(c))
+    for (k in tba_kids(c)) if (r == null && k != null && Std.is(k, tba_Slider) && k.hasInputFocus && tba_inState(st, c)) r = k;
+  r;
+};
+
+// parts for a box of labels: the first is the name, the rest are its lines; the result is the box's text as a key
+// a box's labels and its meaningful pictures, in the game's own order. The pictures are the ones whose image
+// name carries the meaning: skill-type icons (si_), effect icons (ei_), the level badge and the lock.
+tba_gatherBox = function(o, acc, depth) {
+  if (o != null && depth <= 6 && Reflect.field(o, "exists") != false && Reflect.field(o, "visible") != false) {
+    if (Std.is(o, tba_Label) && tba_has(o)) acc.push(o);
+    else {
+      var fn = Reflect.field(o, "frameName");
+      if (fn != null && (fn.substr(0, 3) == "si_" || fn.substr(0, 3) == "ei_" || fn.substr(0, 6) == "level_" || fn.substr(0, 5) == "dist_" || fn == "lock.png")) acc.push(o);
+    }
+    // (inside a label only further labels count: a label's own child pictures are its inline icons, already in its text)
+    for (k in tba_kids(o)) if (!Std.is(o, tba_Label) || Std.is(k, tba_Label)) tba_gatherBox(k, acc, depth + 1);
+  }
+  acc;
+};
+tba_boxParts = function(rec, o) {
+  var ls = tba_gatherBox(o, [], 0); var first = true; var key = "";
+  for (l in ls) {
+    if (Std.is(l, tba_Label) && tba_lt(l) + "|" == key.substr(key.length - tba_lt(l).length - 1)) { }   // the same words twice in a row (a name and its copy): once
+    else if (Std.is(l, tba_Label)) { rec.push(first ? "label" : "text"); rec.push(tba_lt(l)); rec.push(tba_li(l)); key += tba_lt(l) + "|"; first = false; }
+    else { rec.push("icon"); rec.push(l.frameName); rec.push(""); key += l.frameName + "|"; }
+  }
+  key;
+};
+
+// a label, or the first label inside a box
+tba_asLabel = function(o) {
+  var r = null;
+  if (o != null) { if (Std.is(o, tba_Label)) r = o; else { var g = tba_gather(o, [], 0); if (g.length > 0) r = g[0]; } }
+  r;
+};
+// titles not yet spoken for this place go into the record; the place's titles are remembered
+tba_titleParts = function(rec, chain) {
+  var labels = [];
+  for (e in chain) { var tl = tba_asLabel(e); if (tl != null) { labels.push(tl); if (tba_spokenChain.indexOf(tl) < 0 && rec.indexOf(tba_lt(tl)) < 0) { rec.push("title"); rec.push(tba_lt(tl)); rec.push(tba_li(tl)); } } }
+  tba_spokenChain = labels;
+};
+
+// ---- screens that keep their own selection outside any menu: one small reader each.
+// A reader gives null (nothing selected) or
+// [the selected object, [title labels], index, count, a label to say after the name or null, the mod's word for a
+// picture-only control or absent].
+tba_screens = new haxe.ds.StringMap();
+tba_screens.set("ModeSelectState", function(st) {
+  var r = null;
+  var m = st._modeChromes[st._selectedIndex];
+  if (m != null) {
+    var t = null;
+    for (c in Chrome.currentChromes) if (t == null && tba_live(c) && c.optionList.length == 0 && !Std.is(c, Type.getClass(m)) && tba_inState(st, c)) { var g = tba_gather(c, [], 0); if (g.length == 1) t = g[0]; }
+    if (st._trashSelected) r = [m.deleteChrome, [t], -1, 0, tba_gather(m, [], 0)[0], "Abandon Run"];   // a picture-only button; the words are the game's own from its confirm box
+    else r = [m, [t], st._selectedIndex, st._modeChromes.length, null];
+  }
+  r;
+});
+// The mission map: the node under the game's cursor, in words (the MISSION MAP section below), and once on
+// arriving the map's size and the counters the screen shows.
+tba_screens.set("MapState", function(st) {
+  var em = st.encounterMap; var r = null;
+  var e = em == null ? null : em.getEncounter(st.pointerX, st.pointerY);
+  if (e != null) {
+    var parts = []; tba_mapNodeParts(parts, st, e, "c");
+    var key = parts.join("|"); var arr = tba_mapArrival(st);
+    tba_mapSectionPart(parts, em, e);
+    r = [st._pointer, [], -1, 0, null, null, parts, arr, key];
+  }
+  r;
+});
+// The town: the selected building's name box. The town's progress line is said once on arriving.
+tba_screens.set("CityState", function(st) {
+  var b = st.selectedBuilding; var r = null;
+  if (b != null) {
+    var parts = []; tba_boxParts(parts, b.nameChrome);
+    if (parts.length == 0 && b.title != null) { parts.push("label"); parts.push(Std.string(b.title)); parts.push(""); }
+    r = [b, [st.townLevelLabel, st.townLevelProgress, st.townLevelReward], -1, 0, null, null, parts];
+  }
+  r;
+});
+// A hero's quests: the general reader reads the quest boxes; the row of boss badges above them is pictures, all
+// inside one box, so a move between badges changed nothing it could hear. Each badge is said by its picture
+// (an unknown badge for a boss not yet met) and its place; the help line under it then gives the boss's name.
+tba_screens.set("QuestState", function(st) {
+  var r = null;
+  if (st._selectedSection == 0 && st._badges != null && st._selectedBadge != null && st._selectedBadge >= 0 && st._selectedBadge < st._badges.length) {
+    var b = st._badges[st._selectedBadge]; var fr = "";
+    if (b != null && Reflect.field(b, "sprite") != null && b.sprite.animation != null) fr = Std.string(b.sprite.animation.frameName);
+    var parts = ["label", fr.indexOf("unknown") >= 0 ? "unmet boss" : "boss badge", ""];
+    // (Q7-UI: the line the game puts under the badge is the only place it names the boss, so it is part of the
+    // badge's own line and not a help line that panel_auto can turn off)
+    var bh = tba_uiBadgeLine(st); if (bh != "") { parts.push("text"); parts.push(bh); parts.push(""); }
+    r = [b, [], st._selectedBadge, st._badges.length, null, null, parts];
+  } else r = tba_pointed(st);
+  r;
+});
+// All Heroes (the Inn): rows of hero figures with no words. A hero not yet rescued is drawn as a black
+// silhouette and is said as "locked hero"; a rescued one by name and class (what the figure shows), with the
+// skill point mark when the game draws it beside the figure and "all skills maxed" for the star.
+tba_screens.set("timegame.city.CharacterListState", function(st) {
+  var t = st.selectedChrome; var r = null;
+  if (t != null && t.characters != null && t.selectedOption != null && t.selectedOption >= 0 && t.selectedOption < t.characters.length) {
+    var i = t.selectedOption; var c = t.characters[i]; var s = t.characterSprites[i]; var parts = [];
+    if (s != null && (s.color & 0xFFFFFF) == 0) { parts.push("label"); parts.push("locked hero"); parts.push(""); }
+    else {
+      parts.push("label"); parts.push(Std.string(c.name)); parts.push("");
+      var cdef = c.characterDefinition(); parts.push("label"); parts.push(cdef != null && Reflect.field(cdef, "className") != null ? Std.string(cdef.className) : c.getClassName()); parts.push("");
+      var mark = false;
+      if (t.skillPointIcons != null && s != null) for (sp in t.skillPointIcons) if (sp != null && sp.visible && sp.exists && Math.abs(sp.x - s.x) < 60 && Math.abs(sp.y - s.y) < 60) mark = true;
+      if (mark) { parts.push("state"); parts.push("skill points to spend"); parts.push(""); }
+      if (c.areSkillsMaxed() == true) { parts.push("state"); parts.push("all skills maxed"); parts.push(""); }
+      var qw = tba_uiHeroQuests(t, s); if (qw != "") { parts.push("state"); parts.push(qw); parts.push(""); }      // Q7-UI: the quest circles beside the figure
+    }
+    var tl = []; var ttl = tba_titleLabel(t.smallTitle); if (!tba_has(ttl)) ttl = tba_titleLabel(t.title);
+    if (tba_has(ttl)) tl.push(ttl);
+    r = [s, tl, i, t.characters.length, null, null, parts];
+  }
+  r;
+});
+tba_screens.set("LoadGameState", function(st) {
+  var r = null;
+  var sl = st.saveSlots[st.selectedIndex];
+  if (sl != null) {
+    if (Reflect.field(st, "delete") == true) r = [sl.deleteChrome, [st.title], -1, 0, tba_gather(sl.chrome, [], 0)[0], "Delete save"];   // a picture-only button (a bin)
+    else {
+      var parts = []; tba_boxParts(parts, sl.chrome);
+      var aw = tba_actStars(sl); if (aw != "") { parts.push("state"); parts.push(aw); parts.push(""); }
+      r = [sl.chrome, [st.title], st.selectedIndex, st.saveSlots.length, null, null, parts];
+    }
+  }
+  r;
+});
+// The act stars beside a used slot's name (pictures only): a full star for an act completed, a half star for an act
+// begun (its intro done), an empty one otherwise (the game's own rule, SaveSlot.new).
+tba_actStars = function(sl) {
+  var done = 0; var begun = 0; var all = 0; var r = "";
+  var lab = tba_gather(sl.chrome, [], 0)[0];
+  var kids = lab == null ? [] : tba_kids(lab);
+  for (k in kids) if (k != null && k.visible != false && Reflect.field(k, "sprite") != null && k.sprite.animation != null) {
+    var fn = Std.string(k.sprite.animation.frameName);
+    if (fn.indexOf("small_star") == 0) { all++; if (fn == "small_star3.png") done++; else if (fn == "small_star2.png") begun++; }
+  }
+  if (all > 0) r = (done == 0 && begun == 0) ? "no acts begun" : ("acts: " + done + " complete, " + begun + " begun");
+  r;
+};
+
+// ---- a screen's own help line or heading, said once before its menus' titles
+tba_stateTitles = new haxe.ds.StringMap();
+tba_stateTitles.set("GlossaryState", function(st) { var r = [st._helpText]; r; });
+// Change Difficulty: the "Game Difficulty" box's title sits on a box beside the row, not around it
+tba_stateTitles.set("DifficultyState", function(st) { var r = []; var d = st._difficulty; if (d != null && d.parent != null && Reflect.field(d.parent, "title") != null) { var tl = tba_titleLabel(d.parent.title); if (tba_has(tl)) r.push(tl); } r; });
+
+// ---- pages: text a screen shows beside or instead of a selection, queued after the focus line.
+// A page reader gives null or [key, records]; the records are spoken when the key changes.
+tba_pageKey = "";
+tba_pages = new haxe.ds.StringMap();
+// the glossary: the chosen topic's text, one utterance per heading with its paragraphs
+tba_pages.set("GlossaryState", function(st) {
+  var ls = tba_kids(st.labelGroup); var recs = []; var cur = null; var key = "";
+  for (l in ls) if (l != null && Std.is(l, tba_Label) && tba_has(l)) {
+    var big = l.text != null && l.text.size >= 36;
+    if (big || cur == null) { cur = ["Q", "page"]; recs.push(cur); }
+    cur.push("text"); cur.push(tba_lt(l)); cur.push(tba_li(l));
+    if (key == "") key = tba_lt(l);
+  }
+  var res = [key + "|" + ls.length, recs];
+  res;
+});
+// the bestiary: the chosen enemy's entry beside the list, laid out the same way
+tba_pages.set("BestiaryState", tba_pages.get("GlossaryState"));
+
+// the changelog: one long text; one utterance per version section, each line its own statement
+tba_pages.set("ChangelogState", function(st) {
+  var recs = []; var key = "";
+  for (g in st.members) if (g != null && Reflect.getProperty(g, "members") != null && !Std.is(g, tba_UIElement))
+    for (m in Reflect.getProperty(g, "members")) if (m != null && Std.is(m, tba_FlxText) && m.text != null) {
+      key = "changelog|" + m.text.length;
+      for (sec in m.text.split("
+
+")) {
+        var rec = ["Q", "page"];
+        for (ln in sec.split("
+")) {
+          var t = StringTools.trim(ln);
+          if (t.substr(0, 2) == "- ") t = t.substr(2);
+          if (t != "" && t.substr(0, 3) != "---") { rec.push("text"); rec.push(t); rec.push(""); }
+        }
+        if (rec.length > 2) recs.push(rec);
+      }
+    }
+  var res = key == "" ? null : [key, recs];
+  res;
+});
+
+// (the battle log screen is not a page: it is read line by line, panels.hx, "THE BATTLE LOG")
+
+tba_syncPage = function(out, st) {
+  var pg = tba_pages.get(tba_cn(st));
+  if (pg == null) tba_pageKey = "";
+  else {
+    var p = pg(st);
+    if (p != null && p[0] != tba_pageKey) { tba_pageKey = p[0]; for (pr in p[1]) out.push(pr); }
+  }
+  0;
+};
+
+// ---- dialogue: each page of each live dialog box is spoken once, whole, when it is set (the game types it
+// out afterwards; the typing is never a trigger). The speaker's name leads a box's first page.
+tba_dlgObjs = []; tba_dlgTexts = [];
+// a speech bubble has no name line: its arrow points at the figure speaking. That figure's name, or "".
+tba_bubbleWho = function(c) {
+  var pc = Reflect.field(c, "parentCharacter"); var r = "";
+  if (pc != null && Reflect.field(pc, "name") != null) r = Std.string(pc.name);
+  r;
+};
+// ---- the dialogue history: every dialogue page and speech bubble shown, in order, kept by the mod (the game
+// keeps none). Read with the dialogue keys without advancing anything. An entry is kept by its number, so
+// new lines arriving do not move the place being read. The oldest lines fall away past 400.
+tba_dh = []; tba_dhBase = 0; tba_dhAt = -1;
+tba_dhAdd = function(speaker, sicons, text, ticons) {
+  var e = [speaker, sicons, text, ticons];
+  tba_dh.push(e);
+  if (tba_dh.length > 400) { tba_dh.shift(); tba_dhBase++; }
+  0;
+};
+tba_dhKey = function(k) {
+  var r = []; var n = tba_dh.length; var last = tba_dhBase + n - 1;
+  if (n == 0) r.push(["I", "key", "word", "No dialogue yet", ""]);
+  else {
+    var note = "";
+    if (k == "m" || tba_dhAt < 0) tba_dhAt = last;
+    else if (k == "p") { if (tba_dhAt > tba_dhBase) tba_dhAt--; else note = "Oldest line"; }
+    else if (k == "n") { if (tba_dhAt < last) tba_dhAt++; else note = "Newest line"; }
+    if (tba_dhAt < tba_dhBase) tba_dhAt = tba_dhBase;
+    var e = tba_dh[tba_dhAt - tba_dhBase];
+    var rec = ["I", "review"];
+    if (note != "") { rec.push("title"); rec.push(note); rec.push(""); }
+    if (e[0] != "") { rec.push("speaker"); rec.push(e[0]); rec.push(e[1]); }
+    rec.push("text"); rec.push(e[2]); rec.push(e[3]);
+    rec.push("pos"); rec.push((tba_dhAt - tba_dhBase + 1) + "," + n); rec.push("");
+    r.push(rec);
+  }
+  r;
+};
+// An item gain box (after a battle, a chest in a scene, mission end, defeat) is three dialog boxes and two menus
+// in one widget: the message, the list of what was gained, the highlighted item's description, Continue and
+// Battle Log. The game draws the whole list at once, so it is said with the message. The description belongs to
+// the highlighted item and is said after it, as its help line (tba_gainHelp), not as dialogue.
+tba_gainOf = function(c) { var p = Reflect.field(c, "parent"); (p != null && tba_cn(p) == "timegame.ui.ItemDialog") ? p : null; };
+// the vending machines (town and mission) are built the same way: a list, and a box describing the highlighted row
+tba_descOf = function(c) {
+  var p = Reflect.field(c, "parent"); var n = p == null ? "" : tba_cn(p);
+  (n == "timegame.ui.ItemDialog" || n == "timegame.city.CityVendorDialog" || n == "timegame.encounters.states.VendorDialog") ? p : null;
+};
+// A price or cost is drawn as a number with the currency's picture beside it ("60" and the particle picture; "Restock
+// 25" and the picture). The picture has no words, so its word follows the number it stands beside.
+tba_curWords = function(o) {
+  var marks = []; var words = []; var last = null;
+  var walk = null;
+  walk = function(x, d) {
+    if (x != null && d < 7 && x.visible != false) {
+      if (Std.is(x, tba_Label)) last = x;
+      var fr = "";
+      if (Reflect.field(x, "sprite") != null && x.sprite != null && x.sprite.animation != null && x.sprite.animation.frameName != null) fr = Std.string(x.sprite.animation.frameName);
+      var w = fr == "particle_icon.png" ? "Particles" : (fr == "soul_gem.png" ? "Soul Gems" : "");
+      if (w != "" && last != null && marks.indexOf(last) < 0) { marks.push(last); words.push(w); }
+      // the unspent skill point mark on a hero row: a picture with the count drawn inside it
+      if (tba_cn(x) == "timegame.ui.SkillPointIcon" && x.exists != false) for (sl in tba_gather(x, [], 0)) if (marks.indexOf(sl) < 0) { marks.push(sl); words.push("skill point"); }
+      var m = Reflect.field(x, "members"); if (m != null) for (y in m) walk(y, d + 1);
+    }
+    0;
+  };
+  walk(o, 0);
+  var r = [marks, words]; r;
+};
+// a label's text with the currency word after it, when its picture stands beside it
+tba_curText = function(cur, l, t) { var k = cur[0].indexOf(l); var w = k >= 0 ? cur[1][k] : ""; if (w == "skill point" && tba_trim(t) != "1") w = "skill points"; k >= 0 ? StringTools.rtrim(t) + " " + w : t; };
+tba_gainHelp = function(rec, c) {
+  var g = tba_descOf(c);
+  if (g != null && c == g.itemDialog && g.itemDescDialog != null && tba_has(g.itemDescDialog.dialogText)) { rec.push("panel"); rec.push(tba_lt(g.itemDescDialog.dialogText)); rec.push(tba_li(g.itemDescDialog.dialogText)); }   // the item's description box: setting panel_auto
+  0;
+};
+tba_tutKeys = function(t) {
+  // the game's speed tutorial names keys the game does not use ("L1 or L2", "+ or -"): owner ruling, the real bindings
+  StringTools.replace(t, "press L1 or L2 on your controller, or + or - on your keyboard", "press the left or right shoulder button on your controller, or minus or equals, or Page Up or Page Down, on your keyboard");
+};
+tba_syncDialogs = function(out) {
+  var objs = []; var texts = [];
+  for (c in Chrome.currentChromes) if (Std.is(c, tba_Dialog) && c.exists && c.alive) {
+    var page = tba_lt(c.dialogText);
+    var at = tba_dlgObjs.indexOf(c);
+    var gain = tba_gainOf(c); var dsc = tba_descOf(c);
+    var isDesc = dsc != null && c == dsc.itemDescDialog;      // said with the highlighted item (tba_gainHelp)
+    if (!isDesc && tba_trim(page) != "" && (at < 0 || tba_dlgTexts[at] != page)) {
+      var rec = ["Q", "dialog"];
+      if (at < 0) {
+        var sp = tba_titleLabel(c.smallTitle); if (tba_has(sp)) { rec.push("speaker"); rec.push(tba_lt(sp)); rec.push(tba_li(sp)); }
+        else if (tba_bubbleWho(c) != "") { rec.push("speaker"); rec.push(tba_bubbleWho(c)); rec.push(""); }
+        var tt = tba_titleLabel(c.title); if (tba_has(tt)) { rec.push("title"); rec.push(tba_lt(tt)); rec.push(tba_li(tt)); }
+      }
+      var pli = tba_li(c.dialogText);
+      rec.push("text"); rec.push(pli == "" ? tba_tutKeys(page) : page); rec.push(pli);
+      // the gained items, as the list draws them ("10 Particles", "Disintegration Bomb (x2)")
+      if (gain != null && c == gain.itemTextDialog && gain.itemDialog != null) for (io in gain.itemDialog.optionList) if (tba_has(io)) { rec.push("label"); rec.push(tba_lt(io)); rec.push(tba_li(io)); }
+      out.push(rec);
+      var hsp = tba_titleLabel(c.smallTitle);
+      tba_dhAdd(tba_has(hsp) ? tba_lt(hsp) : tba_bubbleWho(c), tba_has(hsp) ? tba_li(hsp) : "", page, tba_li(c.dialogText));
+    }
+    objs.push(c); texts.push(page);
+  }
+  tba_dlgObjs = objs; tba_dlgTexts = texts;
+  0;
+};
+
+// ---- help lines: a box on the front screen with no options and a single label ("Select a front-line hero to
+// be your party leader.", a description that follows the selection). Its text is spoken when it is new: before
+// the selection on arriving at a screen or menu, after it when it changed along with the selection.
+tba_helpSeen = [];
+tba_helpBoxes = function(st) {
+  var r = []; var hb = Reg.getBattleState();
+  // in battle only the game's own info boxes are help lines; the rest of the battle display's small boxes are not
+  if (hb != null && hb == st) { for (ib in [hb.infoChrome, hb.infoChromeLv2, hb.infoChromeLv3]) if (ib != null && ib.exists && ib.alive && ib.visible && tba_gather(ib, [], 0).length == 1) r.push(ib); }
+  else
+  for (c in Chrome.currentChromes) if (c.exists && c.alive && c.visible && !c.hasInputFocus && c.optionList.length == 0 && tba_cn(c) == "timegame.ui.Chrome" && c.title == null && c.smallTitle == null && tba_cn(c.parent) == "" && tba_inState(st, c)) {
+    var g = tba_gather(c, [], 0);
+    // (a hero's story on the status sheet is part of a long stat block: left to the panel review, ruling 3b-2)
+    if (g.length == 1 && tba_kids(c).length <= 3 && !(tba_cn(st) == "StatusMenuState" && tba_lt(g[0]).length > 200)) r.push(c);
+  }
+  r;
+};
+// Puts unseen help lines into the record. With arriving true (the selection has just come to this screen or
+// menu), the boxes above the selection (refY) are said as headings; otherwise every unseen line is said as help.
+// Owner ruling: the option comes first, then its help line. So on arriving only a screen's instruction ("Select a
+// skill.", "Choose a Game Mode.") is said before the selection; a line that describes the option is said after it.
+// A help box that only repeats words already in the line (the town's building name plate) is not said again.
+// (Q7-UI: the item-use prompt "Use Potion on whom?" is the hero choice's instruction)
+tba_isInstruction = function(t) { StringTools.startsWith(t, "Select") || StringTools.startsWith(t, "Choose") || StringTools.endsWith(t, " on whom?"); };
+tba_helpParts = function(rec, st, arriving, refY) {
+  var seen = tba_helpSeen.copy();
+  for (hb in tba_helpBoxes(st)) {
+    var h = tba_gather(hb, [], 0)[0]; var ht = tba_lt(h);
+    if (tba_helpSeen.indexOf(ht) < 0 && rec.indexOf(ht) < 0) {
+      // (a line that changed with the selection describes it: a panel beside it, read only with panel_auto on)
+      if (!arriving || (hb.y < refY && tba_isInstruction(tba_trim(ht)))) { if (arriving || tba_panelAuto) { rec.push(arriving ? "title" : "help"); rec.push(ht); rec.push(tba_li(h)); } seen.push(ht); }
+    }
+  }
+  if (!arriving) { seen = []; for (hb2 in tba_helpBoxes(st)) seen.push(tba_lt(tba_gather(hb2, [], 0)[0])); }
+  tba_helpSeen = seen;
+};
+// The item pack screen's Begin and Cancel buttons are one-option menus that take the game's focus, so the menu
+// reader speaks them like any menu ("Begin. Start your adventure!"). The game's own paths, confirmed with real
+// keys on 2026-12-01: Right from the right-hand pack slot goes to Begin; Escape goes to Cancel; Up or Down moves
+// between Cancel and Begin; Left goes back to the packs. The mod's own Begin key (B, 0.7.0 to 0.8.0) is retired.
+
+// ---- the general reader for screens that keep their own selection and have no reader above: the game's
+// shared pointer says where the selection is. The screen's own pointer object holds the point it points at;
+// the selected thing is the smallest box of the front screen that the point lies in, and what is spoken is
+// that box's labels (or, for a box that is one part of a group, the group's labels).
+tba_ptrFields = new haxe.ds.StringMap();   // screen class -> names of its fields that hold a pointer
+tba_Pointer = Type.resolveClass("timegame.ui.Pointer");
+tba_CharGroup = Type.resolveClass("timegame.ui.CharacterSelectGroup");
+tba_statePointer = function(st) {
+  var cn = tba_cn(st); var names = tba_ptrFields.get(cn);
+  if (names == null) {
+    names = [];
+    // (a screen may make its pointer later, as the distortion encounter does for its choice: a field named for a
+    // pointer is kept even while it is still empty)
+    for (f in Type.getInstanceFields(Type.getClass(st))) { var v = Reflect.field(st, f); if ((v != null && Std.is(v, tba_Pointer)) || (v == null && f.toLowerCase().indexOf("pointer") >= 0 && f.toLowerCase().indexOf("index") < 0)) names.push(f); }
+    tba_ptrFields.set(cn, names);
+  }
+  var r = null;
+  for (nm in names) { var pv = Reflect.field(st, nm); if (r == null && pv != null && pv.exists && pv.visible && pv.pointingAt != null) r = pv; }
+  r;
+};
+// (Q7-UI: the boxes looked at may belong to another screen, host: the item-use hero choice points from the items
+// sub-screen at the party menu's hero cards underneath it. tba_pointed is the usual case, the front screen's own.)
+tba_pointed = function(st) { tba_pointedIn(st, st); };
+tba_pointedIn = function(st, host) {
+  var res = null;
+  var ptr = tba_statePointer(st);
+  if (ptr != null) {
+    var px = ptr.pointingAt.x; var py = ptr.pointingAt.y; var best = null; var bestArea = 0.0; var peers = [];
+    for (c in Chrome.currentChromes) if (c.exists && c.alive && c.visible && !Std.is(c, tba_Dialog)) {
+      var w = c.setWidth; var h = c.setHeight;
+      if (w != null && h != null && w > 0 && h > 0 && px >= c.x - 4 && px <= c.x + w + 4 && py >= c.y - 4 && py <= c.y + h + 4 && tba_inState(host, c)) {
+        var area = w * h + Math.abs(px - c.x);      // the smallest box; of equals, the one whose left edge is nearest
+        if (best == null || area < bestArea) { best = c; bestArea = area; }
+      }
+    }
+    if (best != null) {
+      // the box's peers: boxes of the same kind on this screen (and, for a plain box, the same size), in the game's own order
+      var plain = tba_cn(best) == "timegame.ui.Chrome" && best.parent == null;
+      for (c2 in Chrome.currentChromes) if (c2.exists && c2.alive && c2.visible && (!plain || (c2.setWidth == best.setWidth && c2.setHeight == best.setHeight)) && tba_cn(c2) == tba_cn(best) && tba_cn(c2.parent) == tba_cn(best.parent) && tba_inState(host, c2)) peers.push(c2);
+      var root = best; var depth = 0;
+      // the box may be one part of a larger one (a hero's card): take the largest surrounding box that is still one thing
+      while (root.parent != null && depth < 4 && tba_gather(root.parent, [], 0).length <= 12) { root = root.parent; depth++; }
+      res = [root, [], peers.indexOf(best), peers.length, null];
+      // A big panel with many labels (a status sheet): the pointer is at one row of it. The row is the labels
+      // level with the point, left to right: a name and its value.
+      var all = tba_gather(root, [], 0);
+      if (all.length > 14) {
+        var near = null; var nd = 100000.0;
+        for (al in all) if (al.x >= px - 24) { var dd = Math.abs(al.y + 12 - py) * 4 + Math.abs(al.x - px) * 0.05; if (dd < nd) { nd = dd; near = al; } }
+        if (near != null && nd < 120) {
+          var row = [];
+          for (al2 in all) if (Math.abs(al2.y - near.y) <= 6) row.push(al2);
+          row.sort(function(ra, rb) { ra.x < rb.x ? -1 : (ra.x > rb.x ? 1 : 0); });
+          // of a row with several columns, the cell is the first label at or right of the point, and the label after it
+          var ri = 0; var rk = 0;
+          for (rl in row) { if (rl.x < px - 24) ri = rk + 1; rk++; }
+          var parts = [];
+          if (ri < row.length) { parts.push("label"); parts.push(tba_lt(row[ri])); parts.push(tba_li(row[ri])); near = row[ri]; }
+          if (ri + 1 < row.length) { parts.push("value"); parts.push(tba_lt(row[ri + 1])); parts.push(tba_li(row[ri + 1])); }
+          if (parts.length > 0) res = [near, [], -1, 0, null, null, parts];
+        }
+      }
+    }
+  }
+  res;
+};
+
+// ---- tooltips: the game makes one inside a highlight (a relic's note, for example). Spoken once, after the
+// selection's own line.
+tba_tipObjs = [];
+tba_syncTips = function(out) {
+  var objs = [];
+  for (c in Chrome.currentChromes) if (Std.is(c, tba_Tooltip) && c.exists && c.alive && c.visible) {
+    objs.push(c);
+    if (tba_tipObjs.indexOf(c) < 0 && tba_panelAuto) {      // (a tooltip beside the selection is a panel: setting panel_auto)
+      var rec = ["Q", "tooltip"];
+      var tt = tba_titleLabel(c.smallTitle); if (tba_has(tt)) { rec.push("title"); rec.push(tba_lt(tt)); rec.push(tba_li(tt)); }
+      var tl = Reflect.field(c, "dialogText");
+      if (tba_has(tl)) { rec.push("text"); rec.push(tba_lt(tl)); rec.push(tba_li(tl)); out.push(rec); }
+    }
+  }
+  tba_tipObjs = objs;
+  0;
+};
+
+// ---- widgets that keep their own selection inside another screen (the reward choice after a Singularity battle):
+// found through the boxes they own. Gives the same shape as a screen reader, or null.
+tba_widget = function(st) {
+  var r = null;
+  for (c in Chrome.currentChromes) if (r == null && c.exists && c.alive && c.parent != null && tba_cn(c.parent) == "timegame.ui.AscensionRewardDialog") {
+    var w = c.parent;
+    if (w.hasFocus == true && w.rewardChromes != null && w.selectedIndex != null && tba_inState(st, w)) {
+      var it = w.rewardChromes[w.selectedIndex];
+      if (it != null) r = [it, [], w.selectedIndex, w.rewardChromes.length, null];
+    }
+  }
+  r;
+};
+
+// a name's colour as the health word (owner ruling: "health white", "health yellow", "health red"); the colour is
+// the game's own judgement by its own thresholds for that surface
+// ---- a screen's context line: who or what the screen is about, said when it changes (the fighter on the battle
+// status screen, with HP and MP as the screen shows them)
+tba_ctxLast = "";
+tba_stateContext = new haxe.ds.StringMap();
+// (the battle status screen's fighter is its own reader's line, tba_screens "BattleStatusState")
+// a hero's status sheet (party menu, the Inn's hero list): the hero it is about, said on arriving, with the
+// vitals; the rest of the sheet (story, attributes) stays for the panel review (owner ruling: long stat blocks
+// read only their header or vitals automatically)
+tba_stateContext.set("StatusMenuState", function(st) {
+  var r = "";
+  for (c in Chrome.currentChromes) if (r == "" && c.exists && c.visible && tba_inState(st, c)) {
+    var g = tba_gather(c, [], 0);
+    if (g.length >= 10) {
+      r = tba_lt(g[0]) + ", " + tba_lt(g[1]);
+      for (k in 2...8) if (k + 1 < g.length && (tba_lt(g[k]) == "HP" || tba_lt(g[k]) == "MP")) r += ", " + tba_lt(g[k]) + " " + tba_lt(g[k + 1]);
+    }
+  }
+  r;
+});
+// the portal's act cards: a locked act shows only a darkened screenshot and its requirement ("Act 1 Incomplete");
+// the picture is said as the act's number (the cards run in act order) and "locked"
+tba_stateContext.set("timegame.city.PortalMenuState", function(st) {
+  var r = ""; var i = st.selectedDifficulty;
+  if (st.difficultyChromes != null && i != null && i >= 0 && i < st.difficultyChromes.length) {
+    var card = st.difficultyChromes[i];
+    for (k in tba_kids(card)) if (r == "" && Reflect.field(k, "sprite") != null && k.sprite != null && k.sprite.graphic != null && Std.string(k.sprite.graphic.key).indexOf("_locked") >= 0) r = "Act " + (i + 1) + ", locked";
+  }
+  r;
+});
+tba_contextParts = function(rec, st) {
+  var f = tba_stateContext.get(tba_cn(st));
+  if (f == null) tba_ctxLast = "";
+  else { var t = f(st); if (t != tba_ctxLast) { tba_ctxLast = t; if (t != "") { rec.push("title"); rec.push(t); rec.push(""); } } }
+  0;
+};
+// ---- lines that explain the selected option, drawn in a box of their own (an effect's source and what it does)
+tba_stateDetail = new haxe.ds.StringMap();
+tba_stateDetail.set("BattleStatusState", function(st) { var r = tba_gather(st._effectInfoChrome, [], 0); r; });
+// a building upgrade: what it is for (the detail box's second line; the box's name repeats the row, and its level
+// rows with their costs stay for the panel review: PANEL_INVENTORY's default)
+tba_stateDetail.set("timegame.city.BuildingMenuState", function(st) {
+  var r = [];
+  if (st._upgradeDetailList != null) for (dc in st._upgradeDetailList) if (r.length == 0 && dc != null && dc.exists && dc.visible) { var g = tba_gather(dc, [], 0); if (g.length > 1) r.push(g[1]); }
+  r;
+});
+tba_detailParts = function(rec, st) {
+  var f = tba_stateDetail.get(tba_cn(st)); var key = "";
+  if (f != null) for (l in f(st)) { rec.push("panel"); rec.push(tba_lt(l)); rec.push(tba_li(l)); key += tba_lt(l) + "|"; }   // a panel beside the selection: setting panel_auto
+  key;
+};
+
+tba_band = function(color) {
+  var cr = (color >> 16) & 255; var cg = (color >> 8) & 255; var cb = color & 255; var r = "";
+  if (cr > 200 && cg > 200 && cb > 200) r = "health white";
+  else if (cr > 200 && cg > 150 && cb < 140) r = "health yellow";
+  else if (cr > 180 && cg < 150 && cb < 150) r = "health red";
+  r;
+};
+
+// the texts the game draws beside a figure while a skill is aimed at it (hit chance, resist charges, HP), as shown
+tba_hitWords = function(c) {
+  var r = []; var sp = c == null ? null : Reflect.field(c, "_sprite"); var h = sp == null ? null : Reflect.field(sp, "battleHitChance");
+  if (h != null && h.exists && h.visible && h.members != null) for (m in h.members) if (m != null && Std.is(m, tba_FlxText) && m.exists && m.visible && m.text != null && tba_trim(m.text) != "") r.push(tba_trim(m.text));
+  r;
+};
+tba_hitShort = function(c) { var w = tba_hitWords(c); var r = ""; for (x in w) if (x.substr(0, 4) == "Hit:") r = " " + x; r; };
+// S37: on entering the Break menu, the particle total the game shows beside it ("133 Particles")
+tba_breakTotal = function(rec, c) {
+  var b = Reg.getBattleState(); var sc = b == null ? null : Reflect.field(b, "supplyChrome");
+  if (b != null && c == Reflect.field(b, "breakChrome") && sc != null && tba_shown(sc)) {
+    var ws = []; for (l in tba_gather(sc, [], 0)) { var t = tba_trim(tba_lt(l)); if (t != "") ws.push(t); }
+    if (ws.length > 0) { rec.push("text"); rec.push(ws.join(" ")); rec.push(""); }
+  }
+  0;
+};
+// S36: at a skill's Confirm step (a fixed shape, a self or random skill: no target list), who the game highlights.
+// The figures it covers carry their battle highlight (CharacterActor.battleHighlight exists, seen live: Fire Blast
+// lights the front row); the acting hero's own highlight is always on and is not counted. Said after the option
+// as the skill and whom it covers: "Confirm, Fire Blast on Brute A, Brute B."; every living fighter of a side
+// lit is "all enemies" or "all allies".
+tba_confirmCover = function(rec, c) {
+  var b = Reg.getBattleState();
+  if (b != null && c == b.confirmChrome) {
+    var me = b.selectedCharacter; var parts = [];
+    for (side in [2, 1]) {
+      var team = side == 2 ? b.team2 : b.team1; var lit = []; var all = 0;
+      for (f in team) if (f != null && f.isDummy != true && f.isDead != true && f != me) {
+        all++;
+        var sp = Reflect.field(f, "_sprite"); var h = sp == null ? null : Reflect.field(sp, "battleHighlight");
+        if (h != null && h.exists == true && h.visible != false) lit.push(tba_name(f));
+      }
+      if (lit.length > 0) parts.push(lit.length == all && all > 1 ? (side == 2 ? "all enemies" : "all allies") : lit.join(", "));
+    }
+    var sk = Reflect.field(b, "selectedSkill"); var sn = sk == null ? null : sk.get_name();
+    if (parts.length > 0) { rec.push("state"); rec.push((sn == null || Std.string(sn) == "null" ? "" : tba_mechSay(tba_mechOfSkill(sk), Std.string(sn)) + " ") + "on " + parts.join(", ")); rec.push(""); }
+  }
+  0;
+};
+tba_syncFocus = function(out, st) {
+  var rec = ["I", "focus"]; var found = true;
+  // Q7-UI: a cancel that brings the selection back to where it was (cancelling Build) is said again: the first look
+  // after the cancel compares with nothing (the library sets tba_cancelSeen to 3 on Escape or the pad's B)
+  if (tba_cancelSeen == 3) tba_itemKey = "";
+  var sl = tba_focusedSlider(st);
+  var c = sl == null ? tba_focusedChrome(st) : null;
+  if (c != null && c.optionList.length == 0) c = null;      // a focused menu with nothing in it: the screen's own selection speaks instead
+  if (sl != null) {
+    var v = Std.string(Math.round(sl.bar.bar.percent)) + " percent";
+    var skey = "slider|" + v;
+    if (tba_focus != sl || tba_itemKey != skey) {
+      if (tba_focus != sl) {
+        // the slider's own title is its name: spoken as the label, so it is not also a title
+        tba_titleParts(rec, tba_chain(sl.parent));
+        rec.push("label"); rec.push(tba_lt(sl.title)); rec.push(tba_li(sl.title));
+      }
+      rec.push("value"); rec.push(v); rec.push("");
+      tba_focus = sl; tba_item = sl; tba_itemKey = skey;
+      out.push(rec);
+    }
+  } else if (c != null) {
+    var n = c.optionList.length;
+    if (n == 0) found = false;
+    if (n > 0) {
+      var i = c.selectedOption; if (i < 0) i = 0; if (i >= n) i = n - 1;
+      var o = c.optionList[i];
+      var text = tba_lt(o);
+      var ckey = text + "|" + o.enabled + "|" + i + "|" + n + "|" + (o.text == null ? "" : Std.string(o.text.color));
+      for (okl in tba_gather(o, [], 1)) ckey += "|" + tba_lt(okl);
+      ckey += tba_detailParts([], st);
+      var umk = tba_uiMark(st, c, o); ckey += "|" + umk;      // Q7-UI: a filter's on or off mark (a recolour only)
+      if (tba_focus != c || tba_item != o || tba_itemKey != ckey) {
+        var entering = tba_focus != c;
+        tba_contextParts(rec, st);
+        if (entering) tba_breakTotal(rec, c);
+        if (entering) { tba_helpParts(rec, st, true, c.y); var ch = tba_chain(c); var stt = tba_stateTitles.get(tba_cn(st)); if (stt != null) ch = stt(st).concat(ch); tba_titleParts(rec, ch); tba_subTitle(rec, c); }
+        var cur = tba_curWords(o);
+        var pw = tba_uiOptionWord(st, c, o);      // Q7-UI: a picture-only option's word (the main menu's Discord button)
+        rec.push("label"); rec.push(pw != "" ? pw : (tba_trim(text) == "" ? "empty" : tba_curText(cur, o, text))); rec.push(tba_li(o));   // a blank option is an empty slot
+        tba_confirmCover(rec, c);      // S36: whom a Confirm step's skill covers
+        // a target's place in the formation, only with place_words on (owner ruling 3: the same as on the status screen)
+        var bpl = Reg.getBattleState();
+        if (tba_placeWords && bpl != null && (c == bpl.enemyChrome || c == bpl.allyChrome) && i < 6) { rec.push("state"); rec.push(tba_slotWord(i)); rec.push(""); }
+        if (!o.enabled) { rec.push("state"); rec.push((tba_cn(st) == "PartySelectState" || tba_cn(st) == "ReserveSelectState") && Std.is(c, tba_CharGroup) ? "already chosen" : "unavailable"); rec.push(""); }   // on the party and reserve screens a dimmed hero is one already placed
+        if (!o.enabled && tba_heldStance(c, text)) { rec.push("state"); rec.push("active"); rec.push(""); }
+        if (umk != "") { rec.push("state"); rec.push(umk); rec.push(""); }
+        for (rp in tba_rowPics(o)) { rec.push("state"); rec.push(rp); rec.push(""); }      // S34: the row's own marks
+        var sow = tba_subOwner(c, text); if (sow != "") { rec.push("state"); rec.push(sow); rec.push(""); }      // S40: whose skill a sub-menu row is
+        // a battle target: where the game shows no HP number, its name's colour is the health band
+        var bs = Reg.getBattleState();
+        if (bs != null && (c == bs.enemyChrome || c == bs.allyChrome) && tba_hpOnHighlight && o.text != null) {
+          var shown = false; for (hk in tba_kids(o)) if (Std.is(hk, tba_Label) && hk.visible && hk.exists) shown = true;
+          if (!shown && tba_trim(text) != "") { var bw = tba_band(o.text.color); if (bw != "") { rec.push("state"); rec.push(bw); rec.push(""); } }
+          // the others the skill's shape would also catch: the options the game highlights with this one
+          // the lines the game draws beside the aimed-at figure: "Hit: 99%", "Resist x2", "HP: 386/386"
+          var team = c == bs.enemyChrome ? bs.team2 : bs.team1;
+          // the states the figure shows: downed (with its drawn bleed-out count), asleep, stunned
+          var tf = tba_atSlot(team, i);
+          // (R-0.9: S28's word on a target row asks with the skill the hero chose, and never marks a row the game enables)
+          if (tf != null) { tba_untFor = tf; tba_untSkill = Reflect.field(bs, "selectedSkill"); tba_untRowOn = o.enabled == true; tba_stateParts(rec, tf); tba_untFor = null; tba_untSkill = null; tba_untRowOn = false; }
+          for (hw in tba_hitWords(tf)) { rec.push("state"); rec.push(hw); rec.push(""); }
+          var also = []; var oi = 0;
+          for (oo in c.optionList) { if (oo != o && oo.highlighted == true && tba_trim(tba_lt(oo)) != "") also.push(tba_trim(tba_lt(oo)) + tba_hitShort(tba_atSlot(team, oi))); oi++; }
+          // (Q7-8, B70: Ion Blast at 30% caught all three Brutes but marked no row; the game lights the figures the
+          // shape covers, as at S36's Confirm, so the lit figures of this side other than the aimed-at one count too)
+          if (also.length == 0 && tf != null) for (lf in team) if (lf != null && lf != tf && lf != bs.selectedCharacter && lf.isDummy != true && lf.isDead != true) {
+            var lsp = Reflect.field(lf, "_sprite"); var lh = lsp == null ? null : Reflect.field(lsp, "battleHighlight");
+            if (lh != null && lh.exists == true && lh.visible != false) also.push(tba_name(lf) + tba_hitShort(lf));
+          }
+          if (also.length > 0) { rec.push("state"); rec.push("also " + also.join(", ")); rec.push(""); }
+          // the effect pictures the row draws, with the stack number each picture shows: said as effect names
+          // with their stacks ("effects: Honor x6, Protect x2"), never as bare numbers
+          if (tf != null) { var ten = tba_effectNames(tba_iconSets(tf)); if (ten.length > 0) { rec.push("state"); rec.push("effects: " + ten.join(", ")); rec.push(""); } }
+        }
+        // lines the game draws inside the option itself (a hero's description under the name); the numbers on a
+        // battle row's effect pictures are said above as stacks
+        var inBattleList = bs != null && (c == bs.enemyChrome || c == bs.allyChrome);
+        for (ol in (inBattleList ? tba_gatherNoFx(o, [], 1) : tba_gather(o, [], 1))) if (ol != o) { rec.push("help"); rec.push(tba_curText(cur, ol, tba_ltx(ol))); rec.push(tba_li(ol)); }
+        tba_gainHelp(rec, c);
+        tba_detailParts(rec, st);
+        tba_helpParts(rec, st, false, 0);
+        tba_battleLevels(rec, st, c);
+        if (n > 1) { rec.push("pos"); rec.push((i + 1) + "," + n); rec.push(""); }
+        tba_focus = c; tba_item = o; tba_itemKey = ckey;
+        out.push(rec);
+      }
+    }
+  } else {
+    var rd = tba_screens.get(tba_cn(st));
+    var d = tba_widget(st);
+    if (d == null) d = rd == null ? tba_pointed(st) : rd(st);
+    if (d == null || d[0] == null) found = false;
+    if (d != null && d[0] != null) {
+      var body = [];
+      var bkey = "";
+      if (d.length > 6 && d[6] != null) { body = d[6]; bkey = d.length > 8 && d[8] != null ? d[8] : body.join("|"); }   // a reader that names its own parts
+      else bkey = tba_boxParts(body, d[0]) + d[2] + "|" + d[3];
+      if (body.length == 0) found = false;      // a box with nothing to say (an empty slot's frame): not a selection to announce
+      if (body.length > 0 && (tba_focus != st || tba_item != d[0] || tba_itemKey != bkey)) {
+        tba_contextParts(rec, st);
+        if (tba_focus != st) tba_helpParts(rec, st, true, Reflect.field(d[0], "y") == null ? 0 : d[0].y);
+        // lines a reader wants said once before the selection, when their key is new (the map's size and counters)
+        if (d.length > 7 && d[7] != null && d[7][0] != tba_preKey) { tba_preKey = d[7][0]; for (x in d[7][1]) rec.push(x); }
+        tba_titleParts(rec, d[1]);
+        if (d.length > 5 && d[5] != null) { rec.push("label"); rec.push(d[5]); rec.push(""); }
+        for (x in body) rec.push(x);
+        if (tba_cn(st) != "BattleStatusState") tba_detailParts(rec, st);     // (the battle status screen's effect box belongs to its effects list)
+        if (d[4] != null) { rec.push("label"); rec.push(tba_lt(d[4])); rec.push(tba_li(d[4])); }
+        if (d[3] > 1 && d[2] >= 0) { rec.push("pos"); rec.push((d[2] + 1) + "," + d[3]); rec.push(""); }
+        tba_helpParts(rec, st, false, 0);
+        tba_focus = st; tba_item = d[0]; tba_itemKey = bkey;
+        out.push(rec);
+      }
+    }
+  }
+  found;
+};
+
+// ---- text entry (naming a favourite party): the keys belong to the game there, so the pump is told to
+// suspend the mod's character keys. The prompt is said on arriving, and the field's text whenever it changes.
+// NOT YET TESTED LIVE: written from the screen's field names.
+tba_teOn = false; tba_teText = null;
+tba_syncTextEntry = function(out, st) {
+  var on = tba_cn(st) == "timegame.ui.TextEntryState";
+  if (on != tba_teOn) { tba_teOn = on; tba_teText = null; out.push(["C", "textentry", on ? "1" : "0"]); }
+  if (on) {
+    var f = st.textEntryField; var t = f == null || f.text == null ? "" : Std.string(f.text);
+    if (t != tba_teText) {
+      var rec = ["I", "textentry"];
+      if (tba_teText == null) {
+        var tt = st.titleText;
+        var ts = tt == null ? "" : (Std.is(tt, tba_Label) ? tba_lt(tt) : Std.string(tt));
+        if (tba_trim(ts) != "") { rec.push("title"); rec.push(ts); rec.push(""); }
+        rec.push("state"); rec.push("text field"); rec.push("");
+      }
+      rec.push("label"); rec.push(t == "" ? "blank" : t); rec.push("");
+      tba_teText = t;
+      out.push(rec);
+    }
+  }
+  0;
+};
+
+"tba ok"

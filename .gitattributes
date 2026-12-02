@@ -1,0 +1,3 @@
+# The readers are run as written: a string in them may hold a line break, so they keep LF line endings on every checkout
+*.hx text eol=lf
+src/readers/manifest.txt text eol=lf

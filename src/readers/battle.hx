@@ -1,0 +1,849 @@
+// readers/battle.hx - THE BATTLE STREAM: the battle events queue, the record lines (skills, downed, death, revive, free
+// turns, joins), departures, effect gains and losses, the number lines and their causes, the banner, the hero turn
+// line and the per-frame battle look.
+//
+// One of the mod's reader files, split by area from the single readers.hx (Q7-R, 2026-12-01). The library runs
+// every file through the game's own script interpreter in the order of manifest.txt. The functions are globals,
+// so any file may call any other's. The HOUSE RULES at the top of core.hx bind every file. Each file ends with
+// "tba ok", so the library can tell that it ran to its end.
+
+// ---- battle events: the objects the battle hooks noted this frame, in order, as [hook number, object] pairs
+tba_evq = []; tba_evlast = [];
+tba_events = function(a) {
+  var i = 0;
+  while (i + 1 < a.length) { var pair = [a[i], a[i + 1]]; tba_evq.push(pair); tba_evlast.push(pair); i += 2; }
+  if (tba_evlast.length > 60) tba_evlast = tba_evlast.slice(tba_evlast.length - 60);
+  0;
+};
+
+// =====================================================================================================
+// BATTLE: the live combat stream. Composed for live play, never copied from the battle log screen.
+// Sources: the battle's own record list (a skill used, downed, death, revive, free turn, a fighter joining), read
+// when a battle hook has fired; the number object at the moment its number appears (each hit, heal, miss); the
+// floating word objects; and each fighter's effect list, compared when the game's effect functions ran.
+// Verbosity: 1 skills and downed, death, revive, joins; 2 adds hits, heals, misses, effects and outcome words;
+// 3 adds the attribute popups.
+// =====================================================================================================
+tba_b = null; tba_nrec = 0; tba_fxObjs = []; tba_fxNames = []; tba_turnChar = null; tba_turnCount = -1; tba_bannerLast = "";
+tba_postSaid = false; tba_recentSkills = [];      // names of skills just spoken from the record list, so the banner does not say them again
+tba_attr = new haxe.ds.StringMap();
+tba_attr.set("POW", "Power"); tba_attr.set("TGH", "Toughness"); tba_attr.set("END", "Endurance"); tba_attr.set("FCS", "Focus");
+tba_attr.set("DSC", "Discipline"); tba_attr.set("WIS", "Wisdom"); tba_attr.set("SPD", "Speed"); tba_attr.set("AGI", "Agility"); tba_attr.set("TEC", "Technique");
+
+tba_fighters = function(b) {
+  var r = [];
+  for (c in b.team1) if (c != null && !c.isDummy) r.push(c);
+  for (c in b.team2) if (c != null && !c.isDummy) r.push(c);
+  r;
+};
+tba_fxList = function(fx) {
+  var r = [];
+  if (fx != null && fx.effects != null) for (e in fx.effects) if (e != null && e.skill != null && e.iconOnly != true) r.push(Std.string(e.skill.get_name()));
+  r;
+};
+// the turns left of each effect in tba_fxList's order (0 for an effect without a count)
+tba_fxDurs = [];
+tba_fxDurList = function(fx) {
+  var r = [];
+  if (fx != null && fx.effects != null) for (e in fx.effects) if (e != null && e.skill != null && e.iconOnly != true) { var d = Reflect.field(e, "durationTurns"); r.push(d == null ? 0 : d); }
+  r;
+};
+tba_cline = function(out, text) { if (text != null && text != "") { tba_gainFlush(out); out.push(["Q", "combat", "word", text, ""]); tba_lineNote(text); } };
+// a fighter's name in battle speech. The game gives copies and husks the very name of the hero they copy, so
+// (default chosen 2026-12-01, for the owner's ear): a copy made by its own hero (Mirror Image) is "Viper's image";
+// an enemy copy of a hero made by a hologram skill is "hologram of Iana"; any other enemy-side fighter whose name
+// is also a hero's or a hero summon's on the party's side (a husk, a clone, the Ranger husk's Cana) is "enemy Cana".
+tba_name = function(c) {
+  var r = c == null ? "someone" : Std.string(c.name);
+  var b = c == null ? null : Reg.getBattleState();
+  if (b != null && c.isDummy != true) {
+    var sm = Reflect.field(c, "summoner"); var side = tba_teamOf(b, c);
+    if (c.isSummoned == true && sm != null && Std.string(sm.name) == r && side != 0 && tba_teamOf(b, sm) == side) r = r + "'s image";
+    else if (side == 2) {
+      var clash = false; for (a in b.team1) if (a != null && a.isDummy != true && Std.string(a.name) == r) clash = true;
+      var smc = sm == null ? "" : tba_cn(sm).toLowerCase();
+      if (clash) r = (c.isSummoned == true && (smc.indexOf("holo") >= 0 || smc.indexOf("ultradrone") >= 0)) ? "hologram of " + r : "enemy " + r;
+    }
+  }
+  r;
+};
+
+// the fighter a floating word belongs to: the one whose figure is nearest to where the word appears
+tba_wordOwner = function(b, t) {
+  var best = null; var bd = 1e12;
+  for (c in tba_fighters(b)) { var sp = Reflect.field(c, "_sprite"); if (sp != null) { var dx = sp.x - t.x; var dy = sp.y - t.y; var d = dx * dx + dy * dy; if (d < bd) { bd = d; best = c; } } }
+  best;
+};
+// the line for a floating word w over fighter ow (null: unknown), or "" at this speech detail. A word with an entry
+// in the mechanics table ("word:" keys, mechanics.hx) is said in its words, at its own detail, after the name
+// ("verb": without the colon), with the skill just announced as its cause ("withCause"). S18: PROGRESS+ and
+// PROGRESS- are a change of turn progress ("Blue Blob loses turn progress, Hack"). Any other word as drawn, the
+// attribute pop-ups at detail 3.
+tba_wordLine = function(ow, w, popup) {
+  var r = ""; var wk = popup ? StringTools.trim(w.substr(0, w.length - 1)) + w.charAt(w.length - 1) : w; var we = tba_mech("word:" + wk);
+  if (we != null) { if (ow != null && tba_mf(we, "silent") != true && tba_verbosity >= tba_mechGet("word:" + wk, "detail", 2)) r = tba_name(ow) + (tba_mf(we, "verb") == true ? " " : ": ") + tba_mechSay(we, wk) + (tba_mf(we, "withCause") != null ? tba_recentCause(ow, tba_mf(we, "withCause")) : ""); }
+  else if (tba_verbosity >= (popup ? 3 : 2)) r = (ow == null ? "" : tba_name(ow) + ": ") + tba_wordSpoken(w);
+  r;
+};
+tba_wordSpoken = function(w) {
+  var r = w; var last = w.charAt(w.length - 1);
+  if (last == "+" || last == "-") {
+    var stem = StringTools.trim(w.substr(0, w.length - 1)); var full = tba_attr.get(stem);
+    r = (full != null ? full : stem.charAt(0) + stem.substr(1).toLowerCase()) + (last == "+" ? " up" : " down");
+  } else r = w.toLowerCase();
+  r;
+};
+
+tba_battleRecords = function(out, b) {
+  var all = [];
+  for (t in b.battleTurns) if (t != null && t.actions != null) for (a in t.actions) all.push(a);
+  if (tba_nrec > all.length) tba_nrec = all.length;
+  if (tba_nrec < all.length) tba_orderFlush(out);
+  if (tba_nrec < all.length && tba_ctrHeld.length > 0) { for (ch3 in tba_ctrHeld) tba_cline(out, ch3[1]); tba_ctrHeld = []; }      // a turn-order report held for a hero's menu that did not come
+  while (tba_nrec < all.length) {
+    var a = all[tba_nrec]; tba_nrec++;
+    var who = tba_name(a.character);
+    if (a.type == 0) {
+      var sk = a.skill == null ? "" : Std.string(a.skill.get_name());
+      var mx = tba_mechOfSkill(a.skill);      // the mechanics table's entry for the skill (mechanics.hx)
+      var line = who + ": " + tba_mechSay(mx, sk);
+      if (a.target != null && !a.target.isDummy && a.target != a.character) line += " on " + tba_name(a.target);
+      // S22: a skill used by a fighter while it is another fighter's turn (a counter, a follow-up, an ally made
+      // to act): the record alone reads like a turn of its own, so a brief word says it is not
+      var tsc = b.selectedCharacter;
+      if (tsc != null && a.character != null && tsc != a.character && tsc.isDummy != true && b.postBattle != true) line += ", " + tba_mechTrigger(mx, a, sk);
+      // S23: a skill the game uses by itself in the fighter's own turn (a passive action: Primal Roar, seen live)
+      // (or one whose table entry says `automatic`: the game fires it by itself without the passive-action flag,
+      // Midnight Curse; Q7-5)
+      else if (a.skill != null && tba_cn(a.skill) != "String" && (Reflect.field(a.skill, "isPassiveAction") == true || tba_mf(mx, "automatic") == true) && b.postBattle != true) line += ", " + tba_mechGet("automatic", "say", "automatic");
+      line = tba_mechSkillLine(mx, a, line);
+      tba_recentSkills.push(sk); if (tba_recentSkills.length > 8) tba_recentSkills.shift();
+      // S46: the banner may show the skill's short name ("Hi Note" for High Note); it is the same skill, not said again
+      var ssn = null; if (a.skill != null && tba_cn(a.skill) != "String") ssn = a.skill.get_shortName();
+      if (ssn != null && Std.string(ssn) != sk && Std.string(ssn) != "null") { tba_recentSkills.push(Std.string(ssn)); if (tba_recentSkills.length > 8) tba_recentSkills.shift(); }
+      tba_lastActor = a.character; tba_lastSkill = a.skill; tba_lastTarget = a.target; tba_lastTurns = b.battleTurns.length; tba_lastSkillAt = FlxG.game.ticks;
+      if (tba_skipWho != null) tba_skipActed = true;      // (S21: any skill record in the turn, the ally an Instruct or Command makes act included: "Illia skips the turn, Bargain" was heard after her Instruct)
+      tba_lineOff = true; tba_cline(out, line); tba_lineOff = false;      // (a skill's own announcement is not a line about a fighter's state: see the floating pictures)
+    }
+    // each hit as the game records it: kept so that hits the game draws as one summed number are said one by one
+    else if (a.type == 1) {
+      // a number on an empty place: no figure there to draw it on, so nothing is said. A heal there (a party-wide
+      // heal reaching an empty place: "Empty place heals 16, Comic Relief", heard in Q7-4) was dropped in Q7-5; any
+      // other number there (Financial Crisis's "Empty place takes 57 Sonic, Debt", a shot Dome Shield turned onto an
+      // empty place) is dropped the same way (Q7-7, coordinator).
+      if (a.character != null && a.damage != null && a.character.isDummy == true) { 0; }
+      else if (a.character != null && a.damage != null) {
+        tba_dmgRecs.push([a.character, a.damage]); if (tba_dmgRecs.length > 60) tba_dmgRecs.shift();
+        var dty = Std.string(a.damage.type); if (dty != "Healing" && dty != "MPHealing" && a.damage.didMiss != true) { tba_hitRing.push(a.character); if (tba_hitRing.length > 12) tba_hitRing.shift(); }
+      }
+    }
+    // downed and death lines wait for the end of the frame's events, so a fighter's last hit and lost effects come first
+    else if (a.type == 2) tba_endLines.push(tba_mechRecord("downed", a.character, a, who + " downed"));
+    else if (a.type == 3) {
+      tba_goneSaid.push(a.character);
+      // a summon or copy that ends without having been hit just before (Mirror Image running out) leaves; it does not die
+      var dk = a.character != null && a.character.isSummoned == true && tba_hitRing.indexOf(a.character) < 0 ? "leaves" : "dies";
+      // S30's remainder (Q7-4): a downed fighter finished off with no hit (Crucifix or Last Rites at level 3, Reap)
+      // names what did it: the death record's own skill, else the skill another fighter announced just before in
+      // this same turn: "Sapper dies, Crucifix". A bleed-out at the fighter's own turn has neither, so no cause.
+      var dc = "";
+      if (dk == "dies" && a.character != null && tba_hitRing.indexOf(a.character) < 0 && (a.character.isDowned == true || tba_bleedObjs.indexOf(a.character) >= 0)) {
+        var dsk = Reflect.field(a, "skill"); var dsn = dsk == null || tba_cn(dsk) == "String" ? null : dsk.get_name();
+        if (dsn != null && Std.string(dsn) != "" && Std.string(dsn) != "null") dc = ", " + tba_mechCause(tba_mechOfSkill(dsk), Std.string(dsn));
+        else dc = tba_recentCause(a.character, "other");
+      }
+      // a skill, trait or relic the fighter has whose entry says `deathCause`: every death of its holder is its
+      // doing, whatever was found above (Honor Code: none of them can bleed out; Q7-5)
+      if (dk == "dies" && a.character != null && Reflect.field(a.character, "allSkills") != null) for (dhs in a.character.allSkills()) if (dhs != null && tba_mf(tba_mechOfSkill(dhs), "deathCause") == true) dc = ", " + tba_mechCause(tba_mechOfSkill(dhs), Std.string(dhs.get_name()));
+      // (Q7-8, S29) a death mark: an effect whose entry has `deathMark` makes its holder die at the downing instead of
+      // bleeding out (Sever Soul, Soulflay and Grave's Call at level 3, Blessed Water at level 3, Dark Bargain). Heard
+      // with the mark on Brute A: "Brute A loses Dark Bond, Ancient Rage, Sever Soul.", "Brute A downed.", "Brute A
+      // dies." The death record is read before the frame's own loss lines, so the mark is looked for in the effect
+      // names as last read, then among the losses of the last three seconds. `deathMark` is the giver's lowest level
+      // (true: any), held by some fighter on the field, as the lower levels leave an effect of the same name.
+      if (dk == "dies" && dc == "" && a.character != null) {
+        var dm = ""; var fi = 0;
+        while (fi < tba_fxObjs.length) { var fo = tba_fxObjs[fi]; if (fo != null && (fo == a.character.battleEffects || fo.character == a.character)) for (fnm in tba_fxNames[fi]) if (dm == "" && tba_deathMark(fnm, b)) dm = fnm; fi++; }
+        for (lr in tba_lostRing) if (dm == "" && lr[1] == a.character && FlxG.game.ticks - lr[0] < 3000 && tba_deathMark(lr[2], b)) dm = lr[2];
+        if (dm != "") dc = ", " + tba_mechCause(tba_mech(dm), dm);
+      }
+      tba_endLines.push(tba_mechRecord(dk, a.character, a, who + " " + dk + dc));
+    }
+    else if (a.type == 4) { tba_riseSaid.push([FlxG.game.ticks, a.character]); tba_cline(out, tba_mechRecord("revived", a.character, a, who + " revived" + tba_recordCause(a, b))); }
+    // a free turn: the record names the skill that gave it. The game makes this record even when the fighter's own
+    // passive then takes the turn away or turns it into something else (Dark Mandate's heal, Tactical Advantage's
+    // effect, Cantrip, Mage's Crystal, Pack Leader): the fighter's own free-turn count is then still 0 and the game
+    // draws no free-turn picture (seen live). Nothing is drawn, so nothing is said; what the turn became is said by
+    // its own line ("Illia heals 220, Dark Mandate.").
+    else if (a.type == 5) {
+      var fai = a.character == null ? null : Reflect.field(a.character, "battleAI"); var fcnt = fai == null ? null : Reflect.field(fai, "freeTurnCount");
+      var fsn = a.skill == null ? null : a.skill.get_name();
+      if (tba_ftTrace != null) tba_ftTrace.push(who + " count=" + Std.string(fcnt) + " skill=" + Std.string(fsn));
+      if (fcnt == null || fcnt > 0) { tba_cline(out, tba_mechRecord("freeturn", a.character, a, who + " gains a free turn" + (fsn != null && Std.string(fsn) != "" && Std.string(fsn) != "null" ? ", " + tba_mechCause(tba_mechOfSkill(a.skill), Std.string(fsn)) : ""))); if (a.character != null) tba_toFree.push(a.character); }
+    }
+    else if (a.type == 6) {
+      var asd = a.character == null ? -1 : tba_arrSaid.indexOf(a.character);      // (Q7-7: already said by tba_arriveCheck)
+      if (asd >= 0) tba_arrSaid.splice(asd, 1);
+      else tba_cline(out, tba_mechRecord("joins", a.character, a, who + " joins the battle"));
+      if (a.character != null) tba_toJoined.push(a.character);
+    }
+  }
+  0;
+};
+tba_lastSkillAt = 0;
+// (Q7-8, S29) whether an effect name is a death mark now: its entry's `deathMark`, and, when that is a level, some
+// fighter on the field holding the skill of that name at that level or more
+tba_deathMark = function(n, b) {
+  var dmv = tba_mechGet(n, "deathMark", null); var r = false;
+  if (dmv == true) r = true;
+  else if (dmv != null && b != null) for (f in tba_fighters(b)) if (!r && Reflect.field(f, "allSkills") != null) for (s in f.allSkills()) if (!r && s != null && Std.string(s.get_name()) == Std.string(n) && Reflect.field(s, "level") != null && s.level >= dmv) r = true;
+  r;
+};
+// the cause on a record line (a revive): the skill the record carries, when it is not the skill just announced in
+// this turn (its table's alwaysCause: always): "Rock revived, Enchanted Core"; "Leon revived" after "Medic: Revive on Leon"
+tba_recordCause = function(a, b) {
+  var r = ""; var rs = a == null ? null : Reflect.field(a, "skill"); var rn = rs == null ? null : rs.get_name();
+  if (rn != null && Std.string(rn) != "" && Std.string(rn) != "null") {
+    var me = tba_mechOfSkill(rs);
+    var fresh = b != null && tba_lastSkill != null && b.battleTurns.length == tba_lastTurns && Std.string(tba_lastSkill.get_name()) == Std.string(rn);
+    if (!fresh || tba_mf(me, "alwaysCause") == true) r = ", " + tba_mechCause(me, Std.string(rn));
+  }
+  r;
+};
+// the cause of a floating word or picture about fighter c that carries none of its own (S18, S19), as words after a
+// comma, or nothing. With how true: the skill announced in the last four seconds of this same battle turn. With how
+// "other" (an interrupt): that skill only when another fighter used it (Honk), since the fighter's own record just
+// before is the skill being cut short; failing that, an effect the fighter carries whose table entry has
+// "interrupts" (Prank's mark: "Brute B: Interrupted, Prank", seen live).
+tba_recentCause = function(c, how) {
+  var r = ""; var n = tba_lastSkill == null ? null : tba_lastSkill.get_name(); var rb = Reg.getBattleState();
+  if (n != null && Std.string(n) != "" && Std.string(n) != "null" && rb != null && rb.battleTurns.length == tba_lastTurns && FlxG.game.ticks - tba_lastSkillAt < 4000 && (how != "other" || c == null || tba_lastActor != c)) r = ", " + tba_mechCause(tba_mechOfSkill(tba_lastSkill), Std.string(n));
+  if (r == "" && how == "other" && c != null && c.battleEffects != null) for (fn in tba_fxList(c.battleEffects)) if (r == "" && tba_mechGet(fn, "interrupts", false) == true) r = ", " + tba_mechCause(tba_mech(fn), fn);
+  // B06 (bespoke-drafts-2, not yet run): an effect that interrupts and ends itself in the same call (Screech and High
+  // Note at level 3: Screech.onSkillStartEffect calls BattleAI.addInterrupt, then BattleEffects.endEffect; Prank
+  // does not end its effect there) is gone from the live list when the picture is worded; the fighter's effect
+  // names as last read still hold it, because the list's own change is queued after the picture
+  if (r == "" && how == "other" && c != null) { var li = 0; while (li < tba_fxObjs.length) { var lo = tba_fxObjs[li]; if (r == "" && lo != null && (lo == c.battleEffects || lo.character == c)) for (fn2 in tba_fxNames[li]) if (r == "" && tba_mechGet(fn2, "interrupts", false) == true) r = ", " + tba_mechCause(tba_mech(fn2), fn2); li++; } }
+  r;
+};
+tba_ftTrace = null;     // dev: set to [] through the bridge to note each free-turn record with the fighter's own free-turn count
+tba_dmgRecs = []; tba_hitRing = []; tba_endLines = []; tba_goneSaid = []; tba_toJoined = []; tba_lastActor = null; tba_lastSkill = null; tba_lastTarget = null; tba_fieldSeen = []; tba_fieldNames = []; tba_fieldHosts = []; tba_fieldSides = [];
+tba_endFlush = function(out) { for (l in tba_endLines) tba_cline(out, l); tba_endLines = []; 0; };
+// ---- departures: a fighter gone from the field with no death record (a summon recalled, a summon leaving with
+// its dead host, a fighter the game takes away, such as those standing where a Giant Blob's split lands)
+tba_departCheck = function(out, b) {
+  var now = tba_fighters(b);
+  if (b.postBattle == true) { tba_fieldSeen = []; tba_fieldNames = []; tba_fieldHosts = []; tba_fieldSides = []; }
+  else {
+    var i = 0;
+    while (i < tba_fieldSeen.length) {
+      var c = tba_fieldSeen[i];
+      if (now.indexOf(c) < 0 && tba_goneSaid.indexOf(c) < 0) {
+        var h = tba_fieldHosts[i]; var line = tba_fieldNames[i];
+        if (h != null && (h.isDead == true || h.isDowned == true || now.indexOf(h) < 0)) line += " leaves with " + tba_name(h);
+        else if (h != null && tba_lastActor == h) line += " recalled";
+        else {
+          line += " leaves";
+          // S30, the cause: a fighter of its own (not a summon) taken off the field with no death, just after a
+          // skill was announced, is said with that skill ("Brute A leaves, Last Rites")
+          var dsn = tba_lastSkill == null ? null : tba_lastSkill.get_name();
+          var dpc = "";      // (Q7-5: a skill, trait or relic it holds whose entry says `departCause`, Fickle: its doing)
+          if (Reflect.field(c, "allSkills") != null) for (dps in c.allSkills()) if (dpc == "" && dps != null && tba_mf(tba_mechOfSkill(dps), "departCause") == true) dpc = tba_mechCause(tba_mechOfSkill(dps), Std.string(dps.get_name()));
+          if (dpc != "") line += ", " + dpc;
+          // (Q7-7: only a skill of the leaver's own side, or one aimed at the leaver. A boss phase that takes its fighter
+          // off the field had been given a skill of the other side announced just before: "Hell Pit leaves, Medkit.",
+          // "Xendros leaves, Protect.")
+          else if (h == null && c.isSummoned != true && dsn != null && Std.string(dsn) != "" && Std.string(dsn) != "null" && FlxG.game.ticks - tba_lastSkillAt < 4000 && (tba_lastTarget == c || tba_lastActor == null || tba_teamOf(b, tba_lastActor) == 0 || tba_teamOf(b, tba_lastActor) == tba_fieldSides[i])) line += ", " + tba_mechCause(tba_mechOfSkill(tba_lastSkill), Std.string(dsn));
+        }
+        tba_goneSaid.push(c);
+        tba_endLines.push(tba_mechRecord("leaves", c, null, line));
+      }
+      i++;
+    }
+    tba_fieldSeen = []; tba_fieldNames = []; tba_fieldHosts = []; tba_fieldSides = [];
+    for (c in now) { tba_fieldSeen.push(c); tba_fieldNames.push(tba_name(c)); tba_fieldHosts.push(c.isSummoned == true ? Reflect.field(c, "summoner") : null); tba_fieldSides.push(tba_teamOf(b, c)); }
+  }
+  if (tba_goneSaid.length > 40) tba_goneSaid = tba_goneSaid.slice(tba_goneSaid.length - 40);
+  0;
+};
+
+// ---- (Q7-6) arrivals with no join record: a hero the game adds to the field itself (Conscription and Fickle at
+// level 2 add a reserve hero with Party.addMember and rebuild the teams; heard: "Harry gains a free turn,
+// Conscription." and no word of his coming). A newcomer that is no summon is said at once, before this frame's
+// records; a summon is held 0.6 s, as its own record ("joins the battle") usually says it.
+tba_arrB = null; tba_arrSeen = []; tba_arrPend = [];
+// S39 (Q7-6): a newcomer with the name of a fighter who has just died or gone (the Immortal's Replacement and the
+// Secret Service's Faceless bring another of the same name) is that fighter "replaced", with the skill or trait
+// either holds whose entry says `replaces`: "Javed replaced, Replacement"; any other newcomer "joins the battle"
+// A same-name swap with no death is the same fighter in a new body: the Genius's Transform puts a new fighter object
+// of the same name in her place (heard in Q7-6 as "Claire replaced." and "Claire leaves, Armor." for a form change).
+// Then nothing is said for the newcomer or the one it replaces (the old one is marked said, so the departure line
+// stays silent), unless it holds a `replaces` entry. (The Immortal's Replacement keeps the same object: review.hx's
+// rise rule says it.)
+tba_arriveLine = function(c, now) {
+  var nm = tba_name(c); var same = false; var died = false;
+  for (x in tba_arrSeen) if (x != c && tba_name(x) == nm && (now.indexOf(x) < 0 || x.isDead == true)) { same = true; if (x.isDead == true) died = true; if (tba_goneSaid.indexOf(x) < 0 && !died) tba_goneSaid.push(x); }
+  var r = nm + " joins the battle";
+  if (same) { var rw = tba_entryOn(c, "replaces", false); r = rw != "" ? nm + " replaced, " + rw : (died ? nm + " replaced" : ""); }
+  r;
+};
+// (Q7-7: arrivals through BattleState.addParties, the Hell Pit's waves and Summon Husks, write join records too, and
+// both this check and the record said them: "Toxic Imp joins the battle, Pit Summoner." twice. A newcomer whose join
+// record waits in this look's unread records is left to it, and a join record for a fighter this check already
+// said is not said again: tba_arrSaid.)
+tba_arrSaid = [];
+tba_arrJoinWaits = function(b, c) {
+  var all = []; for (t in b.battleTurns) if (t != null && t.actions != null) for (a in t.actions) all.push(a);
+  var r = false; var i = tba_nrec; while (i < all.length) { if (all[i] != null && all[i].type == 6 && all[i].character == c) r = true; i++; }
+  r;
+};
+tba_arriveCheck = function(out, b) {
+  var now = tba_fighters(b);
+  if (tba_arrB != b) { tba_arrB = b; tba_arrSeen = now; tba_arrPend = []; tba_arrSaid = []; }
+  else if (b.postBattle != true) {
+    var t = FlxG.game.ticks;
+    for (c in now) if (tba_arrSeen.indexOf(c) < 0 && tba_toJoined.indexOf(c) < 0) {
+      if (c.isSummoned == true) tba_arrPend.push([c, t]);
+      else if (tba_arrJoinWaits(b, c)) { }
+      else { tba_toJoined.push(c); tba_arrSaid.push(c); var al = tba_arriveLine(c, now); if (al != "") tba_cline(out, tba_mechRecord("joins", c, null, al)); }
+    }
+    var keep = [];
+    for (ap in tba_arrPend) {
+      if (tba_toJoined.indexOf(ap[0]) >= 0 || now.indexOf(ap[0]) < 0) { }
+      else if (t - ap[1] < 600) keep.push(ap);
+      else { tba_toJoined.push(ap[0]); var al2 = tba_arriveLine(ap[0], now); if (al2 != "") tba_cline(out, tba_mechRecord("joins", ap[0], null, al2)); }
+    }
+    tba_arrPend = keep; tba_arrSeen = now;
+  }
+  0;
+};
+
+// whose effect list: its fighter, or, for a list with no fighter (a party effect: the General's Bunker, Command and
+// Strategize, seen live), "the party" or "the enemy party"
+tba_fxWho = function(o) {
+  var c = o == null ? null : o.character; var p = o == null ? null : Reflect.field(o, "party");
+  c != null ? tba_name(c) : (p != null && p == Reg.party ? "the party" : (p != null ? "the enemy party" : "someone"));
+};
+// S27: the cause of an effect loss: the skill announced in the last three seconds of this battle turn, when its
+// table entry has "dispels" (a level-gated entry only from that level), or ""
+// (names: the effects lost; an entry's `dispelsOnly` list limits the cause to those, Q7-5: Break Ice consumes only
+// Frostbite, and its caster's own effects ending at his turn's end are not its doing)
+tba_dispelCause = function(b, names) {
+  var r = ""; var me = tba_lastSkill == null ? null : tba_mechOfSkill(tba_lastSkill);
+  var only = tba_mf(me, "dispelsOnly"); if (only != null && names != null) { var anyOnly = false; for (dn in names) if (only.indexOf(dn) >= 0) anyOnly = true; if (!anyOnly) me = null; }
+  var dl = tba_mf(me, "dispels"); var lv = tba_lastSkill == null ? null : Reflect.field(tba_lastSkill, "level");
+  if (dl != null && (Std.string(dl) == "true" || (Std.string(dl) != "false" && lv != null && lv >= dl)) && b != null && b.battleTurns.length == tba_lastTurns && FlxG.game.ticks - tba_lastSkillAt < 3000) r = ", " + tba_mechCause(me, Std.string(tba_lastSkill.get_name()));
+  r;
+};
+tba_countOf = function(a, n) { var k = 0; for (x in a) if (x == n) k++; k; };
+// a list of names with repeats folded, the count written as the status screen writes stacks: "Howl, Poison Sting x3"
+tba_fold = function(a) {
+  var names = []; var counts = [];
+  for (n in a) { var at = names.indexOf(n); if (at < 0) { names.push(n); counts.push(1); } else counts[at]++; }
+  var r = []; var i = 0;
+  // (Q7-6: a name that carries words after a comma, a cause or a link, takes the count before them: "Plague x3, Bubo
+  // Burst", not "Plague, Bubo Burst x3", heard)
+  while (i < names.length) { var fc = names[i].indexOf(", "); r.push(counts[i] <= 1 ? names[i] : (fc < 0 ? names[i] + " x" + counts[i] : names[i].substr(0, fc) + " x" + counts[i] + names[i].substr(fc))); i++; }
+  r.join(", ");
+};
+// effects gained by several fighters at once are one line: "Harry, Ghalib, Cana gain Howl"
+tba_gainWho = []; tba_gainWhat = "";
+tba_gainFlush = function(out) {
+  if (tba_gainWho.length > 0) { var gl = tba_gainWho.join(", ") + (tba_gainWho.length > 1 ? " gain " : " gains ") + tba_gainWhat; out.push(["Q", "combat", "word", gl, ""]); tba_lineNote(gl); }
+  tba_gainWho = []; tba_gainWhat = "";
+  0;
+};
+tba_battleEvents = function(out, b) {
+  var q = tba_evq; tba_evq = []; var lastOwner = null; tba_gainWho = []; tba_gainWhat = ""; tba_anPending = false;
+  for (p in q) {
+    var o = p[1]; var cn = p[0] == 13 ? "" : tba_cn(o);
+    if (p[0] == 13) {
+      var anw = tba_argNote(out, b, o);
+      if (anw != null) lastOwner = anw;
+    } else if (cn == "timegame.ui.RisingText" || cn == "timegame.ui.FallingText") {
+      var w = Reflect.getProperty(o, "text"); w = w == null ? "" : StringTools.trim(Std.string(w));
+      if (w != "") {
+        var popup = w.charAt(w.length - 1) == "+" || w.charAt(w.length - 1) == "-";
+        // whose word: the fighter of the hit or effect that came just before it in the same frame, when the word
+        // appears by that fighter's figure; otherwise the nearest figure
+        var ow = null;
+        if (lastOwner != null) { var los = Reflect.field(lastOwner, "_sprite"); if (los != null && Math.abs(los.x - o.x) < 200 && Math.abs(los.y - o.y) < 200) ow = lastOwner; }
+        if (ow == null) ow = tba_wordOwner(b, o);
+        tba_cline(out, tba_wordLine(ow, w, popup));
+      }
+    } else if (cn == "timegame.ui.BattleCurrencyIcon" || cn == "timegame.actors.character.DruidAffinityList" || cn == "timegame.actors.character.WitchReagentList") {
+      tba_counterEvent(b, o);
+    } else if (cn == "timegame.BattleEffects") {
+      var at = tba_fxObjs.indexOf(o); var now = tba_fxList(o);
+      lastOwner = o.character;
+      // an effect list first seen after the battle began belongs to a newcomer (a summon, an arrival): what it
+      // holds is gained now, so it is compared with nothing (this was S02: the first gain of every summon effect
+      // was swallowed). A fighter already known with a new list is compared with its old one.
+      if (at < 0) {
+        var prevAt = -1; var pi = 0; while (pi < tba_fxObjs.length) { if (prevAt < 0 && tba_fxObjs[pi] != null && tba_fxObjs[pi].character == o.character) prevAt = pi; pi++; }
+        if (prevAt >= 0) { tba_fxObjs[prevAt] = o; at = prevAt; }
+        else { tba_fxObjs.push(o); tba_fxNames.push([]); tba_fxDurs.push([]); at = tba_fxObjs.length - 1; }
+      }
+      if (at >= 0) {
+        var before = tba_fxNames[at].copy(); var gained = []; var oldNames = tba_fxNames[at].copy();
+        for (n in now) { var bi = before.indexOf(n); if (bi >= 0) before.splice(bi, 1); else gained.push(n); }
+        tba_fxNames[at] = now;
+        // (an empty place's effects are drawn nowhere; a list with neither fighter nor party, met as a defeat tore the
+        // battle down, "someone loses Hypnotic Presence", names no one and is not said: Q7-5)
+        if (tba_verbosity >= 2 && (o.character == null || o.character.isDummy != true) && tba_fxWho(o) != "someone") {
+          // S06, running stack counts. Stacks are separate effect records of the same name (seen live: "Ancient
+          // Rage x6"). A name the fighter already held that rises, or one that falls with stacks left, is said as
+          // its count now, as the status screen writes it ("Brute B: Ancient Rage x3"); a name new to the fighter
+          // is a gain, a name all of whose stacks went a loss, as before.
+          var newG = []; var newL = []; var cnt = [];
+          for (gn in gained) { if (oldNames.indexOf(gn) < 0) newG.push(gn); else if (cnt.indexOf(gn) < 0) cnt.push(gn); }
+          for (ln in before) { if (now.indexOf(ln) < 0) newL.push(ln); else if (cnt.indexOf(ln) < 0) cnt.push(ln); }
+          gained = newG; before = newL;
+          var sc = []; var fell = false;
+          for (cn2 in cnt) {
+            var k2 = 0; for (x2 in now) if (x2 == cn2) k2++;
+            if (k2 < tba_countOf(oldNames, cn2)) fell = true;
+            var cw = tba_mechNames([cn2], k2 > tba_countOf(oldNames, cn2) ? "gain" : "lose", o.character);
+            var fcw = k2 < tba_countOf(oldNames, cn2) ? tba_mf(tba_mech(cn2), "fallCause") : null;      // (Q7-5: a fall's own cause, Heroism's "an ally downed")
+            if (cw.length > 0) sc.push(cw[0] + " x" + k2 + (fcw != null ? tba_causeWords(fcw, o.character, cn2) : tba_stackCause(cn2, o.character)));
+          }
+          var sg = tba_mechNames(gained, "gain", o.character); var sl = tba_mechNames(before, "lose", o.character);      // the names as said (mechanics.hx)
+          if (sc.length > 0) tba_cline(out, tba_fxWho(o) + ": " + sc.join(", ") + (fell ? tba_dispelCause(b, cnt) : ""));
+          if (sg.length > 0) {
+            var gw = tba_fold(sg);
+            if (tba_gainWhat != gw || tba_gainWho.indexOf(tba_fxWho(o)) >= 0) tba_gainFlush(out);
+            tba_gainWhat = gw; tba_gainWho.push(tba_fxWho(o));
+          }
+          if (sl.length > 0) {
+            var ldc = tba_dispelCause(b, before);
+            // (Q7-5: a lost effect's own fallCause when nothing dispelled it: "Charlie loses Heroism x5, an ally downed")
+            if (ldc == "") for (lfn in before) if (ldc == "" && tba_mf(tba_mech(lfn), "fallCause") != null) ldc = tba_causeWords(tba_mf(tba_mech(lfn), "fallCause"), o.character, lfn);
+            tba_cline(out, tba_fxWho(o) + " loses " + tba_fold(sl) + ldc);
+            if (o.character != null) { for (lb in before) tba_lostRing.push([FlxG.game.ticks, o.character, lb]); while (tba_lostRing.length > 30) tba_lostRing.shift(); }      // (Q7-8: every name lost, in order, so the last is still the one the rise rule names)
+          }
+          // an effect held before with more turns left than at the last look: applied again, or lengthened by another
+          // skill. Looked for whenever no stack count changed (B104, drafts-3: Mischievous lengthens one debuff in the
+          // same moment another is gained, so a gain no longer hides it); the gain is said first. The line goes
+          // through the table's "record" point (kind "renew", record: the renewed names), where a handler may add a
+          // cause ("Brute: Poison renewed, Mischievous").
+          if (cnt.length == 0) {
+            var nd = tba_fxDurList(o); var od = tba_fxDurs[at].copy(); var fresh = []; var di = 0;
+            while (di < nd.length && di < now.length) { var oj = oldNames.indexOf(now[di]); if (oj >= 0 && oj < od.length) { if (nd[di] > od[oj] && fresh.indexOf(now[di]) < 0) fresh.push(now[di]); oldNames[oj] = null; } di++; }
+            var sf = tba_mechNames(fresh, "renew", o.character);
+            // (Q7-6: a renewed name whose entry has gainCause takes the same cause after "renewed": Bubo Burst on Brutes
+            // already at full Plague, "Brute A: Plague renewed, Bubo Burst")
+            var rcw = ""; for (rn in fresh) if (rcw == "" && tba_mf(tba_mech(rn), "gainCause") != null) rcw = tba_causeWords(tba_mf(tba_mech(rn), "gainCause"), o.character, rn);
+            if (sf.length > 0) { if (gained.length > 0) tba_gainFlush(out); tba_cline(out, tba_mechRecord("renew", o.character, fresh, tba_fxWho(o) + ": " + sf.join(", ") + " renewed" + rcw)); }
+          }
+        }
+        tba_fxDurs[at] = tba_fxDurList(o);
+      }
+    } else if (Reflect.field(o, "target") != null) {
+      // the number object: one hit, heal or miss, at the moment its number appears on screen
+      lastOwner = o.target;
+      if (tba_verbosity >= 2 && (o.target == null || o.target.isDummy != true)) for (d in tba_hitsOf(o)) tba_cline(out, tba_dmgLine(d, o.target));
+    }
+  }
+  tba_gainFlush(out);
+  0;
+};
+// a fighter carrying an effect that turns hits back: Dome Shield, Ward, or the plain reflect picture on its row
+tba_reflects = function(c) {
+  var r = false;
+  if (c != null && c.isDummy != true) {
+    for (n in tba_fxList(c.battleEffects)) if (tba_mechGet(n, "reflects", false) == true) r = true;      // Dome Shield, Ward (mechanics.hx)
+    for (st in tba_iconSets(c)) if (st[3] != null && Std.string(Reflect.field(st[3], "frameName")) == "ei_reflect.png") r = true;
+  }
+  r;
+};
+// one number's line. The attacker is named on a miss, so it is plain who missed whom.
+tba_dmgTrace = null;      // dev: set to [] through the bridge to note each number's source and cause fields
+tba_dmgLine = function(d, t) {
+  var who = t == null || t.isDummy == true ? "Empty place" : tba_name(t);
+  var ty = Std.string(d.type); var v = Std.string(Math.round(d.value)); var line = "";
+  var src = Reflect.field(d, "source");
+  if (tba_dmgTrace != null) tba_dmgTrace.push(who + " " + ty + " " + v + " src=" + (src == null ? "null" : tba_name(src)) + " redirect=" + Std.string(Reflect.field(d, "isRedirect")) + " skill=" + (Reflect.field(d, "skill") == null ? "null" : Std.string(d.skill.get_name())) + " effect=" + (Reflect.field(d, "effect") == null ? "null" : tba_cn(Reflect.field(d, "effect"))) + " parent=" + (Reflect.field(d, "parent") == null ? "null" : "set") + " otype=" + Std.string(Reflect.field(d, "originalType")) + " direct=" + Std.string(Reflect.field(d, "isDirect")) + " flag=" + Std.string(Reflect.field(d, "flag")) + " turns=" + Std.string(Reg.getBattleState() == null ? -1 : Reg.getBattleState().battleTurns.length) + "/" + Std.string(tba_lastTurns) + " lastActor=" + tba_name(tba_lastActor) + " lastSkill=" + (tba_lastSkill == null ? "null" : Std.string(tba_lastSkill.get_name())) + " lastTarget=" + tba_name(tba_lastTarget));
+  if (d.didMiss == true || ty == "Miss") line = (src != null && src != t && src.isDummy != true) ? tba_name(src) + " misses " + who : who + ": miss";
+  else if (ty == "Blocked" || d.wasBlocked == true) line = who + ": blocked";
+  else if (ty == "Healing") line = who + " heals " + v;
+  else if (ty == "MPHealing") line = who + " regains " + v + " MP";
+  else if (ty == "MP") line = who + " loses " + (StringTools.startsWith(v, "-") ? v.substr(1) : v) + " MP";      // (a number made from an MP change carries it negative: Extinguished Soul's "-50"; Q7-5)
+  else line = who + " takes " + v + (ty == "Physical" ? "" : " " + ty) + (d.didCrit == true ? ", critical hit" : "");
+  // a hit turned back by the one it was aimed at (Dome Shield, Ward): it carries the skill just used, lands on the
+  // user's side (the user too, or an empty place there), not on the fighter the skill was aimed at, which stands
+  // on the other side and carries a reflecting effect. A brief word says so. (The number's source is empty for
+  // these; its skill is not.)
+  var b = Reg.getBattleState(); var dsk = Reflect.field(d, "skill");
+  if (b != null && dsk != null && tba_lastSkill != null && tba_lastActor != null && tba_lastTarget != null && t != null && t != tba_lastTarget && ty != "Healing" && ty != "MPHealing" && Std.string(dsk.get_name()) == Std.string(tba_lastSkill.get_name()) && tba_reflects(tba_lastTarget)) {
+    var ts = t.isDummy == true ? (b.team1.indexOf(t) >= 0 ? 1 : (b.team2.indexOf(t) >= 0 ? 2 : 0)) : tba_teamOf(b, t);
+    if (ts != 0 && ts == tba_teamOf(b, tba_lastActor) && tba_teamOf(b, tba_lastTarget) != ts) line += ", reflected";
+  }
+  var refl = StringTools.endsWith(line, ", reflected");
+  // S60 (Q7-6): the effect that turned it, after the word: "Leon takes 60, reflected, Ward" (a table entry with
+  // `reflects` on the fighter it was aimed at; the plain reflect picture names nothing)
+  if (refl) { var rfw = tba_entryOn(tba_lastTarget, "reflects", true); if (rfw != "") line += ", " + rfw; }
+  var cz = tba_causeOf(d, b);
+  if (cz != "" && d.didMiss != true && ty != "Miss") line += ", " + cz;
+  // S09 (Q7-6): a hit the game nullified names the shield the fighter holds: "William: blocked, Shadow Driver, Block"
+  if ((ty == "Blocked" || d.wasBlocked == true) && d.didMiss != true && t != null && t.isDummy != true) { var bsn = tba_entryOn(t, "shields", true); if (bsn != "" && bsn != cz) line += ", " + bsn; }
+  line += tba_numberExtra(d, t, ty, b, cz, refl);
+  tba_mechRun("number", tba_mechOfSkill(dsk), {who: t, number: d, skill: dsk}, line);
+};
+// what a number's own cause does not say (S12, S14, S17), as words after commas, or "".
+// S12, a cost: damage or MP lost by a fighter to a skill of its own side, its own or an ally's, is named even when
+// it is the skill just announced ("Caleb takes 40 Dark, Darkblade"; "Leon takes 120, Bloodlet by Ambroise"); a
+// hit turned back (", reflected") is not a cost.
+// S14, a conversion: a number whose type is not the type it was dealt as (Damage.originalType) says the type it
+// came from ("from Fire"; not for MP) and the converting skill or effect the fighter holds (a table entry with
+// "converts": "Emmy loses 40 MP, Runed Vestments").
+// S17, a heal cut or nullified (a heal of 0, or one the game marks reduced): the effect or skill the fighter holds
+// whose entry has "cutsHealing" ("Edgard heals 0, Bloodline").
+tba_numTrace = null;      // dev: set to [] through the bridge to note each number's type and original type
+tba_numberExtra = function(d, t, ty, b, cz, refl) {
+  var r = ""; var dsk = Reflect.field(d, "skill"); var nm = dsk == null ? null : dsk.get_name();
+  var named = nm != null && Std.string(nm) != "" && Std.string(nm) != "null";
+  var heal = ty == "Healing" || ty == "MPHealing"; var hit = d.didMiss != true && ty != "Miss" && ty != "Blocked";
+  var ot = Reflect.field(d, "originalType"); var ots = ot == null ? "" : Std.string(ot);
+  if (tba_numTrace != null) tba_numTrace.push((t == null ? "?" : tba_name(t)) + " " + ty + " " + Std.string(Math.round(d.value)) + " otype=" + ots + " skill=" + (named ? Std.string(nm) : "-") + " user=" + (dsk == null || Reflect.field(dsk, "character") == null ? "-" : tba_name(dsk.character)) + " reduction=" + Std.string(Reflect.field(d, "reduction")) + " blocked=" + Std.string(Reflect.field(d, "wasBlocked")) + " absorbed=" + Std.string(Reflect.field(d, "absorbed")));
+  if (named && cz == "" && !heal && hit && !refl && t != null && b != null && t.isDummy != true) {
+    var u = Reflect.field(dsk, "character");
+    if (u != null && Reflect.field(u, "battleEffects") != null && tba_teamOf(b, u) != 0 && tba_teamOf(b, u) == tba_teamOf(b, t)) r += ", " + tba_mechCause(tba_mechOfSkill(dsk), Std.string(nm)) + (u != t ? " by " + tba_name(u) : "");
+  }
+  if (!heal && hit && t != null && ots != "" && ots != "null" && ots != ty) {
+    var cv = tba_entryOn(t, "converts", false);
+    if (ty != "MP") r += ", from " + ots;
+    if (cv != "") r += ", " + cv;
+  }
+  // S11 (Q7-5): a share moved onto t (the game flags it Damage.isRedirect) from a fighter whose linking effect (an
+  // entry with `link`: Protect, Support...) ties it to t names that fighter: "Leon takes 30, Protect for Harry".
+  // (Dark Bond's share was not flagged when heard, Q7-1, and stays "Lucien takes 31 Dark, Dark Bond".)
+  if (!heal && hit && t != null && b != null && t.isDummy != true && Reflect.field(d, "isRedirect") == true) {
+    // the linking effect the number itself names first (cz: "Dark Bond"), then any (Q7-5: heard "Minerva takes 57 Dark,
+    // Dark Bond, Protect for Leon" for a Dark Bond share while Leon also protected her)
+    var fw = ""; var pass = 0; var czLink = cz != "" && tba_mf(tba_mech(cz), "link") != null;
+    while (pass < (czLink ? 1 : 2) && fw == "") {
+      for (x in tba_fighters(b)) if (fw == "" && x != t && x.battleEffects != null) for (xn in tba_fxList(x.battleEffects)) if (fw == "" && tba_mf(tba_mech(xn), "link") != null && tba_linkPartner(x, xn) == t) {
+        var xw = tba_mechCause(tba_mech(xn), xn);
+        if (pass == 1 || (cz != "" && cz == xw)) fw = cz == xw ? " for " + tba_name(x) : ", " + xw + " for " + tba_name(x);
+      }
+      pass++;
+    }
+    r += fw;
+  }
+  // S09: a hit the game marks reduced (Damage.reduction above 0) on a fighter holding a shield ("shields" entries):
+  // the shield is named as what took the rest ("Leon takes 20, Holy Shield"). Its loss when it breaks is said as before.
+  var red = Reflect.field(d, "reduction");
+  // (Q7-6: the amount left is not added: the battle screen draws none at the hit, and the icon description lags the
+  // hit, heard "William: blocked, Shadow Driver, Block, 4 left." while it was 2; the status screen reads the live
+  // description, S01)
+  if (!heal && hit && t != null && red != null && red > 0) { var shn = tba_entryOn(t, "shields", true); if (shn != "" && r.indexOf(shn) < 0 && cz != shn) r += ", " + shn; }
+  // (Q7-4: also a heal the game scales down, Damage.multiplier below 1, Damage.addMultiplier: Cerean DNA)
+  var hmul = Reflect.field(d, "multiplier");
+  if (ty == "Healing" && t != null && (Math.round(d.value) == 0 || (Reflect.field(d, "reduction") != null && d.reduction > 0) || (hmul != null && hmul > 0 && hmul < 0.999))) { var hc = tba_entryOn(t, "cutsHealing", false); if (hc != "") r += ", " + hc; }
+  r;
+};
+// the cause words of the first effect, then skill or trait (not with fxOnly), fighter c holds whose table entry
+// has the field set, or ""
+// (every call passes all three arguments: the interpreter refuses a call with fewer, and S21's turn line, S14's
+// converter and S17's heal cut had silently stopped, "Caleb heals 65null." heard in Q7-5)
+tba_entryOn = function(c, field, fxOnly) {
+  var r = "";
+  if (c != null && c.battleEffects != null) for (n in tba_fxList(c.battleEffects)) if (r == "" && tba_mechGet(n, field, false) == true) r = tba_mechCause(tba_mech(n), n);
+  if (r == "" && fxOnly != true && c != null && Reflect.field(c, "allSkills") != null) for (s in c.allSkills()) if (r == "" && s != null) { var se = tba_mechOfSkill(s); if (tba_mf(se, field) == true) r = tba_mechCause(se, Std.string(s.get_name())); }
+  r;
+};
+// the cause of a number (S05): the name of the skill the number carries, said when the number does not come
+// straight from the action just announced: no action has been announced in this turn yet (regeneration and
+// ticks at a turn's start), the number's skill is not the announced one (an aura's heal, a rider, a place
+// effect's tick), or the game marks the number as redirected (Dark Bond, a summon's share). A skill with no
+// display name gives no cause.
+tba_lastTurns = -1;
+// (Q7-6) the moment of the last tick at a turn's start or end (a number the game flags): a gain or count that comes
+// after the turn-end ticks is not the doing of the skill announced before them (Plaguebearer's spread at Ambroise's
+// turn end had been named "Bubo Burst", heard)
+tba_tickAt = 0;
+tba_causeOf = function(d, b) {
+  var r = ""; var dsk = Reflect.field(d, "skill");
+  if (Reflect.field(d, "flag") != null) tba_tickAt = FlxG.game.ticks;
+  var nm = dsk == null ? null : dsk.get_name();
+  if (nm != null && Std.string(nm) != "" && Std.string(nm) != "null") {
+    var fresh = b != null && tba_lastSkill != null && b.battleTurns.length == tba_lastTurns;
+    var fl = Reflect.field(d, "flag");      // set on a tick at a turn's start or end ("TurnEnd")
+    var me = tba_mechOfSkill(dsk);
+    if (!fresh || fl != null || Std.string(tba_lastSkill.get_name()) != Std.string(nm) || Reflect.field(d, "isRedirect") == true || tba_mf(me, "alwaysCause") == true) r = tba_mechCause(me, Std.string(nm));
+  }
+  r;
+};
+// the hits behind one number on screen. The game draws hits that land on a fighter together as one summed
+// number; the battle's records keep each hit. When the number is the sum of two or more of the fighter's
+// records not yet said, those records are said one by one (owner ruling: live speech gives individual hits).
+tba_hitsOf = function(o) {
+  var r = [o]; var t = o.target; var want = Math.round(o.value);
+  var idx = []; var k = 0;
+  while (k < tba_dmgRecs.length) { if (tba_dmgRecs[k][0] == t) idx.push(k); k++; }
+  var single = -1; for (j in idx) if (single < 0 && Math.round(tba_dmgRecs[j][1].value) == want && Std.string(tba_dmgRecs[j][1].type) == Std.string(o.type)) single = j;
+  var used = [];
+  if (single >= 0) used.push(single);
+  else if (o.didMiss != true && want > 0) {
+    var s = 0;
+    while (s < idx.length && used.length == 0) {
+      var sum = 0; var e = s; var run = [];
+      while (e < idx.length && sum < want) { sum += Math.round(tba_dmgRecs[idx[e]][1].value); run.push(idx[e]); e++; }
+      if (sum == want && run.length > 1) { used = run; r = []; for (u in run) r.push(tba_dmgRecs[u][1]); }
+      s++;
+    }
+  }
+  // the matched records, and any of this fighter's records older than them, are done with
+  if (used.length > 0) { var last = used[used.length - 1]; var keep = []; var m = 0; while (m < tba_dmgRecs.length) { if (!(tba_dmgRecs[m][0] == t && m <= last)) keep.push(tba_dmgRecs[m]); m++; } tba_dmgRecs = keep; }
+  r;
+};
+
+// the drone whose battery ran out: the game shows "Power Down" with no name (the drone acting, or the only drone)
+tba_powerDownWho = function(b) {
+  var r = ""; var sc = b.selectedCharacter; var ds = Reflect.field(b, "drones");
+  if (sc != null && tba_cn(sc).indexOf("Drone") >= 0) r = tba_name(sc);
+  else if (ds != null) { var live = []; for (d in ds) if (d != null && d.isDead != true) live.push(d); if (live.length == 1) r = tba_name(live[0]); }
+  r;
+};
+// the boss whose banner names a new face (Sin's seven faces: the "banner:" entries with face, mechanics.hx), or null
+tba_faceOwner = function(b) {
+  var r = null; var bn = b.skillNameChrome != null ? tba_trim(tba_lt(b.skillNameText)) : "";
+  var isFace = tba_mechGet("banner:" + bn, "face", false) == true;
+  if (isFace) for (c in b.team2) if (r == null && c != null && c.isDummy != true && c.battleEffects != null && c.battleEffects.effects != null)
+    for (e in c.battleEffects.effects) if (e != null && e.skill != null && (tba_cn(e.skill).toLowerCase().indexOf("ofsin") >= 0 || tba_cn(e).toLowerCase().indexOf("ofsin") >= 0 || Std.string(e.skill.get_name()) == "Faces of Sin")) r = c;
+  // (failing the trait, the boss of that class)
+  if (r == null && isFace) for (c in b.team2) if (r == null && c != null && c.isDummy != true && c.isDead != true && tba_cn(c).toLowerCase().indexOf(".sinboss") >= 0) r = c;
+  r;
+};
+// a hero panel's "HP" or "MP" value as it will settle: the panel counts up or down to the hero's stored value
+// after regeneration or a cost, so the stored value is spoken in the panel's own "now/most" form
+tba_settled = function(c, nm, shown) {
+  var r = shown; var sl = shown.indexOf("/");
+  if (c != null && sl > 0) {
+    var cur = nm == "HP" ? c.hp : c.mp; var most = nm == "HP" ? c.maxHP() : c.maxMP();
+    if (cur != null && most != null) r = Std.string(Math.round(cur)) + "/" + Std.string(Math.round(most));
+  }
+  r;
+};
+// S24 (Q7-4): channelled skills. The game marks a channelling fighter (BattleAI.isChanneling(), seen live for the
+// Angel's Safeguard: true from the record on, the Angel's turns skipped meanwhile); the channelled record is its own
+// effect with turns, tied to the target (Safeguard, 3 turns, targetCharacter Leon). Said when it starts: "Asariel
+// channels Safeguard on Leon, 3 turns"; when the mark goes while the record still had more than one turn: "Asariel's
+// channel broken, Safeguard". A channel that runs out says nothing more: its landing is its own record or number.
+tba_chanWho = []; tba_chanWhat = [];
+tba_chanCheck = function(out, b) {
+  if (b.postBattle == true) { tba_chanWho = []; tba_chanWhat = []; }
+  else for (c in tba_fighters(b)) {
+    var ai = Reflect.field(c, "battleAI"); var on = false;
+    if (ai != null) { try { on = ai.isChanneling() == true; } catch (e:Dynamic) { on = false; } }
+    var at = tba_chanWho.indexOf(c);
+    if (on) {
+      // which record is the channel (Q7-5, heard wrong: "Brute channels Ancient Rage" after Gather Shadows, "Brute
+      // channels Doom Prophecy" for the Guru's doom on it): only the fighter's own skill's timed records count; one
+      // flagged "channeling" first, then one tied to another fighter, then the latest
+      var nm = ""; var tn = -1; var tg = null; var rank = 0;
+      if (c.battleEffects != null && c.battleEffects.effects != null) for (e in c.battleEffects.effects) if (e != null && e.skill != null && Reflect.field(e.skill, "character") == c) {
+        var dt = Reflect.field(e, "durationTurns"); var tc = Reflect.field(e, "targetCharacter");
+        var rk = Reflect.field(e, "channeling") == true ? 3 : (tc != null && tc != c ? 2 : 1);
+        if (dt != null && dt > 0 && rk >= rank) { rank = rk; nm = Std.string(e.skill.get_name()); tn = dt; tg = tc != null && tc != c ? tc : null; }
+      }
+      if (at < 0) {
+        tba_chanWho.push(c); tba_chanWhat.push([nm, tn]);
+        if (nm != "" && tba_verbosity >= 2) tba_cline(out, tba_name(c) + " channels " + tba_mechSay(tba_mech(nm), nm) + (tg != null ? " on " + tba_name(tg) : "") + ", " + tn + (tn == 1 ? " turn" : " turns"));
+      } else if (nm != "" && nm == tba_chanWhat[at][0]) tba_chanWhat[at] = [nm, tn];      // (the channel's own record only: Q7-5 heard "Brute's channel broken, Ancient Rage" as Gather Shadows ended)
+    } else if (at >= 0) {
+      var w = tba_chanWhat[at];
+      if (w[1] > 1 && c.isDead != true && tba_verbosity >= 2) tba_cline(out, tba_name(c) + "'s channel broken" + (w[0] != "" ? ", " + tba_mechSay(tba_mech(w[0]), w[0]) : ""));
+      tba_chanWho.splice(at, 1); tba_chanWhat.splice(at, 1);
+    }
+  }
+  0;
+};
+// S21: a hero the game plays itself (canControl false: Keekuko's Own Tempo, seen live) gets no action menu, so its
+// turn has no line; it is said when the turn comes to it: "Keekuko's turn, uncontrolled, Own Tempo" (the cause is a
+// skill, trait or effect it holds whose table entry has "takesControl"). Summons and enemies are left as before, and
+// so is auto battle: it marks every hero isCPU (seen live), which the game's own passives do not.
+tba_ownTurnChar = null; tba_ownTurnCount = -1;
+// S21 (Q7-6): a skipped turn. The game gives the turn to a fighter and, when canAct or canTakeTurn says no (BattleState's
+// turn routine, read), passes it on with no record. The readers call neither (they only watch): the fighter the turn
+// came to, in whose turn no skill record was made before the turn moved on, and who holds an effect or skill whose entry says
+// `skipsTurn`, "skips the turn", with that as the cause: "Leon skips the turn, Bargain".
+tba_skipWho = null; tba_skipAt = 0; tba_skipTurns = -1; tba_skipActed = false;
+tba_skipCheck = function(out, b, sc) {
+  if (tba_skipWho != null && sc != tba_skipWho) {
+    var w = tba_skipWho; var acted = tba_skipActed;
+    if (!acted && w.isDead != true && w.isDowned != true && b.postBattle != true && tba_fighters(b).indexOf(w) >= 0) { var sw = tba_entryOn(w, "skipsTurn", false); if (sw != "" && tba_verbosity >= 2) tba_cline(out, tba_name(w) + " skips the turn, " + sw); }
+    tba_skipWho = null;
+  }
+  if (sc != null && sc != tba_skipWho && (tba_skipWho == null)) { tba_skipWho = sc; tba_skipAt = FlxG.game.ticks; tba_skipTurns = b.battleTurns.length; tba_skipActed = false; }
+  0;
+};
+tba_ownTurn = function(out, b) {
+  var sc = b.selectedCharacter;
+  tba_skipCheck(out, b, sc);
+  if (sc != null && (sc != tba_ownTurnChar || b.battleTurns.length != tba_ownTurnCount)) {
+    tba_ownTurnChar = sc; tba_ownTurnCount = b.battleTurns.length;
+    var ai = Reflect.field(sc, "battleAI"); var ctl = true;
+    if (ai != null && sc.isDummy != true && sc.isSummoned != true && tba_teamOf(b, sc) == 1 && b.postBattle != true && Reflect.field(sc, "isCPU") != true) { try { ctl = ai.canControl(); } catch (e:Dynamic) { ctl = true; } }
+    if (ctl == false) { var cw = tba_entryOn(sc, "takesControl", false); tba_cline(out, tba_name(sc) + "'s turn, uncontrolled" + (cw == "" ? "" : ", " + cw)); }
+    // S38 (Q7-4): a timed summon's or a drone's own turn says the turns it has left, the same count its host's
+    // status line gives (the summoning effect's turns, the drone's battery): "Nurse, 3 turns left"
+    else if (sc.isDummy != true && b.postBattle != true && (sc.isSummoned == true || tba_cn(sc).indexOf("Drone") >= 0) && tba_verbosity >= 2) {
+      var left = tba_summonTurns(sc, tba_cn(sc).indexOf("Drone") >= 0);
+      if (left != "") tba_cline(out, tba_name(sc) + ", " + left);
+    }
+  }
+  0;
+};
+// a hero's turn: said when the action menu takes the selection for a new turn; HP and MP as the hero's name panel shows them
+tba_battleTurn = function(out, b) {
+  var ac = b.actionChrome; var ch = b.selectedCharacter;
+  if (ac != null && ac.hasInputFocus && ac.exists && ch != null && Reg.getBottomLevelState() == b && (ch != tba_turnChar || b.battleTurns.length != tba_turnCount)) {
+    // the same hero's menu again straight after a bonus action of its own: the turn goes on (census S34 wording)
+    var cont = ch == tba_turnChar && tba_lastActor == ch && tba_lastSkill != null && Reflect.field(tba_lastSkill, "isBonusAction") == true;
+    tba_turnChar = ch; tba_turnCount = b.battleTurns.length;
+    var rec = ["I", "turn", "word", tba_name(ch) + (cont ? "'s turn continues" : "'s turn"), ""];
+    if (tba_hpOnHighlight && !cont) for (nc in b.nameChromes) {
+      var ls = tba_gather(nc, [], 0); var mine = false;
+      for (l in ls) if (tba_lt(l) == ch.name) mine = true;
+      // the panel's labels come as value then name ("675/675", "HP"); spoken name first, and the value as it
+      // will settle (the panel may still be counting after regeneration or a cost)
+      if (mine) { var i = 0; while (i + 1 < ls.length) { if (tba_lt(ls[i + 1]) == "HP" || tba_lt(ls[i + 1]) == "MP") { rec.push("label"); rec.push(tba_lt(ls[i + 1]) + " " + tba_settled(ch, tba_lt(ls[i + 1]), tba_lt(ls[i]))); rec.push(""); } i += 2; } }
+    }
+    if (!cont && tba_critShown(ch)) { rec.push("state"); rec.push("critical"); rec.push(""); }
+    for (cw in tba_counterWords(b, ch)) { rec.push("state"); rec.push(cw); rec.push(""); }      // the class counter the game shows beside the hero now
+    for (mw in tba_mechStates("turn", ch)) { rec.push("state"); rec.push(mw); rec.push(""); }      // the mechanics table's words for the turn line
+    tba_counterNote(ch);
+    if (tba_toPending != "") { rec.push("word"); rec.push(tba_toPending); rec.push(""); tba_toPending = ""; }
+    out.push(rec);
+    tba_focus = null;      // the action menu's option follows, said afresh
+  }
+  0;
+};
+
+// S53 (Q7-5): the Instability meter moved by an enemy. The meter is drawn all battle and rises by itself as turns
+// pass, inside the enemies' turns too, which is not news (the I key says it; "Instability 11%, Fight" was heard on
+// the first try). A change in the same battle turn as an enemy's skill announced in the last three seconds whose
+// table entry has `instability` (Carnage, Madness, the enemy Break techs) is that skill's doing, said once the
+// drawn number has settled, as drawn: "Instability 45%, Carnage."
+tba_instabB = null; tba_instabLast = null; tba_instabCause = ""; tba_instabAt = 0;
+tba_instabCheck = function(out, b) {
+  var ic = b.instabilityCounter; var v = ic == null || ic.valueLabel == null ? null : tba_lt(ic.valueLabel); var now = FlxG.game.ticks;
+  if (tba_instabB != b) { tba_instabB = b; tba_instabLast = v; tba_instabCause = ""; }
+  else if (v != null && v != tba_instabLast) {
+    tba_instabLast = v; tba_instabAt = now;
+    if (tba_lastSkill != null && tba_lastActor != null && tba_mf(tba_mechOfSkill(tba_lastSkill), "instability") == true && tba_teamOf(b, tba_lastActor) == 2 && b.battleTurns.length == tba_lastTurns && now - tba_lastSkillAt < 3000) tba_instabCause = tba_mechCause(tba_mechOfSkill(tba_lastSkill), Std.string(tba_lastSkill.get_name()));
+  }
+  if (tba_instabCause != "" && v != null && now - tba_instabAt >= 600) { tba_cline(out, tba_lt(ic.nameLabel) + " " + v + ", " + tba_instabCause); tba_instabCause = ""; }
+  0;
+};
+
+// S56 (Q7-5): a battle effect of the place (the encounter's battle_effects: Draining Cloud, Freezing Wind,
+// Radioactive Sludge, Searing Heat, Strange Moonlight; their skills are timegame.skills.map.*) is said once per
+// battle, early, with the game's own description: "Draining Cloud: Causes MP damage after every turn." Its gains at
+// the opening are not news, as for every opening effect; its ticks name it (S05).
+tba_placeB = null; tba_placeSaid = [];
+tba_placeCheck = function(out, b) {
+  if (tba_placeB != b) { tba_placeB = b; tba_placeSaid = []; }
+  // (Q7-6: no "first turns only" test: at the first hero turn battleTurns already holds 9 entries, seen live, so the old
+  // test "fewer than 3" never passed and the line never came; the list said once per battle keeps it to one)
+  for (c in tba_fighters(b)) if (c.battleEffects != null && c.battleEffects.effects != null) for (e in c.battleEffects.effects) if (e != null && e.skill != null && StringTools.startsWith(tba_cn(e.skill), "timegame.skills.map.")) {
+    var pn = Std.string(e.skill.get_name());
+    if (tba_placeSaid.indexOf(pn) < 0) {
+      tba_placeSaid.push(pn); var pd = "";
+      try { pd = Std.string(e.skill.get_description()); } catch (ex:Dynamic) { pd = ""; }
+      pd = pd == null || pd == "null" ? "" : StringTools.trim(pd);
+      // (Q7-6: get_description() gave nothing for Draining Cloud, heard "Draining Cloud."; the icon row's own description
+      // of the effect is read instead when there is one)
+      if (pd == "") for (st in tba_iconSets(c)) if (pd == "" && st[0] != null && Std.string(st[0]) == pn && st[2] != null) pd = StringTools.trim(Std.string(st[2]));
+      pd = StringTools.replace(pd, "SkillType.", "");      // (the raw description keeps the type marker the screen draws as a picture: heard "Take SkillType.MP damage")
+      if (tba_verbosity >= 2) tba_cline(out, pd == "" ? pn : pn + ": " + pd);
+    }
+  }
+  // (Q7-8, S56's remainder: "Heat Wave present.") A fighter of the place's own party (the encounter's map_party: the
+  // Heat Wave of the Magma Beast's and the Fire Spirit's battles, the Obelisk, the Tesla Coil) stands drawn at its
+  // spawn point off the battle line, in b.mapTeam, in no team; it is said once per battle as present. The finale's
+  // Xendros, in the map party during phases 1 to 5, is left to bespoke/villain.hx (VillainPhases).
+  var mt = Reflect.field(b, "mapTeam");
+  if (mt != null) for (mc in mt) if (mc != null && mc.isDummy != true && tba_placeSaid.indexOf(mc) < 0) {
+    var vph = false; if (Reflect.field(mc, "allSkills") != null) for (vs in mc.allSkills()) if (vs != null && tba_shortCn(vs) == "VillainPhases") vph = true;
+    tba_placeSaid.push(mc);
+    if (!vph) tba_cline(out, tba_name(mc) + " present");
+  }
+  0;
+};
+
+tba_syncBattle = function(out, flags) {
+  var b = Reg.getBattleState();
+  if (b == null) { tba_b = null; tba_evq = []; tba_speedSent = -1; }
+  else {
+    if (b != tba_b) {
+      // a new battle: what is already there is not news
+      tba_b = b; tba_nrec = 0; for (t in b.battleTurns) if (t != null && t.actions != null) tba_nrec += t.actions.length;
+      tba_fxObjs = []; tba_fxNames = []; tba_fxDurs = []; tba_turnChar = null; tba_turnCount = -1; tba_icWho = []; tba_icHave = []; tba_icPend = []; tba_icGone = []; tba_icTurn = []; tba_icSettled = []; tba_icParty = []; tba_critWho = []; tba_stunWho = []; tba_stunN = []; tba_stunDue = []; tba_picHold = []; tba_lineRing = [];
+      for (c in tba_fighters(b)) if (c.battleEffects != null) { tba_fxObjs.push(c.battleEffects); tba_fxNames.push(tba_fxList(c.battleEffects)); tba_fxDurs.push(tba_fxDurList(c.battleEffects)); }
+      tba_rvChar = null; tba_rvSide = 0; tba_toChar = null; tba_toSnap = null; tba_toMark = -1; tba_toPending = ""; tba_toFree = []; tba_toCauseChars = []; tba_toCauseWords = [];
+      tba_slotObjs = []; tba_slotPos = []; tba_ctrSprites = []; tba_ctrFields = []; tba_ctrSeenObjs = []; tba_ctrSeenWords = []; tba_ctrPending = []; tba_ctrLastObjs = []; tba_ctrLastWords = [];
+      tba_dmgRecs = []; tba_hitRing = []; tba_endLines = []; tba_goneSaid = []; tba_toJoined = []; tba_lastActor = null; tba_lastSkill = null; tba_lastTarget = null; tba_fieldSeen = []; tba_fieldNames = []; tba_fieldHosts = []; tba_fieldSides = [];
+      for (c in tba_fighters(b)) { tba_fieldSeen.push(c); tba_fieldNames.push(tba_name(c)); tba_fieldHosts.push(c.isSummoned == true ? Reflect.field(c, "summoner") : null); tba_fieldSides.push(tba_teamOf(b, c)); }
+    }
+    // the battle's speed: at the game's normal speed nothing spoken in battle is ever held back
+    if (b.animSpeed != tba_speedSent) { tba_speedSent = b.animSpeed; out.push(["C", "battlespeed", Std.string(b.animSpeed)]); }
+    tba_arriveCheck(out, b);
+    tba_battleRecords(out, b);
+    // (Q7-6: checked before this frame's effect changes, so a banner comes before what its skill did in the same
+    // frame: Financial Crisis's Debt had been said before "Financial Crisis.")
+    // the banner, for names the record list did not give (a potion, a form change). A boss that changes face
+    // (Sin) shows the new face's name alone; that is said as the change it is.
+    var bn = b.skillNameChrome != null && b.skillNameChrome.visible ? tba_trim(tba_lt(b.skillNameText)) : "";
+    if (bn != tba_bannerLast) { tba_bannerLast = bn; if (bn != "" && tba_recentSkills.indexOf(bn) < 0) { var fc = tba_faceOwner(b); var pd = bn == "Power Down" ? tba_powerDownWho(b) : ""; tba_cline(out, tba_mechRun("banner", tba_mech("banner:" + bn), {text: bn}, pd != "" ? pd + ": power down" : (fc == null ? bn : tba_name(fc) + " changes face: " + bn))); } }
+    tba_battleEvents(out, b);
+    tba_picFlush(out);
+    tba_iconCheck(out, b);
+    tba_critCheck(out, b);
+    tba_stunCheck(out, b);
+    tba_pickCheck(out, b);
+    tba_chanCheck(out, b);
+    // (Q7-5: these two read the battle's own objects only once its first turn has begun, after silent game exits as
+    // battles opened; their cause was not found)
+    if (b.battleTurns != null && b.battleTurns.length > 0) { tba_instabCheck(out, b); tba_placeCheck(out, b); }
+    tba_departCheck(out, b);
+    tba_bleedCheck(out, b);
+    tba_riseCheck(out, b);
+    tba_mechFrame(out, b);      // the table's "frame" point (mechanics.hx): the per-look rules of enemies.hx and bosses.hx (Q7-7)
+    tba_endFlush(out);
+    // the turns left as they stand after this frame's events (turn starts count them down without an effect event)
+    var fi = 0; while (fi < tba_fxObjs.length) { tba_fxDurs[fi] = tba_fxDurList(tba_fxObjs[fi]); fi++; }
+    tba_slotCheck(out, b);
+    tba_orderCheck(out, b);
+    var nturn = out.length;
+    tba_battleTurn(out, b);
+    tba_ownTurn(out, b);
+    // counters the game updated this frame: said, unless the hero's own turn line has just said them
+    // (one updated just before the hero's menu opens waits for that line; if no menu comes, as on auto battle, it is said before the next battle record)
+    if (out.length > nturn) { var hk = []; for (ch2 in tba_ctrHeld) if (ch2[0] != tba_turnChar) hk.push(ch2); tba_ctrHeld = hk; }
+    for (cp in tba_ctrPending) {
+      if (out.length > nturn && cp[0] == tba_turnChar) { }
+      else if (cp[0] != null && cp[0] == b.selectedCharacter && (tba_turnChar != cp[0] || b.battleTurns.length != tba_turnCount)) tba_ctrHeld.push(cp);
+      else tba_cline(out, cp[1]);
+    }
+    tba_ctrPending = [];
+    // the battle's end: the outcome in a word (the game shows it as a picture and music), then what was recovered
+    if (b.postBattle == true && !tba_postSaid) {
+      tba_postSaid = true;
+      var foes = 0; for (c in b.team2) if (c != null && !c.isDummy && !c.isDead) foes++;
+      var up = 0; for (c in b.team1) if (c != null && !c.isDummy && !c.isDead && c.isDowned != true && c.isSummoned != true) up++;
+      tba_cline(out, foes == 0 ? "Victory" : (up == 0 ? "Defeat" : "Battle over"));
+      var gotItems = false;
+      var known = [b.allyChrome, b.enemyChrome, b.actionChrome, b.skillChrome, b.itemChrome, b.confirmChrome, b.breakChrome, b.speedChrome, b.autoChrome];
+      for (c in Chrome.currentChromes) if (c.exists && c.alive && c.visible && !c.hasInputFocus && known.indexOf(c) < 0 && b.nameChromes.indexOf(c) < 0 && c.optionList.length > 0 && tba_inState(b, c)) {
+        var items = []; for (o in c.optionList) if (tba_trim(tba_lt(o)) != "") items.push(tba_trim(tba_lt(o)));
+        if (items.length > 0 && c.optionList.length < 30 && !gotItems) { gotItems = true; out.push(["Q", "rewards", "word", items.join(", "), ""]); }   // the first such list is the recovered items
+      }
+    }
+    if (b.postBattle != true) tba_postSaid = false;
+  }
+  0;
+};
+
+"tba ok"

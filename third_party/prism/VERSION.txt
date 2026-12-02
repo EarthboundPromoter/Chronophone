@@ -1,0 +1,5 @@
+Prism v0.18.2 (2026-08-26), https://github.com/ethindp/prism, MPL-2.0.
+Source archive: prism-windows-x64.zip, SHA-256 31c02e3ef2260b4d3b11fb00132f8eb12bc147b5fb17031b580670b117ba7d23 (read 2026-09-14).
+windows-x64/prism.dll: 1180672 bytes, SHA-256 cb9712e11af9ebe96457dbf8f5daad4a6c359ae1f59cdf2663282b3a9cc9759c.
+Only the dynamic release library, its import library, the two public headers, NOTICE, and LICENSES are carried; tolk.dll (the Tolk shim) is not used by Augury and is not carried.
+Linux x64 and macOS universal archives exist for the same version and are added when those platforms are built.

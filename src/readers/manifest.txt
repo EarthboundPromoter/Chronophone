@@ -1,0 +1,16 @@
+# The order in which the library runs the reader files (tools/embed_readers.py embeds them in this order; a dev
+# build reads them from this folder). One file per line. A line ending in "/*.hx" means every .hx file in that
+# folder, by name. "#" starts a comment.
+core.hx
+battle.hx
+floating.hx
+review.hx
+map.hx
+scenes.hx
+panels.hx
+ui.hx
+sync.hx
+mechanics.hx
+enemies.hx
+bosses.hx
+bespoke/*.hx
