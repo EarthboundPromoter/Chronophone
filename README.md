@@ -1,6 +1,6 @@
 # Chronophone
 
-**Version 0.9.0 — beta**
+**Version 0.9.1 — beta**
 
 A screen-reader mod for **Time Break Chronicles**. It speaks the menus,
 dialogue, scenes, mission map and battles through your screen reader (via
@@ -35,7 +35,7 @@ Extract the [latest release](https://github.com/EarthboundPromoter/Chronophone/r
 into the game folder, the one containing `TimeBreak.exe`. That adds
 `lime.dll`, `prism.dll` and a `Chronophone` folder. No game files are changed,
 and no loader is needed: the game picks up `lime.dll` by itself. The mod
-announces "Chronophone 0.9.0" when the game starts.
+announces "Chronophone 0.9.1" when the game starts.
 
 To uninstall, delete those three, plus `Chronophone.ini` and the
 `Chronophone` log files.
@@ -53,9 +53,13 @@ only read; none of them moves the selection.
   misses with their causes, effects, and fighters joining, leaving or falling.
   Tab opens the battle status screen. The battle log reads line by line with
   Home and End.
-- **The mission map** speaks each node. Branch mode (M) lets the arrows browse
-  the routes ahead without moving the cursor; Enter moves the cursor to the
-  node found.
+- **The mission map** speaks each node as the cursor moves: its title, "can
+  enter" for the party's next steps, and its place as two numbers, the column
+  and the row from 1 at the top to 7 at the bottom. Hold Ctrl and use the
+  arrows to walk the routes ahead without moving the cursor. Ctrl+Right
+  follows the route to the next fork and steps onto one of its branches.
+  Ctrl+Up and Ctrl+Down switch branches. Ctrl+Left goes back to the previous
+  fork or the start. Ctrl+Enter moves the cursor to where the walk stands.
 - **Dialogue and scenes** are spoken as they appear.
 
 ## Keys
@@ -79,7 +83,8 @@ In battle:
 On the mission map:
 
 - **1 to 6**: one of your heroes at a glance.
-- **M**: branch mode on and off.
+- **Ctrl and the arrows**: walk the routes ahead. **Ctrl+Enter**: move the
+  cursor to the walk's node.
 - **Ctrl+C**: copy the seed.
 
 Gamepad:
@@ -87,7 +92,9 @@ Gamepad:
 - **Right stick up and down, or the triggers**: the panel beside the
   selection.
 - **Right stick click**: repeat the last line.
-- **Left stick click**: the turn order in battle, branch mode on the map.
+- **Left stick click**: the turn order in battle. On the map it turns branch
+  mode on and off: the d-pad walks the routes like Ctrl and the arrows, A
+  moves the cursor there and leaves, B leaves.
 
 Any key or button stops speech. Keys can be changed in `Chronophone.ini`,
 which appears beside `lime.dll` after the first launch and explains every

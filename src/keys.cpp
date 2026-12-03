@@ -2,7 +2,8 @@
 // exports it). Keyboard, gamepad and mouse presses are seen above the device, as the game receives them. The
 // listener writes the event into a small ring; the pump drains it once per frame: any press stops speech, and a
 // mod key becomes an action. Nothing is withheld from the game but the gamepad's right stick (THE GAMEPAD,
-// below), so the mod's keys are keys the game does not read.
+// below), so the mod's keys are keys the game does not read. A direction or page key held down repeats by itself;
+// those repeats are not presses and do not stop speech (EDGE REPEAT, at nav_key).
 //
 // Mod keys (following Words of Power, SKALD and the Citizen Sleeper mods): Z repeats the current line,
 // left bracket and right bracket walk the speech history back and forward, backslash returns to the newest
@@ -18,12 +19,16 @@
 // order as one line; 1 to 6 a quick check of the allies in battle (the hero faces on the mission map), Ctrl+1 to
 // Ctrl+6 of the enemies; E Encyclopedias and P Particles wherever the game draws that counter; Ctrl+C on the map
 // reads the seed and copies it; F2 to F4 the dialogue history; Home, End, Ctrl+Home, Ctrl+End the selection's
-// panel; M the map's branch mode.
+// panel. THE MAP WALK (owner design, 2026-12-02): on the mission map, Ctrl with the arrows walks the node graph and
+// Ctrl+Enter puts the game's cursor on the walk's node (walk_key_of below: the game's own arrows and Enter, so not
+// in the table). The keyboard's M toggle for the branch mode was taken out; a settings file that still names
+// key_map_branch_mode gets the usual "unknown key" skip.
 //
 // THE GAMEPAD (the owner's scheme, 2026-12-02; every mapping is one line of pad_binds below). The right stick
 // up and down, and the left and right trigger, step the selection's panel: the line before and the next line,
 // as Home and End. The right stick click repeats the current line, as Z. The left stick click reads the turn
-// order in battle, as T, and turns the mission map's branch mode on and off, as M; elsewhere it does nothing
+// order in battle, as T, and turns the mission map's branch mode on and off (the pad has no Ctrl: in the mode
+// the d-pad is the walk's Ctrl and arrows, A its Ctrl+Enter, B leaves); elsewhere it does nothing
 // (the readers decide which, from where the player is). Right stick left and right do nothing. Off the pad: the
 // speech history, the dialogue history, the quick checks and hero faces, the counters, instability, the panel's
 // top and bottom jumps, the seed, and every chord. A click acts when pressed. The right stick steps once per
@@ -45,6 +50,7 @@
 
 #define SDL_WINDOWEVENT 0x200
 #define SDL_KEYDOWN 0x300
+#define SDL_KEYUP 0x301
 #define SDL_MOUSEBUTTONDOWN 0x401
 #define SDL_JOYAXISMOTION 0x600
 #define SDL_JOYHATMOTION 0x602
@@ -88,7 +94,6 @@ static Bind binds[] = {
     { "key_panel_line_forward", ACT_READER_KEY + '>', "end", 0, "panel review: the next line, through every box tied to the selection (after the selection moves, the first press reads its top line)" },
     { "key_panel_jump_top",    ACT_READER_KEY + '{', "ctrl+home", 0, "panel review: the top line, with how many lines there are" },
     { "key_panel_jump_bottom", ACT_READER_KEY + '}', "ctrl+end", 0, "panel review: the bottom line" },
-    { "key_map_branch_mode",   ACT_READER_KEY + 'w', "m",  0, "mission map: branch mode on and off. In the mode the arrows browse the routes ahead of the party (up and down between branches, right deeper, left back), select puts the game's cursor on the node and leaves the mode, Escape or this key leaves without moving" },
 };
 
 // THE ONE PLACE FOR THE MOD'S GAMEPAD INPUTS (the owner's scheme, 2026-12-02). Each line: the input's name and
@@ -97,7 +102,7 @@ static Bind binds[] = {
 struct PadBind { const char *name; int action; };
 enum { PAD_LEFT_CLICK, PAD_RIGHT_CLICK, PAD_LEFT_TRIGGER, PAD_RIGHT_TRIGGER, PAD_RIGHT_UP, PAD_RIGHT_DOWN, PAD_RIGHT_LEFT, PAD_RIGHT_RIGHT, PAD_INPUTS };
 static const PadBind pad_binds[PAD_INPUTS] = {
-    { "left stick click",  ACT_READER_KEY + '^' },   // battle: the turn order (T); mission map: branch mode on and off (M); elsewhere nothing
+    { "left stick click",  ACT_READER_KEY + '^' },   // battle: the turn order (T); mission map: branch mode on and off (the walk on the d-pad); elsewhere nothing
     { "right stick click", ACT_REPEAT },             // repeat the current line (Z)
     { "left trigger",      ACT_READER_KEY + '<' },   // the selection's panel: the line before (Home)
     { "right trigger",     ACT_READER_KEY + '>' },   // the selection's panel: the next line (End)
@@ -191,6 +196,64 @@ static int branch_pad_of(int button)
     switch (button) { case 11: return '8'; case 12: return '2'; case 13: return '4'; case 14: return '6'; case 0: return '5'; case 1: return '0'; }
     return 0;
 }
+// THE MAP WALK'S KEYS: Ctrl with the arrows and Enter (the same letters as the branch mode's own). The listener
+// follows the two Ctrl keys' own presses and releases (SDL sends a release for every held key when the window
+// loses the keyboard, and the window event clears them too), and the hold reads that at the moment the game asks
+// its question (hooks.cpp). Each key press in the ring carries whether a Ctrl key was down when it came
+// (CTRL_DOWN), so a walk key is handed on exactly when the hold could have kept that press from the game.
+static volatile long ctrl_keys;                // bit 1 the left Ctrl key, bit 2 the right one
+bool keys_ctrl_down() { return ctrl_keys != 0; }
+#define CTRL_DOWN 0x10000
+static int walk_key_of(int sym)
+{
+    switch (sym) {
+    case 0x40000052: return '8';
+    case 0x40000051: return '2';
+    case 0x40000050: return '4';
+    case 0x4000004F: return '6';
+    case 13: return '5';
+    }
+    return 0;
+}
+
+// EDGE REPEAT (owner ruling, 2026-12-03: "In instances where selections don't wrap, we should universally speak the
+// same item again so the player never gets a dead press."). The readers decide from the game's own reading of a
+// press (core.hx, EDGE REPEAT; hooks.cpp, hold_query); the listener's part is to tell which direction was pressed
+// and let go, as the game sees it: the arrows and W A S D, the pad's d-pad, and the left stick past half way
+// (dir_of, and the watch below). The keys the game reads as a move (its directions and its page keys: minus and Page
+// Up, equals and Page Down) are nav_key: held down, their own repeats are no new presses and do not stop speech.
+static bool nav_key(int sym)
+{
+    switch (sym) {
+    case 0x40000052: case 0x40000051: case 0x40000050: case 0x4000004F:   // the arrows
+    case 'w': case 'a': case 's': case 'd':
+    case 0x4000004B: case 0x4000004E: case '-': case '=':                 // Page Up, Page Down, minus, equals
+        return true;
+    }
+    return false;
+}
+// a key's direction for the game: 0 up, 1 down, 2 left, 3 right, or -1 (InputHandler.up and the rest: the arrows and W A S D)
+static int dir_of(int sym)
+{
+    switch (sym) {
+    case 0x40000052: case 'w': return 0;
+    case 0x40000051: case 's': return 1;
+    case 0x40000050: case 'a': return 2;
+    case 0x4000004F: case 'd': return 3;
+    }
+    return -1;
+}
+// the left stick as the game's digital directions: each axis pushed past half way is a direction pressed, back near
+// the centre it is let go (the game's own digital stick turns at half way)
+static void stick_dir(int axis, int v)
+{
+    static int side[2];
+    int s = v > PAD_HALF ? 1 : (v < -PAD_HALF ? -1 : (side[axis] && v < PAD_QUARTER && v > -PAD_QUARTER ? 0 : side[axis]));
+    if (s == side[axis]) return;
+    if (side[axis]) hooks_dir_key(axis ? (side[axis] < 0 ? 0 : 1) : (side[axis] < 0 ? 2 : 3), false);
+    if (s) hooks_dir_key(axis ? (s < 0 ? 0 : 1) : (s < 0 ? 2 : 3), true);
+    side[axis] = s;
+}
 
 
 // SDL calls this for every event it is about to queue, on the thread that raises it, with the very event it then
@@ -200,14 +263,31 @@ static int watch(void *, void *ev)
 {
     unsigned type = *(unsigned *)ev; unsigned char *b = (unsigned char *)ev;
     switch (type) {
-    case SDL_WINDOWEVENT: if (b[12] == 13) put(type, 13, 0); break;               // the window lost the keyboard: the branch mode ends
-    case SDL_KEYDOWN: put(type, *(int *)(b + 20), b[13], *(unsigned short *)(b + 24)); break;   // keycode, repeat flag, modifiers held
+    case SDL_WINDOWEVENT: if (b[12] == 13) { InterlockedExchange(&ctrl_keys, 0); put(type, 13, 0); } break;   // the window lost the keyboard: the branch mode ends, no Ctrl is held
+    case SDL_KEYDOWN: {
+        int sym = *(int *)(b + 20);
+        if (sym == 0x400000E0) InterlockedOr(&ctrl_keys, 1); else if (sym == 0x400000E4) InterlockedOr(&ctrl_keys, 2);
+        if (!b[13] && dir_of(sym) >= 0) hooks_dir_key(dir_of(sym), true);         // EDGE REPEAT: a direction pressed (its own repeats are not)
+        put(type, sym, b[13], *(unsigned short *)(b + 24) | (ctrl_keys ? CTRL_DOWN : 0)); break;   // keycode, repeat flag, modifiers held (and whether a Ctrl key is down)
+    }
+    case SDL_KEYUP: {
+        int sym = *(int *)(b + 20);
+        if (sym == 0x400000E0) InterlockedAnd(&ctrl_keys, ~1L); else if (sym == 0x400000E4) InterlockedAnd(&ctrl_keys, ~2L);
+        if (dir_of(sym) >= 0) hooks_dir_key(dir_of(sym), false);                  // EDGE REPEAT: let go
+        break;
+    }
     case SDL_MOUSEBUTTONDOWN: put(type, 0, 0); break;
     case SDL_JOYBUTTONDOWN: put(type, b[12], 0, *(int *)(b + 8)); break;           // button, -, the joystick
     case SDL_JOYHATMOTION: if (b[13]) put(type, b[13], 0, *(int *)(b + 8)); break; // a d-pad direction pressed, -, the joystick
     case SDL_JOYAXISMOTION: put(type, b[12], *(short *)(b + 16), *(int *)(b + 8)); break;   // axis, value, the joystick
-    case SDL_CONTROLLERBUTTONDOWN: put(type, b[12], 0); break;                     // button
+    case SDL_CONTROLLERBUTTONDOWN:                                                  // button
+        if (b[12] >= 11 && b[12] <= 14) hooks_dir_key(b[12] - 11, true);           // EDGE REPEAT: the d-pad (up, down, left, right)
+        put(type, b[12], 0); break;
+    case SDL_CONTROLLERBUTTONUP:
+        if (b[12] >= 11 && b[12] <= 14) hooks_dir_key(b[12] - 11, false);
+        break;
     case SDL_CONTROLLERAXISMOTION:                                                  // axis, value
+        if (b[12] == 0 || b[12] == 1) stick_dir(b[12], *(short *)(b + 16));         // EDGE REPEAT: the left stick's directions
         put(type, b[12], *(short *)(b + 16));
         if (b[12] == 2 || b[12] == 3) *(short *)(b + 16) = 0;                      // the right stick: the mod's; the game gets the centre
         break;
@@ -237,7 +317,7 @@ void keys_drain(KeyDrain &out, bool text_entry_active)
 {
     static bool ls_out[2], trig_down[2], rs_out, raw_out[8];   // pushed: the left stick's two axes, the triggers, the right stick, a raw joystick's axes
     static int rs_x, rs_y;                                      // the right stick as last seen
-    out.any_input = false; out.cancel = false; out.focus_lost = false;
+    out.any_input = false; out.cancel = false; out.focus_lost = false; out.look = false;
     bool rs_moved = false; int rs_peak = 0, peak_x = 0, peak_y = 0;
     auto pad = [&](int i) { if (!text_entry_active && pad_binds[i].action) out.actions.push_back(pad_binds[i].action); };   // a pad input's action, if it has one
     for (;;) {
@@ -255,12 +335,19 @@ void keys_drain(KeyDrain &out, bool text_entry_active)
             // a key for the readers; a held modifier repeating is not a new press, so it does not cut off the
             // line its own chord (Ctrl+End) has just started.
             if ((sym >= 0x400000E0 && sym <= 0x400000E7) || sym == 0x40000049 || sym == 0x40000039) { if (!e.b) out.any_input = true; continue; }
+            // A direction or page key held down: the system repeats its press, and that repeat is no new input. The
+            // game moves the selection by its own clock while the key is held, and each move speaks and cuts in as
+            // always (the repeats still make the readers look: a slider's value moves no pointer); against an end,
+            // where nothing moves, the line already said is left to finish instead of being cut off by every repeat
+            // (EDGE REPEAT, held keys). In a text field every repeat still stops speech.
+            if (e.b && !text_entry_active && nav_key(sym)) { out.look = true; continue; }
             out.any_input = true; out.syms.push_back(sym);
             if (sym == 27 && !e.b) out.cancel = true;                             // Escape: the game's cancel (the readers say where a cancel moved the cursor)
             if (e.b || text_entry_active) continue;                               // a held key repeating is no new command
             if (e.c & 0x0C00) continue;                                           // with the Windows key held: the system's
             int held = ((e.c & 0x00C0) ? KMOD_C : 0) | ((e.c & 0x0003) ? KMOD_S : 0) | ((e.c & 0x0300) ? KMOD_A : 0);
             if (branch_keys && !held && branch_key_of(sym)) { out.actions.push_back(ACT_READER_KEY + branch_key_of(sym)); continue; }   // the branch mode's own keys
+            if (held == KMOD_C && (e.c & CTRL_DOWN) && walk_key_of(sym)) { out.actions.push_back(ACT_READER_KEY + walk_key_of(sym)); continue; }   // the map walk: Ctrl and an arrow or Enter (the pump hands it on only while the hold kept it from the game)
             for (auto &bd : binds) if (bd.sym == sym && bd.mods == held) { out.actions.push_back(bd.action); break; }   // the table at the top of this file: the key with exactly its modifiers
         } else if (e.type == SDL_CONTROLLERBUTTONDOWN) {
             // THE GAMEPAD's buttons (the table pad_binds at the top): the two stick clicks, on press. While a text

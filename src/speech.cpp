@@ -110,8 +110,13 @@ void speech_flush()
     bool interrupt = false;
     for (auto &h : held) if (h.interrupt) interrupt = true;
     if (defer_interrupts) interrupt = false;
+    bool first_done = false;
     for (size_t i = 0; i < held.size(); i++) {
-        bool first = i == 0 && interrupt;
+        // A missile volley's lines the readers were holding for its last missile when the player pressed a key: they
+        // were due before the key, which stops everything queued, so they go to the history only, as lines the key had
+        // cut off would.
+        if (held[i].why == "combat-unspoken") { record("combat-unspoken", false, held[i].text); continue; }
+        bool first = !first_done && interrupt; first_done = true;
         // Battle lines beyond the allowed backlog are kept in the history (marked "unspoken") and not sent to be
         // spoken, until speech catches up. Nothing is lost; a fast battle cannot build an endless queue.
         if (!first && speech_cap_on && held[i].why == "combat" && busy_until - (double)GetTickCount64() > settings.combat_backlog * 1000.0) { record("combat-unspoken", false, held[i].text); continue; }

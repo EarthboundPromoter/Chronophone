@@ -123,6 +123,9 @@ tba_battleRecords = function(out, b) {
       if (ssn != null && Std.string(ssn) != sk && Std.string(ssn) != "null") { tba_recentSkills.push(Std.string(ssn)); if (tba_recentSkills.length > 8) tba_recentSkills.shift(); }
       tba_lastActor = a.character; tba_lastSkill = a.skill; tba_lastTarget = a.target; tba_lastTurns = b.battleTurns.length; tba_lastSkillAt = FlxG.game.ticks;
       if (tba_skipWho != null) tba_skipActed = true;      // (S21: any skill record in the turn, the ally an Instruct or Command makes act included: "Illia skips the turn, Bargain" was heard after her Instruct)
+      tba_volleyRelease(out, "the next skill", false);      // (2026-12-03) a volley still held is said before the next skill (VOLLEYS below)
+      tba_burstRecs = [];      // (2026-12-03) a new action: its hits are said with its own strikes (STRIKES below)
+      tba_volleyBegin(out, mx);
       tba_lineOff = true; tba_cline(out, line); tba_lineOff = false;      // (a skill's own announcement is not a line about a fighter's state: see the floating pictures)
     }
     // each hit as the game records it: kept so that hits the game draws as one summed number are said one by one
@@ -134,6 +137,8 @@ tba_battleRecords = function(out, b) {
       if (a.character != null && a.damage != null && a.character.isDummy == true) { 0; }
       else if (a.character != null && a.damage != null) {
         tba_dmgRecs.push([a.character, a.damage]); if (tba_dmgRecs.length > 60) tba_dmgRecs.shift();
+        tba_burstRecs.push(a.damage); if (tba_burstRecs.length > 60) tba_burstRecs.shift();      // (2026-12-03: a hit of this action, said with its strike, STRIKES below)
+        tba_turnRecs.push(a.damage); if (tba_turnRecs.length > 60) tba_turnRecs.shift();
         var dty = Std.string(a.damage.type); if (dty != "Healing" && dty != "MPHealing" && a.damage.didMiss != true) { tba_hitRing.push(a.character); if (tba_hitRing.length > 12) tba_hitRing.shift(); }
       }
     }
@@ -150,7 +155,16 @@ tba_battleRecords = function(out, b) {
       if (dk == "dies" && a.character != null && tba_hitRing.indexOf(a.character) < 0 && (a.character.isDowned == true || tba_bleedObjs.indexOf(a.character) >= 0)) {
         var dsk = Reflect.field(a, "skill"); var dsn = dsk == null || tba_cn(dsk) == "String" ? null : dsk.get_name();
         if (dsn != null && Std.string(dsn) != "" && Std.string(dsn) != "null") dc = ", " + tba_mechCause(tba_mechOfSkill(dsk), Std.string(dsn));
-        else dc = tba_recentCause(a.character, "other");
+        else {
+          // (2026-12-02) not at the victory sweep: when the last fighter of a side falls, BattleState.update bleeds out
+          // and kills every one of that side still downed, with no skill on the record, and the skill that felled the
+          // last one had been named on each ("Dominator dies, Frozen Kick", heard). With nobody of the dying fighter's
+          // side left standing, no cause is looked for.
+          var dside = tba_teamOf(b, a.character); var dup = 0;
+          var dteam = dside == 1 ? b.team1 : (dside == 2 ? b.team2 : []);
+          for (dm2 in dteam) if (dm2 != null && dm2.isDummy != true && dm2 != a.character && dm2.isDead != true && dm2.isDowned != true) dup++;
+          if (dside == 0 || dup > 0) dc = tba_recentCause(a.character, "other");
+        }
       }
       // a skill, trait or relic the fighter has whose entry says `deathCause`: every death of its holder is its
       // doing, whatever was found above (Honor Code: none of them can bleed out; Q7-5)
@@ -441,7 +455,8 @@ tba_battleEvents = function(out, b) {
     } else if (Reflect.field(o, "target") != null) {
       // the number object: one hit, heal or miss, at the moment its number appears on screen
       lastOwner = o.target;
-      if (tba_verbosity >= 2 && (o.target == null || o.target.isDummy != true)) for (d in tba_hitsOf(o)) tba_cline(out, tba_dmgLine(d, o.target));
+      // (2026-12-03) the first number of a strike says every hit of it already recorded; the rest say nothing more (STRIKES)
+      if (tba_verbosity >= 2 && (o.target == null || o.target.isDummy != true)) tba_strikeNumber(out, o);
     }
   }
   tba_gainFlush(out);
@@ -564,11 +579,14 @@ tba_lastTurns = -1;
 tba_tickAt = 0;
 tba_causeOf = function(d, b) {
   var r = ""; var dsk = Reflect.field(d, "skill");
-  if (Reflect.field(d, "flag") != null) tba_tickAt = FlxG.game.ticks;
+  // the game's DamageFlag: TurnEnd (a tick at a turn's start or end), Protect, Split, Added, Counter. (2026-12-02) Added
+  // marks a skill's added hit (Frozen Kick's Ice part, AddedDamageSkill) or an effect's proc on being hit (Frostbite),
+  // which is no tick: the Ice hit of the kick, said alone once the summed number was split, had been named "Frozen Kick"
+  var fl = Reflect.field(d, "flag"); if (fl != null && Std.string(fl) == "Added") fl = null;
+  if (fl != null) tba_tickAt = FlxG.game.ticks;
   var nm = dsk == null ? null : dsk.get_name();
   if (nm != null && Std.string(nm) != "" && Std.string(nm) != "null") {
     var fresh = b != null && tba_lastSkill != null && b.battleTurns.length == tba_lastTurns;
-    var fl = Reflect.field(d, "flag");      // set on a tick at a turn's start or end ("TurnEnd")
     var me = tba_mechOfSkill(dsk);
     if (!fresh || fl != null || Std.string(tba_lastSkill.get_name()) != Std.string(nm) || Reflect.field(d, "isRedirect") == true || tba_mf(me, "alwaysCause") == true) r = tba_mechCause(me, Std.string(nm));
   }
@@ -577,11 +595,16 @@ tba_causeOf = function(d, b) {
 // the hits behind one number on screen. The game draws hits that land on a fighter together as one summed
 // number; the battle's records keep each hit. When the number is the sum of two or more of the fighter's
 // records not yet said, those records are said one by one (owner ruling: live speech gives individual hits).
+// (2026-12-02) The game sums only hits of one damage type into a number (CharacterActor.addDamage keeps one pending
+// number per type), so only the fighter's records of the same type as the number are looked at, and only those are done
+// with once it is matched. Frozen Kick's Physical hit had been matched first and had taken Frostbite's earlier Ice
+// proc away with it, so the Ice number that summed the proc and the Ice hit of the kick was said whole and credited to
+// the proc: "Acolyte A takes 164." then "Acolyte A takes 174 Ice, Frostbite."
 tba_hitsOf = function(o) {
-  var r = [o]; var t = o.target; var want = Math.round(o.value);
+  var r = [o]; var t = o.target; var want = Math.round(o.value); var oty = Std.string(o.type);
   var idx = []; var k = 0;
-  while (k < tba_dmgRecs.length) { if (tba_dmgRecs[k][0] == t) idx.push(k); k++; }
-  var single = -1; for (j in idx) if (single < 0 && Math.round(tba_dmgRecs[j][1].value) == want && Std.string(tba_dmgRecs[j][1].type) == Std.string(o.type)) single = j;
+  while (k < tba_dmgRecs.length) { if (tba_dmgRecs[k][0] == t && Std.string(tba_dmgRecs[k][1].type) == oty) idx.push(k); k++; }
+  var single = -1; for (j in idx) if (single < 0 && Math.round(tba_dmgRecs[j][1].value) == want) single = j;
   var used = [];
   if (single >= 0) used.push(single);
   else if (o.didMiss != true && want > 0) {
@@ -593,8 +616,8 @@ tba_hitsOf = function(o) {
       s++;
     }
   }
-  // the matched records, and any of this fighter's records older than them, are done with
-  if (used.length > 0) { var last = used[used.length - 1]; var keep = []; var m = 0; while (m < tba_dmgRecs.length) { if (!(tba_dmgRecs[m][0] == t && m <= last)) keep.push(tba_dmgRecs[m]); m++; } tba_dmgRecs = keep; }
+  // the matched records, and any of this fighter's records of the same type older than them, are done with
+  if (used.length > 0) { var last = used[used.length - 1]; var keep = []; var m = 0; while (m < tba_dmgRecs.length) { var mr = tba_dmgRecs[m]; if (!(mr[0] == t && m <= last && Std.string(mr[1].type) == oty)) keep.push(mr); m++; } tba_dmgRecs = keep; }
   r;
 };
 
@@ -773,9 +796,255 @@ tba_placeCheck = function(out, b) {
   0;
 };
 
+// ---- STRIKES (owner, 2026-12-03: "coalesce identical strings in combat output ... say the damage, x times, and give
+// differing damage outputs their own string"; "start at the first number, per strike"; output tied to events, never to
+// delays; the same event always says the same lines). Read: the game writes the record of every hit when the skill
+// strikes (Character.addDamage, Character.hx lines 2075 to 2116: the record at once through BattleState.addAction; the
+// number after the hit's delay, through CharacterActor.addDamage and Damage.createBattleDamage, whose hook brings each
+// number here). Flurry, Gatling Laser (Unload.shootTarget) and nearly every multi-hit skill write all their hits in one
+// call; Missile Barrage and Missile Pod write each missile's hit as it is fired (a timer per missile), and Leadstorm
+// each War shot as a use of its own. So the first number drawn for hits not yet said is the first number of a strike:
+// every hit recorded in this action and not yet said is said then, in the order the hits land (tba_landOrder: a rider
+// after the hit that caused it), and a line said
+// more than once among them is said once, where the first of its kind fell, with the count after it (Flurry's 120, 120,
+// 95, 120 on Brute A: "Brute A takes 120, 3 times." then "Brute A takes 95."). The strike's later numbers are paired with
+// its hits and say nothing more. The group is what the game recorded together, never what happens to share a frame:
+// nothing else is merged, and two strikes never merge. The speech history keeps each line as said. Each strike,
+// pairing, mismatch and undrawn hit is handed to the library as a "burstnote" control record, which only a dev build
+// logs.
+tba_burstWho = null; tba_burstB = null; tba_burstRecs = []; tba_saidRecs = []; tba_turnRecs = [];
+tba_burstNote = function(out, kind, text) { out.push(["C", "burstnote", kind, text]); 0; };
+// a hit for the dev notes: fighter, value, type
+tba_recWords = function(r) { tba_name(r[0]) + " " + Std.string(Math.round(r[1].value)) + " " + Std.string(r[1].type) + (r[1].didMiss == true ? " miss" : ""); };
+// the lines of hits recorded together ([damage, fighter] pairs, in landing order), a repeated line once with its count
+tba_sayHits = function(out, hits) {
+  var texts = []; var counts = [];
+  for (h in hits) { var ln = tba_dmgLine(h[0], h[1]); if (ln != null && ln != "") { var at = texts.indexOf(ln); if (at >= 0) counts[at]++; else { texts.push(ln); counts.push(1); } } }
+  var i = 0; while (i < texts.length) { tba_cline(out, counts[i] > 1 ? texts[i] + ", " + counts[i] + " times" : texts[i]); i++; }
+  texts;
+};
+// the hits of list ([fighter, damage] pairs) that number o was drawn from: the same record, else one of the same
+// fighter, type and value, else two or more in a row that sum to it (the game sums hits of one type into one number,
+// CharacterActor.addDamage); their places in list, or []
+tba_pairNumber = function(list, o) {
+  var t = o.target; var want = Math.round(o.value); var oty = Std.string(o.type);
+  var idx = []; var k = 0;
+  while (k < list.length) { if (list[k][0] == t && Std.string(list[k][1].type) == oty) idx.push(k); k++; }
+  var used = []; var single = -1;
+  for (j in idx) if (single < 0 && list[j][1] == o) single = j;
+  for (j in idx) if (single < 0 && Math.round(list[j][1].value) == want) single = j;
+  if (single >= 0) used.push(single);
+  else if (o.didMiss != true && want > 0) {
+    var s = 0;
+    while (s < idx.length && used.length == 0) {
+      var sum = 0; var e = s; var run = [];
+      while (e < idx.length && sum < want) { sum += Math.round(list[idx[e]][1].value); run.push(idx[e]); e++; }
+      if (sum == want && run.length > 1) used = run;
+      s++;
+    }
+  }
+  used;
+};
+tba_recsWithout = function(list, used) { var r = []; var k = 0; while (k < list.length) { if (used.indexOf(k) < 0) r.push(list[k]); k++; } r; };
+// a strike's hits in the order they land: each hit's own delay (Damage.delay, fixed when the hit is written), the
+// game's record order between equal delays. A rider written inside the hit that caused it (a proc such as Frostbite's
+// Ice, with a parent) is recorded before its cause but lands 0.05 s after it, so it is said after it; missiles written
+// in reverse of their flight (Air Strike, Pie Gun) are said as they land (RECORD_CENSUS.md, classes 1 and 7)
+tba_landOrder = function(recs) {
+  var lo = [];
+  for (r in recs) {
+    var dl = Reflect.field(r[1], "delay"); var d = dl == null ? 0.0 : dl;
+    // (at an equal delay a hit the game moved or added to another, Damage.parent or isRedirect, comes after the others:
+    // Sleight of Hand's moved hit, written inside the dodged one with the same delay, had been said before the miss)
+    var rk = Reflect.field(r[1], "parent") != null || Reflect.field(r[1], "isRedirect") == true ? 1 : 0;
+    var at = lo.length; while (at > 0 && (lo[at - 1][0] > d || (lo[at - 1][0] == d && lo[at - 1][2] > rk))) at--;
+    lo.insert(at, [d, r, rk]);
+  }
+  var res = []; for (x in lo) res.push(x[1]); res;
+};
+// number o paired with hits of its fighter and type said already and hits not yet said, together, in the order they
+// were recorded this turn (tba_turnRecs); when the run holds hits not yet said, those are said and all are done with.
+// The hits newly said, or []
+tba_mixNumber = function(out, o) {
+  var t = o.target; var oty = Std.string(o.type); var ord = [];
+  for (r in tba_saidRecs) if (r[0] == t && Std.string(r[1].type) == oty) { var p = tba_turnRecs.indexOf(r[1]); if (p >= 0) { var at = ord.length; while (at > 0 && ord[at - 1][0] > p) at--; ord.insert(at, [p, r, true]); } }
+  for (r in tba_dmgRecs) if (r[0] == t && Std.string(r[1].type) == oty) { var p2 = tba_turnRecs.indexOf(r[1]); if (p2 >= 0) { var at2 = ord.length; while (at2 > 0 && ord[at2 - 1][0] > p2) at2--; ord.insert(at2, [p2, r, false]); } }
+  var lst = []; for (c in ord) lst.push(c[1]);
+  var used = tba_pairNumber(lst, o); var fresh = []; var gone = [];
+  for (u in used) { gone.push(ord[u][1]); if (ord[u][2] != true) fresh.push(ord[u][1]); }
+  if (fresh.length > 0) {
+    var ks = []; for (r in tba_saidRecs) if (gone.indexOf(r) < 0) ks.push(r); tba_saidRecs = ks;
+    var kd = []; for (r in tba_dmgRecs) if (gone.indexOf(r) < 0) kd.push(r); tba_dmgRecs = kd;
+    var hs = []; for (r in tba_landOrder(fresh)) hs.push([r[1], r[0]]);
+    tba_sayHits(out, hs);
+  }
+  fresh;
+};
+// a volley's hits in the order its missiles were fired, each hit the game moved or added to another (Damage.parent,
+// isRedirect: a Dark Bond share) after the hit recorded just after it, which is its cause (a rider is written inside
+// the hit that causes it, before that hit's own record)
+tba_fireOrder = function(recs) {
+  var res = []; var wait = [];
+  for (r in recs) {
+    if (Reflect.field(r[1], "parent") != null || Reflect.field(r[1], "isRedirect") == true) wait.push(r);
+    else { res.push(r); for (w in wait) res.push(w); wait = []; }
+  }
+  for (w in wait) res.push(w);
+  res;
+};
+// the hits' delays for the dev notes, in hundredths of a second
+tba_delayWords = function(recs) { var ws = []; for (r in recs) { var dl = Reflect.field(r[1], "delay"); ws.push(dl == null ? "?" : Std.string(Math.round(dl * 100) / 100)); } ws.join(" "); };
+// ---- VOLLEYS (owner, 2026-12-03: Missile Barrage and Missile Pod wait for their last missile before their strike is
+// spoken). Read (MissileBarrage.hx 46 to 120, MissilePod.hx 47 to 122; RECORD_CENSUS.md class 5): proc draws the number
+// of missiles at random (FlxRandom.int, 8 to 12) into a local and starts one FlxTimer per missile, each 0.15 s after
+// the one before, then an end timer; each missile's timer writes that missile's hit when it fires. The count is kept
+// nowhere but in those timers, so it is read there: at the skill's record the global timer list is noted, and the
+// missile timers are the timers started after it, all in one frame (one _timeCounter), whose times step on evenly
+// (three or more). While any of them is still to fire, a number drawn for the volley says nothing (its missile is
+// marked drawn), and the volley is looked at every frame. In the look where its last timer has run (owner,
+// 2026-12-03: the volley speaks the moment its last missile fires), every missile written is said at once, in the
+// order fired (a Dark Bond share after the hit that caused it), merged as any strike; the last missile's own hit, if
+// it wrote one, is read in that same look, before. Whatever the last missile did (a hit, a miss, an empty place, 0
+// damage, a fallen target) changes nothing: the timers, not the hits, are waited for. The next skill, the turn change
+// and the battle's end still say a volley still held, and a key sends it to the speech history only (a key stops
+// everything). If the timers are not found before the first missile is written, the volley is said strike by strike.
+// Every step is a
+// dev note ("burst volley: ...").
+tba_volley = null;
+tba_FlxTimer = Type.resolveClass("flixel.util.FlxTimer");
+tba_timerList = function() {
+  var mgr = tba_FlxTimer == null ? null : Reflect.field(tba_FlxTimer, "globalManager");
+  var ts = mgr == null ? null : Reflect.field(mgr, "_timers");
+  ts == null ? [] : ts;
+};
+// the missile timers among the timers started since the skill's record, or []
+tba_volleyFind = function(snap) {
+  var groups = []; var keys = [];
+  for (t in tba_timerList()) if (t != null && snap.indexOf(t) < 0 && t.finished != true) {
+    var tc = Reflect.field(t, "_timeCounter"); var k = tc == null ? -1 : Math.round(tc * 1000); var gi = keys.indexOf(k);
+    if (gi < 0) { keys.push(k); groups.push([t]); } else groups[gi].push(t);
+  }
+  var best = [];
+  for (g in groups) {
+    var s = []; for (t in g) { var at = s.length; while (at > 0 && s[at - 1].time > t.time) at--; s.insert(at, t); }
+    var i = 0;
+    while (i + 1 < s.length) {
+      var step = s[i + 1].time - s[i].time; var run = [s[i], s[i + 1]]; var j = i + 2;
+      if (step > 0.001) { while (j < s.length && Math.abs(s[j].time - s[j - 1].time - step) < 0.001) { run.push(s[j]); j++; } if (run.length > best.length) best = run; }
+      i++;
+    }
+  }
+  best.length >= 3 ? best : [];
+};
+// the volley's missiles still to fire
+tba_volleyLeft = function(v) { var n = 0; var lst = tba_timerList(); for (t in v.timers) if (t.finished != true && lst.indexOf(t) >= 0) n++; n; };
+// a skill record: a volley skill's timer list noted, looked at again on the next frames until its timers are found
+tba_volleyBegin = function(out, mx) {
+  if (tba_mf(mx, "volley") == true) { var sn = []; for (t in tba_timerList()) sn.push(t); tba_volley = {snap: sn, timers: null, n: 0, drawn: [], looks: 0}; out.push(["C", "resync", "2"]); }
+  0;
+};
+// once per look, after the records: the volley's timers looked for, until found or until a missile is written first
+tba_volleyWatch = function(out) {
+  var v = tba_volley;
+  if (v != null && v.timers == null) {
+    var f = tba_volleyFind(v.snap); v.looks++;
+    if (f.length > 0) { v.timers = f; v.n = f.length; tba_burstNote(out, "volley", f.length + " missile timers found after " + v.looks + (v.looks == 1 ? " look" : " looks") + ", in steps of " + Std.string(Math.round((f[1].time - f[0].time) * 1000)) + " ms"); }
+    else {
+      var written = false; for (r in tba_dmgRecs) if (tba_burstRecs.indexOf(r[1]) >= 0) written = true;
+      if (written) { tba_burstNote(out, "volley", "no missile timers found before the first missile was written; said strike by strike"); tba_volley = null; }
+      else out.push(["C", "resync", "2"]);
+    }
+  }
+  // the volley held: said whole in the look where its last missile's timer has run, else looked at again next frame
+  else if (v != null && v.timers != null) {
+    if (tba_volleyLeft(v) == 0) tba_volleyRelease(out, "its last missile firing", false);
+    else out.push(["C", "resync", "2"]);
+  }
+  0;
+};
+// a number while missiles are still to fire: 1 held (its missile marked drawn), 2 a number of something else (said the
+// usual way, the volley still held), 0 no volley held
+tba_volleyHolds = function(out, o) {
+  var v = tba_volley; var r = 0;
+  if (v != null && v.timers != null && tba_volleyLeft(v) > 0) {
+    var cand = []; for (x in tba_dmgRecs) if (tba_burstRecs.indexOf(x[1]) >= 0 && v.drawn.indexOf(x[1]) < 0) cand.push(x);
+    var mm = tba_pairNumber(cand, o); for (u in mm) v.drawn.push(cand[u][1]);
+    r = mm.length > 0 ? 1 : 2;
+    if (r == 1) tba_burstNote(out, "volley", "held: " + tba_volleyLeft(v) + " of " + v.n + " missiles still to fire (" + Std.string(Math.round(o.value)) + " " + Std.string(o.type) + " drawn)");
+  }
+  r;
+};
+// the volley said whole at an event other than a number (why), or at a key into the history only (quiet)
+tba_volleyRelease = function(out, why, quiet) {
+  var v = tba_volley;
+  if (v != null && v.timers != null) {
+    var strike = []; var rest = [];
+    for (r in tba_dmgRecs) { if (tba_burstRecs.indexOf(r[1]) >= 0) strike.push(r); else rest.push(r); }
+    if (strike.length > 0) {
+      tba_dmgRecs = rest;
+      var hs = []; for (r in tba_fireOrder(strike)) { hs.push([r[1], r[0]]); if (v.drawn.indexOf(r[1]) < 0) tba_saidRecs.push(r); }
+      if (quiet) { var tmp = []; tba_sayHits(tmp, hs); for (x in tmp) { if (x[1] == "combat") x[1] = "combat-unspoken"; out.push(x); } }
+      else tba_sayHits(out, hs);
+      tba_burstNote(out, "volley", "said whole at " + why + (quiet ? " (the history only)" : "") + ": " + strike.length + " missiles written of " + v.n + ", " + tba_volleyLeft(v) + " still to fire");
+    }
+  }
+  tba_volley = null;
+  0;
+};
+
+// a number drawn (o: one hit, a sum of hits, or a miss): its strike's lines, or nothing when they were said already
+tba_strikeNumber = function(out, o) {
+  var m = tba_pairNumber(tba_saidRecs, o);
+  var act = (tba_lastActor == null ? "?" : tba_name(tba_lastActor)) + ", " + (tba_lastSkill == null || tba_cn(tba_lastSkill) == "String" ? "no skill" : Std.string(tba_lastSkill.get_name()));
+  if (m.length > 0) { tba_saidRecs = tba_recsWithout(tba_saidRecs, m); tba_burstNote(out, "paired", act + ": " + m.length + (m.length == 1 ? " hit" : " hits") + " said with the strike drawn: " + Std.string(Math.round(o.value)) + " " + Std.string(o.type)); }
+  else {
+    var vh = tba_volleyHolds(out, o);      // (a volley still firing: VOLLEYS)
+    var strike = []; var rest = []; var paired = vh == 1;
+    if (vh == 0) for (r in tba_dmgRecs) { if (tba_burstRecs.indexOf(r[1]) >= 0) strike.push(r); else rest.push(r); }
+    var vol = vh == 0 && tba_volley != null && tba_volley.timers != null;
+    if (strike.length > 0) {
+      tba_dmgRecs = rest;
+      // (a volley in the order its missiles were fired; any other strike in the order its hits land)
+      var landed = vol ? tba_fireOrder(strike) : tba_landOrder(strike); var moved = false; var si = 0; while (si < strike.length) { if (landed[si] != strike[si]) moved = true; si++; }
+      var hs = []; for (r in landed) { hs.push([r[1], r[0]]); if (!vol || tba_volley.drawn.indexOf(r[1]) < 0) tba_saidRecs.push(r); }
+      var said = tba_sayHits(out, hs);
+      if (tba_saidRecs.length > 60) tba_saidRecs = tba_saidRecs.slice(tba_saidRecs.length - 60);
+      var m2 = tba_pairNumber(tba_saidRecs, o);
+      if (m2.length > 0) { tba_saidRecs = tba_recsWithout(tba_saidRecs, m2); paired = true; }
+      tba_burstNote(out, "strike", act + ": " + strike.length + (strike.length == 1 ? " hit" : " hits") + " as " + said.length + (said.length == 1 ? " line" : " lines") + " at the first number (" + Std.string(Math.round(o.value)) + " " + Std.string(o.type) + (paired ? "" : ", which none of them makes") + ")" + (moved ? ", in landing order, not record order" : "") + (strike.length > 1 ? "; delays " + tba_delayWords(landed) : ""));
+      if (vol) { tba_burstNote(out, "volley", "said whole at the first number after its last missile: " + strike.length + " missiles written of " + tba_volley.n); tba_volley = null; }
+    }
+    // a number the game summed from hits already said with a strike and hits written outside it (earlier in the turn:
+    // Hellish Vigor's hits and their Dark Bond shares before Shadow Driver, heard as "Brute A takes 160" after "Brute A
+    // takes 32"): only the hits not yet said are said, and all are done with
+    var late = paired || vh != 0 ? [] : tba_mixNumber(out, o);      // (not while a volley is held: its missiles wait for it)
+    if (late.length > 0) { paired = true; tba_burstNote(out, "late", act + ": " + late.length + (late.length == 1 ? " hit" : " hits") + " written outside the strike, said at the number they were summed into (" + Std.string(Math.round(o.value)) + " " + Std.string(o.type) + ")"); }
+    // a number no hit of this action stands behind: the hits recorded before it (tba_hitsOf), or the number itself
+    if (!paired) {
+      var oh = []; var bare = false; for (d in tba_hitsOf(o)) { oh.push([d, o.target]); if (d == o) bare = true; }
+      var ol = tba_sayHits(out, oh);
+      if (bare) tba_burstNote(out, "mismatch", act + ": a number drawn with no recorded hit: " + ol.join("; "));
+      else tba_burstNote(out, "older", act + ": a number of hits recorded before this action: " + ol.join("; "));
+    }
+  }
+  0;
+};
+// the turn passing (or the battle changing): hits said with their strike whose numbers never came, and hits recorded
+// this turn that were never drawn nor said, are noted; the said ones are let go, so no later number is taken for one
+tba_burstTurnEnd = function(out) {
+  tba_volleyRelease(out, "the turn change", false);
+  if (tba_verbosity >= 2) {
+    if (tba_saidRecs.length > 0) { var ws = []; for (r in tba_saidRecs) ws.push(tba_recWords(r)); tba_burstNote(out, "undrawn", tba_saidRecs.length + " said with their strike, no number drawn: " + ws.join("; ")); }
+    var us = []; for (r in tba_dmgRecs) if (tba_turnRecs.indexOf(r[1]) >= 0) us.push(tba_recWords(r));
+    if (us.length > 0) tba_burstNote(out, "unsaid", us.length + " recorded this turn, no number drawn, not said: " + us.join("; "));
+  }
+  tba_saidRecs = []; tba_turnRecs = []; tba_burstRecs = [];
+  0;
+};
+
 tba_syncBattle = function(out, flags) {
   var b = Reg.getBattleState();
-  if (b == null) { tba_b = null; tba_evq = []; tba_speedSent = -1; }
+  if (b == null) { tba_b = null; tba_evq = []; tba_speedSent = -1; tba_burstTurnEnd(out); tba_burstB = null; tba_burstWho = null; }
   else {
     if (b != tba_b) {
       // a new battle: what is already there is not news
@@ -789,8 +1058,12 @@ tba_syncBattle = function(out, flags) {
     }
     // the battle's speed: at the game's normal speed nothing spoken in battle is ever held back
     if (b.animSpeed != tba_speedSent) { tba_speedSent = b.animSpeed; out.push(["C", "battlespeed", Std.string(b.animSpeed)]); }
+    // (2026-12-03) the turn passing to another fighter, or a new battle: the hits of the turn before are done with (STRIKES)
+    if (b != tba_burstB || b.selectedCharacter != tba_burstWho) { tba_burstTurnEnd(out); tba_burstB = b; tba_burstWho = b.selectedCharacter; }
     tba_arriveCheck(out, b);
     tba_battleRecords(out, b);
+    tba_volleyWatch(out);      // (2026-12-03) a volley's missile timers looked for (VOLLEYS)
+    if (b.postBattle == true) tba_volleyRelease(out, "the battle's end", false);
     // (Q7-6: checked before this frame's effect changes, so a banner comes before what its skill did in the same
     // frame: Financial Crisis's Debt had been said before "Financial Crisis.")
     // the banner, for names the record list did not give (a potion, a form change). A boss that changes face

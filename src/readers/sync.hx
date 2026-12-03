@@ -9,10 +9,11 @@
 // ---- the readers' own keys (Q7-KEYS, owner rulings of 2026-12-01: a key must earn its place). The library hands
 // each key's internal letter, whatever key the player bound: "i" instability; "t" the turn order; "A" to "F" the
 // quick check of places 1 to 6 (allies in battle, the hero faces on the map), "G" to "L" the enemies' places;
-// "e" Encyclopedias, "$" Particles; "s" the seed (Ctrl+C on the map); "p", "n", "m" the dialogue history; "w" and
-// the branch mode's own keys; "<", ">", "{", "}" the panel review. The pad (owner's scheme, 2026-12-02) sends
-// "<" and ">" for its right stick and triggers, and "^" for its left stick click: the turn order in battle, the
-// branch mode on and off on the mission map (as "w"), nothing elsewhere.
+// "e" Encyclopedias, "$" Particles; "s" the seed (Ctrl+C on the map); "p", "n", "m" the dialogue history; "8", "2",
+// "4", "6", "5" the map walk (Ctrl and up, down, left, right, Enter; in the pad's branch mode its d-pad and A, with
+// "0" its B); "<", ">", "{", "}" the panel review. The pad (owner's scheme, 2026-12-02) sends "<" and ">" for its
+// right stick and triggers, and "^" for its left stick click: the turn order in battle, the branch mode on and off
+// on the mission map, nothing elsewhere. (The keyboard's M toggle was taken out, 2026-12-02: Ctrl is the walk.)
 tba_SupplyChrome = Type.resolveClass("timegame.ui.SupplyChrome"); tba_BookChrome = Type.resolveClass("timegame.ui.BookChrome");
 // E and P: the counter wherever the game draws it (the mission map's two boxes, the Particles beside the Break menu,
 // a vendor's), as drawn ("126 Particles"); elsewhere "not shown here"
@@ -45,10 +46,10 @@ tba_key = function(k) {
     }
   }
   else if (k == "p" || k == "n" || k == "m") r = tba_dhKey(k);
-  else if (k == "w" || k == "8" || k == "2" || k == "4" || k == "6" || k == "5" || k == "0") r = tba_brKey(k);      // the mission map's branch mode: its toggle, and in the mode the arrows, select and cancel
+  else if (k == "8" || k == "2" || k == "4" || k == "6" || k == "5" || k == "0") r = tba_brOn ? tba_brKey(k) : tba_mwKey(k);      // the map walk: the pad's branch mode, or Ctrl and the arrows
   else if (k == "<" || k == ">" || k == "{" || k == "}") r = tba_prKey(fst, k);
   else if (k == "t" || (k == "^" && inBattle)) r = inBattle ? tba_orderLine(b) : [["I", "key", "word", "No turn order here", ""]];
-  else if (k == "^" && onMap) r = tba_brKey("w");      // the pad's left stick click on the map: M (elsewhere outside battle it says nothing)
+  else if (k == "^" && onMap) r = tba_brKey("w");      // the pad's left stick click on the map: the branch mode on and off (elsewhere outside battle it says nothing)
   else if (k == "e" || k == "$") r = tba_counterKey(k == "e");
   else if (k == "s") r = onMap ? tba_seedKey(fst) : [["I", "key", "word", "No seed here", ""]];
   else if (qa >= 0 && k.length == 1) r = inBattle ? tba_quickLine(b, 1, qa + 1) : (onMap ? tba_mapFaceLine(fst, qa + 1) : [["I", "key", "word", "No party shown here", ""]]);
@@ -99,6 +100,7 @@ tba_sync = function(flags, input) {
       // A menu can take the selection a moment after the event that announced it (it rolls open first, and
       // nothing marks the end of that). So while an event has found nothing selected, the look is repeated on
       // the next frames, for at most two seconds, until something is.
+      if (input) tba_volleyRelease(out, "a key", true);      // (2026-12-03) a volley held for its last missile: a key stops everything, so the history only (battle.hx, VOLLEYS)
       tba_syncScene(out, st);
       tba_syncBattle(out, flags);
       tba_uiBattle(out);      // Q7-UI (ui.hx): battle speed and the turn order's Condense and Expand, said when the player changes them
@@ -110,15 +112,27 @@ tba_sync = function(flags, input) {
       // which was the battle status screen's stale "empty slot, Active Effects" line on every close, ruling 3d)
       var pst = Reflect.field(st, "_parentState");
       var pending = FlxG.game._requestedState != FlxG.game._state || st._requestSubStateReset == true || (pst != null && pst._requestSubStateReset == true && pst.subState == st);
-      var nrec0 = out.length;
+      var nrec0 = out.length; tba_navAgain = false;
       var found = pending ? true : tba_syncFocus(out, st);
-      if (out.length > nrec0 && out[out.length - 1][1] == "focus") tba_pvNote(st);      // the selection changed: remember what each panel held, for the panel review's starting place
+      // the selection changed: remember what each panel held, for the panel review's starting place (not for the same
+      // selection said again after a press that did not move it, EDGE REPEAT in core.hx: the review keeps its place)
+      if (out.length > nrec0 && out[out.length - 1][1] == "focus" && !tba_navAgain) tba_pvNote(st);
       // A selection the game itself moves on a timer (the mission's results box taking focus after its countdown)
       // is not the player's focus change: while dialogue or a page queued since the last key is still being read,
       // it queues behind it instead of cutting it off. Any key still stops everything, as always.
+      // (2026-12-03, owner: "combat text can get cut off by the start of the next character's turn") Battle lines are
+      // read the same way. A hero's turn line was always an interrupting record, and so is the action menu's line that
+      // comes with it, so the first line of that look cut off whatever battle lines the screen reader had not yet
+      // finished. Now the turn line and that menu line queue behind battle lines said since the last key, in earlier
+      // looks or earlier in this one.
       if (input) tba_readPending = false;
-      else if (tba_readPending) for (ri in nrec0...out.length) if (out[ri][1] == "focus" && out[ri][0] == "I") out[ri][0] = "Q";
-      for (ri2 in 0...nrec0) if (out[ri2][1] == "dialog") tba_readPending = true;
+      var pend = tba_readPending;
+      for (ri in 0...out.length) {
+        var rr = out[ri];
+        if (pend && rr[0] == "I" && (rr[1] == "turn" || (rr[1] == "focus" && ri >= nrec0))) rr[0] = "Q";
+        if (ri < nrec0 && rr[1] == "combat") pend = true;
+      }
+      for (ri2 in 0...nrec0) if (out[ri2][1] == "dialog" || out[ri2][1] == "combat") tba_readPending = true;
       if (pending) out.push(["C", "resync", "2"]);
       // while the game's own action queue still holds actions it has not taken (the test harness, a scripted battle),
       // keep looking: the change they make comes on a later frame than the note that started the looks
@@ -139,6 +153,7 @@ tba_sync = function(flags, input) {
     }
   } catch (e:Dynamic) { out.push(["C", "log", "sync error: " + Std.string(e)]); }
   if (tba_cancelSeen > 0) tba_cancelSeen--;
+  tba_navJp = 0;      // EDGE REPEAT (core.hx): the game's just-pressed reads belong to this frame's look only
   out;
 };
 

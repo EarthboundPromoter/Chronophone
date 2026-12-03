@@ -18,7 +18,7 @@
 #include <vector>
 
 #define TBA_NAME "Chronophone"
-#define TBA_VERSION "0.9.0"
+#define TBA_VERSION "0.9.1"
 
 typedef void *value;
 typedef void *(*LoaderFn)(const char *);
@@ -58,6 +58,8 @@ struct Settings {
     int place_words;         // 1 speaks where a fighter stands in battle ("front top") in move reports; 0 (default, owner ruling 3) leaves place words out
     int side_words;          // 1 says "Allies" or "Enemies" when the battle status cursor crosses to the other side (owner ruling 3)
     int panel_auto;          // 1 reads the panel beside the selection after the selection's own line (owner ruling 3b-2)
+    int target_detail;       // a single battle target's row: 0 name and hit chance, 1 adds health and states, 2 everything (owner, 2026-12-02)
+    int multi_target_detail; // a target selection covering several figures: 0 names only, 1 names with hit chances (owner, 2026-12-02)
 };
 extern Settings settings;
 void settings_load();
@@ -116,18 +118,26 @@ struct ArgNote { int idx; long seq; void *obj[2]; char text[112]; };
 void hooks_take_arg_notes(std::vector<ArgNote> &out);
 const char *hooks_arg_tag(int idx);
 extern volatile long argnote_taken, argnote_dropped, argnote_faults;
-// the hold on the game's direction, select and cancel questions (the mission map's branch mode, owner ruling 4).
-// It only ever answers "not pressed", and only while its lease is fresh: hold_renew() must be called every frame.
+// the hold on the game's direction, select and cancel questions (the pad's branch mode, owner ruling 4; the map walk
+// on Ctrl, 2026-12-02). It only ever answers "not pressed", and only while its lease is fresh: hold_renew() or
+// hold_keep_walk() must be called every frame. Under the walk's lease it answers only while a Ctrl key is held.
 bool hold_ready();                         // every one of its hooks is placed
-void hold_begin(); void hold_renew(); void hold_drop();
+void hold_begin(bool ctrl_only); void hold_renew(); void hold_drop();
+void hold_keep_walk();                     // the walk's lease for this frame (begun or renewed; a running tail is left to end)
+void hold_drop_walk();                     // the walk's lease ends (the pad's mode and a running tail are left alone)
 bool hold_active();                        // on, and the lease has not run out
-void hold_tail();                          // leave by select or cancel: the hold stays 150 ms more, then ends by itself
-bool hold_answering();                     // the game's questions are being answered "not pressed" right now (the lease or the tail)
+bool hold_armed();                         // the walk's lease is fresh (or a tail is running): a Ctrl and arrow press now is kept from the game
+void hold_tail();                          // leave by select or cancel, or Ctrl+Enter: the hold stays 150 ms more, then ends by itself
+bool hold_answering();                     // the game's questions are being answered "not pressed" right now (the lease with Ctrl held where it needs it, or the tail)
 extern volatile long hold_answers, hold_expiries;
+// the edge repeat: a direction (0 up, 1 down, 2 left, 3 right) pressed or let go, from the listener; and the directions
+// whose fresh press the game read through a just-pressed question since the last call (bits 1 << d), for the pump
+void hooks_dir_key(int d, bool down);
+long hooks_take_dir_reads();
 
 // ---- keys.cpp: the input ring fed at SDL's event watch; mod keys ----
 bool keys_install();
-struct KeyDrain { bool any_input; bool cancel; bool focus_lost; std::vector<int> actions; std::vector<int> syms; };   // cancel: Escape or the pad's B pressed this frame; focus_lost: the game window lost the keyboard this frame
+struct KeyDrain { bool any_input; bool cancel; bool focus_lost; bool look; std::vector<int> actions; std::vector<int> syms; };   // cancel: Escape or the pad's B pressed this frame; focus_lost: the game window lost the keyboard this frame; look: a held direction or page key repeated (the readers look, speech is not stopped)
 enum { ACT_HISTORY_PREV = 1, ACT_HISTORY_NEXT, ACT_HISTORY_NEWEST, ACT_REPEAT, ACT_READER_KEY = 1000 }; // ACT_READER_KEY + a key: handed to the readers
 void keys_drain(KeyDrain &out, bool text_entry_active);
 bool keys_bind(const char *name, const char *val);   // settings file: one key line
@@ -135,6 +145,7 @@ int keys_bind_count();
 void keys_write(FILE *f);
 const char *keys_name_of(int action);   // the key bound to an action, as written in the settings file ("b", "ctrl+home")
 void keys_branch_mode(bool on);          // while on, the arrows, W A S D, Enter, Space, Escape and the pad's d-pad, A and B are handed to the readers as the branch mode's keys
+bool keys_ctrl_down();                   // a Ctrl key is held down now (the listener follows the two Ctrl keys' own presses and releases)
 bool keys_set_clipboard(const char *utf8);   // the system clipboard, through SDL's own clipboard call (the seed key)
 
 // ---- compose.cpp ----

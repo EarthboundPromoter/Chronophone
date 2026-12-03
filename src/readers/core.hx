@@ -176,8 +176,10 @@ tba_chain = function(o) {
     // (a dialogue box's own page is not a heading for the choice under it: the dialogue reader has said it)
     if (sib.length > 0 && !Std.is(par, tba_Dialog)) {
       var i = sib.indexOf(p);
+      // (up to five: the Train box puts "Level Up Bonus", "LV 2", its line, "LV 3" and its line before its Level Up
+      // menu, and with three the first two had been lost; 2026-12-02)
       var heads = []; var hi = i - 1;
-      while (hi >= 0 && heads.length < 3 && Std.is(sib[hi], tba_Label)) { if (tba_has(sib[hi])) heads.unshift(sib[hi]); hi--; }
+      while (hi >= 0 && heads.length < 5 && Std.is(sib[hi], tba_Label)) { if (tba_has(sib[hi])) heads.unshift(sib[hi]); hi--; }
       chain = heads.concat(chain);
     }
     p = par; depth++;
@@ -235,6 +237,21 @@ tba_focusedSlider = function(st) {
   r;
 };
 
+// a picture's image name as drawn now, or null for an object with none. A UISprite copies the name it is made with
+// into its frameName once; the game may later change only its inner sprite's frame (2026-12-02: Level Up on the
+// Skills screen sets the row's level badge to level_2.png and leaves frameName at level_1.png, so the row said
+// "level 1" until the screen was built again). The live frame (ui.hx tba_uiFrame) is taken first.
+tba_frameOf = function(o) {
+  var fn = Reflect.field(o, "frameName"); var lf = fn == null ? "" : tba_uiFrame(o);
+  lf != "" ? lf : fn;
+};
+// the padlock a skill row draws for a skill that cannot be swapped out of the hero's set (Skill.isLocked;
+// SkillMenuGroup.new, SkillMenuGroup.hx lines 50 to 52) is said "bound" (owner, 2026-12-02), as the skill is bound to
+// its hero, not locked away. The same picture on a quest box (QuestState) is a quest not yet open, still "locked".
+tba_boundLock = function(o) {
+  var p = Reflect.field(o, "parent");
+  p != null && tba_cn(p) == "timegame.ui.SkillMenuGroup";
+};
 // parts for a box of labels: the first is the name, the rest are its lines; the result is the box's text as a key
 // a box's labels and its meaningful pictures, in the game's own order. The pictures are the ones whose image
 // name carries the meaning: skill-type icons (si_), effect icons (ei_), the level badge and the lock.
@@ -242,7 +259,7 @@ tba_gatherBox = function(o, acc, depth) {
   if (o != null && depth <= 6 && Reflect.field(o, "exists") != false && Reflect.field(o, "visible") != false) {
     if (Std.is(o, tba_Label) && tba_has(o)) acc.push(o);
     else {
-      var fn = Reflect.field(o, "frameName");
+      var fn = tba_frameOf(o);
       if (fn != null && (fn.substr(0, 3) == "si_" || fn.substr(0, 3) == "ei_" || fn.substr(0, 6) == "level_" || fn.substr(0, 5) == "dist_" || fn == "lock.png")) acc.push(o);
     }
     // (inside a label only further labels count: a label's own child pictures are its inline icons, already in its text)
@@ -255,7 +272,7 @@ tba_boxParts = function(rec, o) {
   for (l in ls) {
     if (Std.is(l, tba_Label) && tba_lt(l) + "|" == key.substr(key.length - tba_lt(l).length - 1)) { }   // the same words twice in a row (a name and its copy): once
     else if (Std.is(l, tba_Label)) { rec.push(first ? "label" : "text"); rec.push(tba_lt(l)); rec.push(tba_li(l)); key += tba_lt(l) + "|"; first = false; }
-    else { rec.push("icon"); rec.push(l.frameName); rec.push(""); key += l.frameName + "|"; }
+    else { var lfn = tba_frameOf(l); if (lfn == "lock.png" && tba_boundLock(l)) { rec.push("state"); rec.push("bound"); } else { rec.push("icon"); rec.push(lfn); } rec.push(""); key += lfn + "|"; }
   }
   key;
 };
@@ -269,8 +286,20 @@ tba_asLabel = function(o) {
 // titles not yet spoken for this place go into the record; the place's titles are remembered
 tba_titleParts = function(rec, chain) {
   var labels = [];
-  for (e in chain) { var tl = tba_asLabel(e); if (tl != null) { labels.push(tl); if (tba_spokenChain.indexOf(tl) < 0 && rec.indexOf(tba_lt(tl)) < 0) { rec.push("title"); rec.push(tba_lt(tl)); rec.push(tba_li(tl)); } } }
+  for (e in chain) { var tl = tba_asLabel(e); if (tl != null) { labels.push(tl); if (tba_spokenChain.indexOf(tl) < 0 && rec.indexOf(tba_lt(tl)) < 0) { rec.push("title"); rec.push(tba_lt(tl) + tba_lvNotReached(tl)); rec.push(tba_li(tl)); } } }
   tba_spokenChain = labels;
+};
+// the Train box's level lines (SkillMenuMoreInfo.new, SkillMenuMoreInfo.hx lines 85 to 108): "LV 2" and its line,
+// "LV 3" and its line, each pair greyed with Label.disable while the skill has not reached that level, and enabled
+// by Level Up. A greyed line after its "LV" label is said with ", not reached", the battle reader's word for the
+// same (panels.hx tba_battleLevels), so the line after Confirm says the level-up (owner, 2026-12-02).
+tba_lvNotReached = function(l) {
+  var r = ""; var p = Reflect.field(l, "parent");
+  if (Reflect.field(l, "enabled") == false && p != null && tba_cn(p) == "timegame.ui.SkillMenuMoreInfo") {
+    var sib = tba_kids(p); var i = sib.indexOf(l);
+    if (i > 0 && Std.is(sib[i - 1], tba_Label) && tba_lt(sib[i - 1]).indexOf("LV ") == 0 && tba_lt(l).indexOf("LV ") != 0) r = ", not reached";
+  }
+  r;
 };
 
 // ---- screens that keep their own selection outside any menu: one small reader each.
@@ -296,6 +325,7 @@ tba_screens.set("MapState", function(st) {
   var e = em == null ? null : em.getEncounter(st.pointerX, st.pointerY);
   if (e != null) {
     var parts = []; tba_mapNodeParts(parts, st, e, "c");
+    tba_mwSeen(st);      // a move of the game's cursor by the game itself starts the map walk again (map.hx)
     var key = parts.join("|"); var arr = tba_mapArrival(st);
     tba_mapSectionPart(parts, em, e);
     r = [st._pointer, [], -1, 0, null, null, parts, arr, key];
@@ -449,7 +479,9 @@ tba_bubbleWho = function(c) {
 };
 // ---- the dialogue history: every dialogue page and speech bubble shown, in order, kept by the mod (the game
 // keeps none). Read with the dialogue keys without advancing anything. An entry is kept by its number, so
-// new lines arriving do not move the place being read. The oldest lines fall away past 400.
+// new lines arriving do not move the place being read. The oldest lines fall away past 400. At either end the same
+// entry is said again after "Oldest line" or "Newest line" (coordinator, 2026-12-03: the edge repeat's plain repeat is
+// for the game's menus; two entries can be alike, so the word says that the end was reached).
 tba_dh = []; tba_dhBase = 0; tba_dhAt = -1;
 tba_dhAdd = function(speaker, sicons, text, ticons) {
   var e = [speaker, sicons, text, ticons];
@@ -753,6 +785,34 @@ tba_hitWords = function(c) {
   r;
 };
 tba_hitShort = function(c) { var w = tba_hitWords(c); var r = ""; for (x in w) if (x.substr(0, 4) == "Hit:") r = " " + x; r; };
+// A battle target row whose skill covers more than one figure (owner, 2026-12-02: a multi selection is terse, names
+// only, as fast as possible). Returns the names the selection covers, the aimed-at one first, or [] for a single
+// target. The others are the rows the game highlights with this one; failing those, the figures of this side the
+// game lights (Q7-8, B70: Ion Blast lit three Brutes and marked no row).
+tba_multiNames = function(c, o, i) {
+  var r = []; var bs = Reg.getBattleState();
+  if (bs != null && o != null && (c == bs.enemyChrome || c == bs.allyChrome)) {
+    var team = c == bs.enemyChrome ? bs.team2 : bs.team1;
+    var tf = tba_atSlot(team, i); var others = []; var oi = 0;
+    for (oo in c.optionList) { if (oo != o && oo.highlighted == true && tba_trim(tba_lt(oo)) != "") others.push(tba_trim(tba_lt(oo)) + tba_multiHit(tba_atSlot(team, oi))); oi++; }
+    if (others.length == 0 && tf != null) for (lf in team) if (lf != null && lf != tf && lf != bs.selectedCharacter && lf.isDummy != true && lf.isDead != true) {
+      var lsp = Reflect.field(lf, "_sprite"); var lh = lsp == null ? null : Reflect.field(lsp, "battleHighlight");
+      if (lh != null && lh.exists == true && lh.visible != false) others.push(tba_name(lf) + tba_multiHit(lf));
+    }
+    var me = tba_trim(tba_lt(o));
+    if (others.length > 0) r = me == "" ? others : [me + tba_multiHit(tf)].concat(others);
+  }
+  r;
+};
+// Settings the library sets after loading (Chronophone.ini): multi_target_detail and target_detail (owner,
+// 2026-12-02: how much a target row says). These are the defaults until it does.
+tba_multiDetail = 1; tba_targetDetail = 2;
+// a figure's hit chance as the game draws it beside the figure ("Hit: 99%"), shortened for a multi selection to
+// " 99%"; nothing at multi_target_detail 0 or where the game draws none
+tba_multiHit = function(f) {
+  var h = tba_multiDetail >= 1 && f != null ? tba_hitShort(f) : "";
+  h == "" ? "" : " " + tba_trim(StringTools.replace(h, "Hit:", ""));
+};
 // S37: on entering the Break menu, the particle total the game shows beside it ("133 Particles")
 tba_breakTotal = function(rec, c) {
   var b = Reg.getBattleState(); var sc = b == null ? null : Reflect.field(b, "supplyChrome");
@@ -785,6 +845,48 @@ tba_confirmCover = function(rec, c) {
   }
   0;
 };
+// ---- EDGE REPEAT (owner ruling, 2026-12-03): "In instances where selections don't wrap, we should universally speak
+// the same item again so the player never gets a dead press." One rule for every selection the readers follow (menus,
+// sliders, the screens' own selections, the map's cursor, the battle log's place), whether or not the game wraps it.
+// It is tied to the game's own input event, never to a wait (owner rule, 2026-12-03: speech tied to events, not
+// delays): in the look at the end of the frame in which the game read a fresh press of a direction or a page key
+// (tba_navRead), if the selection is where it was and nothing else was said for that frame, the selection's line is
+// said again as it is said arriving from a neighbour: the label, value, states, panel and place, never the titles,
+// help or context said on entering a screen or menu. Where the game wraps, a press always moves, so nothing changes
+// there; a direction the game does not read on that screen is not a move, and says nothing, as before.
+// The game's reading, two ways (InputHandler.hx): its repeating questions (upWithRepeatDelay and the rest, which the
+// menus, sliders and most screens ask) keep this frame's answers in InputHandler._lastState, stamped with the frame's
+// ticks (_updateDelays, lines 669 and 670), and a fresh press sets that direction's _keyRepeatDelay to
+// INITIAL_REPEAT_DELAY, a repeat while held to SECONDARY_REPEAT_DELAY (lines 62 and 63); its just-pressed questions (the
+// map's cursor, the battle status screen, the main menu's boxes) are noted by the library at the question and handed
+// over as tba_navJp (hooks.cpp, hold_query). Neither ever counts a question the walk's or the branch mode's hold
+// answered.
+// Held keys: only a fresh press is read, never the game's own repeat ticks, so holding an arrow against an end says
+// the line once, at the press, and lets it finish (a held key's own repeats do not stop speech, keys.cpp); the game's
+// repeated moves along the way speak as always.
+// Not while the game is not taking the keys: a text field, its scripted input (InputHandler.inputLocked), a dialogue
+// page holding the input, the map tutorial's movement lock, or a menu's own lock (a speech bubble in battle) or its
+// start-up delay.
+tba_navJp = 0; tba_navAgain = false;
+tba_navActs = ["up", "down", "left", "right", "pageLeft", "pageRight"];
+tba_navRead = function() {
+  var r = tba_navJp != 0;
+  var ls = Reflect.field(InputHandler, "_lastState"); var kd = Reflect.field(InputHandler, "_keyRepeatDelay");
+  if (!r && ls != null && kd != null && Reflect.field(InputHandler, "_lastUpdateTicks") == FlxG.game.ticks) {
+    var sec = Reflect.field(InputHandler, "SECONDARY_REPEAT_DELAY"); if (sec == null) sec = 0.05;
+    for (a in tba_navActs) if (!r && ls.get(a) == true) { var dl = kd.get(a); if (dl != null && dl > sec + 0.001) r = true; }
+  }
+  r;
+};
+tba_navOk = function(st) {
+  var ok = !tba_teOn && InputHandler.inputLocked != true;
+  if (ok && Reflect.field(Type.getClass(st), "MOVEMENT_LOCKED") == true) ok = false;
+  if (ok) for (c in Chrome.currentChromes) if (ok && c != null && Std.is(c, tba_Dialog) && c.exists && c.alive && c.visible && c.hasInputFocus == true) ok = false;
+  ok;
+};
+// a focused menu that is not taking the keys this moment: its own lock, or the delay after it is made (Chrome.update)
+tba_navHeld = function(c) { c != null && (Reflect.field(c, "inputLocked") == true || (Reflect.field(c, "inputDelay") != null && c.inputDelay > 0)); };
+
 tba_syncFocus = function(out, st) {
   var rec = ["I", "focus"]; var found = true;
   // Q7-UI: a cancel that brings the selection back to where it was (cancelling Build) is said again: the first look
@@ -793,15 +895,22 @@ tba_syncFocus = function(out, st) {
   var sl = tba_focusedSlider(st);
   var c = sl == null ? tba_focusedChrome(st) : null;
   if (c != null && c.optionList.length == 0) c = null;      // a focused menu with nothing in it: the screen's own selection speaks instead
+  // EDGE REPEAT: the game read a fresh move press this frame and nothing else was said for it; below, each kind of
+  // selection says its line again only when it is the same selection, unchanged (tba_navAgain then marks the line)
+  var said = false; for (o0 in out) if (o0[0] != "C") said = true;
+  var again = !said && tba_navRead() && tba_navOk(st) && !tba_navHeld(c);
   if (sl != null) {
     var v = Std.string(Math.round(sl.bar.bar.percent)) + " percent";
     var skey = "slider|" + v;
-    if (tba_focus != sl || tba_itemKey != skey) {
-      if (tba_focus != sl) {
+    var sameS = tba_focus == sl && tba_itemKey == skey;
+    if (!sameS || again) {
+      // (arriving from a neighbour, a slider says its name and value; a change of value says the value alone)
+      if (tba_focus != sl || sameS) {
         // the slider's own title is its name: spoken as the label, so it is not also a title
-        tba_titleParts(rec, tba_chain(sl.parent));
+        if (tba_focus != sl) tba_titleParts(rec, tba_chain(sl.parent));
         rec.push("label"); rec.push(tba_lt(sl.title)); rec.push(tba_li(sl.title));
       }
+      tba_navAgain = sameS;
       rec.push("value"); rec.push(v); rec.push("");
       tba_focus = sl; tba_item = sl; tba_itemKey = skey;
       out.push(rec);
@@ -817,7 +926,16 @@ tba_syncFocus = function(out, st) {
       for (okl in tba_gather(o, [], 1)) ckey += "|" + tba_lt(okl);
       ckey += tba_detailParts([], st);
       var umk = tba_uiMark(st, c, o); ckey += "|" + umk;      // Q7-UI: a filter's on or off mark (a recolour only)
-      if (tba_focus != c || tba_item != o || tba_itemKey != ckey) {
+      var mnames = tba_multiNames(c, o, i); if (mnames.length > 0) ckey += "|multi|" + mnames.join(",");
+      var sameM = tba_focus == c && tba_item == o && tba_itemKey == ckey;
+      if (mnames.length > 0 && (!sameM || again)) {
+        // a selection covering several figures: the names alone (owner, 2026-12-02), nothing else on the line
+        rec.push("label"); rec.push(mnames.join(", ")); rec.push("");
+        tba_navAgain = sameM;
+        tba_focus = c; tba_item = o; tba_itemKey = ckey;
+        out.push(rec);
+      } else if (!sameM || again) {
+        tba_navAgain = sameM;
         var entering = tba_focus != c;
         tba_contextParts(rec, st);
         if (entering) tba_breakTotal(rec, c);
@@ -828,15 +946,20 @@ tba_syncFocus = function(out, st) {
         tba_confirmCover(rec, c);      // S36: whom a Confirm step's skill covers
         // a target's place in the formation, only with place_words on (owner ruling 3: the same as on the status screen)
         var bpl = Reg.getBattleState();
-        if (tba_placeWords && bpl != null && (c == bpl.enemyChrome || c == bpl.allyChrome) && i < 6) { rec.push("state"); rec.push(tba_slotWord(i)); rec.push(""); }
+        // target_detail (owner, 2026-12-02) on a single battle target: 0 the name and hit chance, 1 adds health and
+        // states, 2 everything (effects, the lines inside the row, help, position); other menus are always 2
+        var tgt = bpl != null && (c == bpl.enemyChrome || c == bpl.allyChrome);
+        var td = tgt ? tba_targetDetail : 2;
+        if (td >= 1 && tba_placeWords && tgt && i < 6) { rec.push("state"); rec.push(tba_slotWord(i)); rec.push(""); }
         if (!o.enabled) { rec.push("state"); rec.push((tba_cn(st) == "PartySelectState" || tba_cn(st) == "ReserveSelectState") && Std.is(c, tba_CharGroup) ? "already chosen" : "unavailable"); rec.push(""); }   // on the party and reserve screens a dimmed hero is one already placed
         if (!o.enabled && tba_heldStance(c, text)) { rec.push("state"); rec.push("active"); rec.push(""); }
         if (umk != "") { rec.push("state"); rec.push(umk); rec.push(""); }
-        for (rp in tba_rowPics(o)) { rec.push("state"); rec.push(rp); rec.push(""); }      // S34: the row's own marks
+        if (td >= 1) for (rp in tba_rowPics(o)) { rec.push("state"); rec.push(rp); rec.push(""); }      // S34: the row's own marks
         var sow = tba_subOwner(c, text); if (sow != "") { rec.push("state"); rec.push(sow); rec.push(""); }      // S40: whose skill a sub-menu row is
         // a battle target: where the game shows no HP number, its name's colour is the health band
         var bs = Reg.getBattleState();
-        if (bs != null && (c == bs.enemyChrome || c == bs.allyChrome) && tba_hpOnHighlight && o.text != null) {
+        if (td == 0 && tgt) { var h0 = tba_hitShort(tba_atSlot(c == bpl.enemyChrome ? bpl.team2 : bpl.team1, i)); if (h0 != "") { rec.push("state"); rec.push(tba_trim(h0)); rec.push(""); } }
+        if (td >= 1 && bs != null && (c == bs.enemyChrome || c == bs.allyChrome) && tba_hpOnHighlight && o.text != null) {
           var shown = false; for (hk in tba_kids(o)) if (Std.is(hk, tba_Label) && hk.visible && hk.exists) shown = true;
           if (!shown && tba_trim(text) != "") { var bw = tba_band(o.text.color); if (bw != "") { rec.push("state"); rec.push(bw); rec.push(""); } }
           // the others the skill's shape would also catch: the options the game highlights with this one
@@ -847,28 +970,17 @@ tba_syncFocus = function(out, st) {
           // (R-0.9: S28's word on a target row asks with the skill the hero chose, and never marks a row the game enables)
           if (tf != null) { tba_untFor = tf; tba_untSkill = Reflect.field(bs, "selectedSkill"); tba_untRowOn = o.enabled == true; tba_stateParts(rec, tf); tba_untFor = null; tba_untSkill = null; tba_untRowOn = false; }
           for (hw in tba_hitWords(tf)) { rec.push("state"); rec.push(hw); rec.push(""); }
-          var also = []; var oi = 0;
-          for (oo in c.optionList) { if (oo != o && oo.highlighted == true && tba_trim(tba_lt(oo)) != "") also.push(tba_trim(tba_lt(oo)) + tba_hitShort(tba_atSlot(team, oi))); oi++; }
-          // (Q7-8, B70: Ion Blast at 30% caught all three Brutes but marked no row; the game lights the figures the
-          // shape covers, as at S36's Confirm, so the lit figures of this side other than the aimed-at one count too)
-          if (also.length == 0 && tf != null) for (lf in team) if (lf != null && lf != tf && lf != bs.selectedCharacter && lf.isDummy != true && lf.isDead != true) {
-            var lsp = Reflect.field(lf, "_sprite"); var lh = lsp == null ? null : Reflect.field(lsp, "battleHighlight");
-            if (lh != null && lh.exists == true && lh.visible != false) also.push(tba_name(lf) + tba_hitShort(lf));
-          }
-          if (also.length > 0) { rec.push("state"); rec.push("also " + also.join(", ")); rec.push(""); }
+          // (a skill that covers several figures never reaches here: tba_multiNames speaks it as names alone, above)
           // the effect pictures the row draws, with the stack number each picture shows: said as effect names
           // with their stacks ("effects: Honor x6, Protect x2"), never as bare numbers
-          if (tf != null) { var ten = tba_effectNames(tba_iconSets(tf)); if (ten.length > 0) { rec.push("state"); rec.push("effects: " + ten.join(", ")); rec.push(""); } }
+          if (tf != null && td >= 2) { var ten = tba_effectNames(tba_iconSets(tf)); if (ten.length > 0) { rec.push("state"); rec.push("effects: " + ten.join(", ")); rec.push(""); } }
         }
         // lines the game draws inside the option itself (a hero's description under the name); the numbers on a
         // battle row's effect pictures are said above as stacks
         var inBattleList = bs != null && (c == bs.enemyChrome || c == bs.allyChrome);
-        for (ol in (inBattleList ? tba_gatherNoFx(o, [], 1) : tba_gather(o, [], 1))) if (ol != o) { rec.push("help"); rec.push(tba_curText(cur, ol, tba_ltx(ol))); rec.push(tba_li(ol)); }
-        tba_gainHelp(rec, c);
-        tba_detailParts(rec, st);
-        tba_helpParts(rec, st, false, 0);
-        tba_battleLevels(rec, st, c);
-        if (n > 1) { rec.push("pos"); rec.push((i + 1) + "," + n); rec.push(""); }
+        if (td >= 2) for (ol in (inBattleList ? tba_gatherNoFx(o, [], 1) : tba_gather(o, [], 1))) if (ol != o) { rec.push("help"); rec.push(tba_curText(cur, ol, tba_ltx(ol))); rec.push(tba_li(ol)); }
+        if (td >= 2) { tba_gainHelp(rec, c); tba_detailParts(rec, st); tba_helpParts(rec, st, false, 0); tba_battleLevels(rec, st, c); }
+        if (n > 1 && td >= 2) { rec.push("pos"); rec.push((i + 1) + "," + n); rec.push(""); }
         tba_focus = c; tba_item = o; tba_itemKey = ckey;
         out.push(rec);
       }
@@ -884,7 +996,9 @@ tba_syncFocus = function(out, st) {
       if (d.length > 6 && d[6] != null) { body = d[6]; bkey = d.length > 8 && d[8] != null ? d[8] : body.join("|"); }   // a reader that names its own parts
       else bkey = tba_boxParts(body, d[0]) + d[2] + "|" + d[3];
       if (body.length == 0) found = false;      // a box with nothing to say (an empty slot's frame): not a selection to announce
-      if (body.length > 0 && (tba_focus != st || tba_item != d[0] || tba_itemKey != bkey)) {
+      var sameP = tba_focus == st && tba_item == d[0] && tba_itemKey == bkey;
+      if (body.length > 0 && (!sameP || again)) {
+        tba_navAgain = sameP;
         tba_contextParts(rec, st);
         if (tba_focus != st) tba_helpParts(rec, st, true, Reflect.field(d[0], "y") == null ? 0 : d[0].y);
         // lines a reader wants said once before the selection, when their key is new (the map's size and counters)

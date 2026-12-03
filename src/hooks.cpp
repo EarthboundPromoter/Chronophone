@@ -49,10 +49,13 @@ static const Target targets[] = {
     { HOOK_SCENE,       "timegame.encounters.actions.EncounterAnimationAction.activate", "scenes: figures arriving, leaving, falling and getting up" },
 };
 
-// THE HOLD (owner ruling 4): the one kind of hook in this mod that can change what the game sees. It sits on the
-// game's own input questions ("is up pressed?") and, only while the mission map's branch mode holds a fresh
-// lease, answers "not pressed" in the game's place. It never answers "pressed", so it cannot send the game a key.
-// With no lease the question goes straight on to the game's own function, unchanged. topMenu (the game menu on
+// THE HOLD (owner ruling 4; the map walk, 2026-12-02): the one kind of hook in this mod that can change what the
+// game sees. It sits on the game's own input questions ("is up pressed?") and, only under a fresh lease, answers
+// "not pressed" in the game's place. It never answers "pressed", so it cannot send the game a key. With no lease
+// the question goes straight on to the game's own function, unchanged. Two holders take the lease: the pad's
+// branch mode (every question answered while the mode is on), and the map walk on Ctrl and the arrows (the
+// questions answered only while a Ctrl key is held down: keys_ctrl_down, read at the moment of the question, so a
+// Ctrl and an arrow that arrive in the same frame are both seen before the game asks). topMenu (the game menu on
 // Escape) is held too (owner ruling, Q7-KEYS), so Escape only leaves the mode. menu, help and the page questions
 // are not in this list: they always reach the game.
 static const Target holds[] = {
@@ -72,20 +75,25 @@ static const Target holds[] = {
 // within the last HOLD_LEASE_MS. If that update stops for any reason, the next question the game asks finds the
 // lease run out, switches the hold off by itself, and the game has its input back. Nothing here can fault: two
 // reads, one clock read, one compare.
-// The tail. When the player leaves the mode with select or cancel, the game must not see that same key press a
-// frame later (it would open the node's menu). So the hold stays for HOLD_TAIL_MS more, with a fixed end time
-// that nothing renews, and then switches itself off here. An error never gets a tail: it lets go at once.
+// The walk's lease is renewed on every frame in which the readers find the mission map with the input (no menu,
+// dialogue, text field, battle, screen change or tutorial lock), whether or not Ctrl is down, so that it is
+// already fresh when a Ctrl and an arrow arrive together; it answers nothing until a Ctrl key is held.
+// The tail. When the player leaves the mode with select or cancel, or moves the game's cursor with Ctrl+Enter, the
+// game must not see that same key press a frame later (it would open the node's menu). So the hold stays for
+// HOLD_TAIL_MS more, with a fixed end time that nothing renews, whether or not Ctrl is still down, and then
+// switches itself off here. An error never gets a tail: it lets go at once.
 #define HOLD_LEASE_MS 250
 #define HOLD_TAIL_MS 150
 static volatile long hold_on;                 // 0 off, 1 on under the lease, 2 the tail
+static volatile long hold_ctrl_only;          // under the lease: 1 answers only while a Ctrl key is held (the map walk), 0 always (the pad's branch mode)
 static volatile unsigned long long hold_renewed_ms, hold_tail_until;
 static bool hold_placed;
 volatile long hold_answers, hold_expiries;
-static int hold_query()
+static int hold_answer()
 {
     long on = hold_on;
-    if (!on) return 0;                                        // the mode is off: pure pass-through
-    if (on == 2) {                                            // the tail after a select or cancel exit
+    if (!on) return 0;                                        // no lease: pure pass-through
+    if (on == 2) {                                            // the tail after a select or cancel exit, or Ctrl+Enter
         if (GetTickCount64() >= hold_tail_until) { InterlockedExchange(&hold_on, 0); return 0; }
         InterlockedIncrement(&hold_answers);
         return 1;
@@ -94,16 +102,54 @@ static int hold_query()
         InterlockedExchange(&hold_on, 0); InterlockedIncrement(&hold_expiries);
         return 0;
     }
+    if (hold_ctrl_only && !keys_ctrl_down()) return 0;        // the walk's lease, and no Ctrl held: pass-through
     InterlockedIncrement(&hold_answers);
     return 1;                                                 // the game's question is answered "not pressed"
 }
+
+// EDGE REPEAT (owner ruling, 2026-12-03: where a selection does not wrap, the same item again, so no press is dead;
+// and speech tied to events, never to a wait). The readers say a selection again when the game has read a fresh press
+// of a direction and the selection is where it was, in the same frame (core.hx). The game asks for a direction in two
+// ways. Its repeating questions (upWithRepeatDelay and the rest, the menus') keep their answers for the frame, which
+// the readers read themselves. Its plain questions with "just pressed" set (the map's cursor, the battle status
+// screen, the main menu's boxes) keep nothing, so they are noted here, at the question: the listener marks a direction
+// fresh when one of its keys or pad inputs is pressed and clears it when let go (hooks_dir_key); the game's first
+// question about that direction takes the mark, and when the question was a just-pressed one that the hold let
+// through, the game has read that press (dir_read, handed to the readers by the pump at the frame's end). A held key's
+// own repeats never mark anything, so a held key is read once, at its press.
+static volatile long dir_fresh, dir_read;     // bits 1 up, 2 down, 4 left, 8 right
+void hooks_dir_key(int d, bool down) { long bit = 1L << d; if (down) InterlockedOr(&dir_fresh, bit); else InterlockedAnd(&dir_fresh, ~bit); }
+long hooks_take_dir_reads() { return InterlockedExchange(&dir_read, 0); }
+// the game's optional "just pressed" argument (a pointer to its two bytes: absent, value), read with care
+static int just_pressed_arg(const unsigned char *a)
+{
+    __try { return a != 0 && a[0] == 0 && a[1] != 0; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+// every one of the game's input questions in the hold's list comes here first (idx: its place in holds[], arg: the
+// question's first argument); the answer is the hold's, unchanged, and the edge repeat's note is taken beside it
+static int hold_query(int idx, const unsigned char *arg)
+{
+    int held = hold_answer();
+    int d = idx < 4 ? idx : (idx >= 7 && idx <= 10 ? idx - 7 : -1);   // up, down, left, right; their repeating forms
+    if (d >= 0 && (dir_fresh & (1L << d))) {
+        long bit = 1L << d;
+        bool fresh = (InterlockedAnd(&dir_fresh, ~bit) & bit) != 0;
+        if (fresh && !held && idx < 4 && just_pressed_arg(arg)) InterlockedOr(&dir_read, bit);
+    }
+    return held;
+}
 bool hold_ready() { return hold_placed; }
 bool hold_active() { return hold_on == 1 && GetTickCount64() - hold_renewed_ms <= HOLD_LEASE_MS; }
-bool hold_answering() { long on = hold_on; return on == 1 ? GetTickCount64() - hold_renewed_ms <= HOLD_LEASE_MS : on == 2 ? GetTickCount64() < hold_tail_until : false; }
+bool hold_armed() { return hold_on == 2 ? GetTickCount64() < hold_tail_until : hold_active() && hold_ctrl_only; }
+bool hold_answering() { long on = hold_on; return on == 1 ? GetTickCount64() - hold_renewed_ms <= HOLD_LEASE_MS && (!hold_ctrl_only || keys_ctrl_down()) : on == 2 ? GetTickCount64() < hold_tail_until : false; }
 void hold_tail() { if (hold_on != 1) return; hold_tail_until = GetTickCount64() + HOLD_TAIL_MS; InterlockedExchange(&hold_on, 2); }
 void hold_renew() { hold_renewed_ms = GetTickCount64(); }
-void hold_begin() { if (!hold_placed) return; hold_renewed_ms = GetTickCount64(); InterlockedExchange(&hold_on, 1); }
+void hold_begin(bool ctrl_only) { if (!hold_placed) return; hold_ctrl_only = ctrl_only ? 1 : 0; hold_renewed_ms = GetTickCount64(); InterlockedExchange(&hold_on, 1); }
+// the walk's per-frame renewal: begins the lease or renews it, and leaves a running tail alone (it ends by itself)
+void hold_keep_walk() { if (!hold_placed) return; if (hold_on == 2 && GetTickCount64() < hold_tail_until) return; hold_begin(true); }
 void hold_drop() { InterlockedExchange(&hold_on, 0); }
+void hold_drop_walk() { if (hold_on == 1 && hold_ctrl_only) InterlockedExchange(&hold_on, 0); }   // the walk's lease only: the pad's mode and a running tail are left alone
 
 volatile long hook_counts[HOOK_COUNT];
 static volatile long hook_flags;
@@ -272,10 +318,10 @@ static void *make_arg_stub(int idx, void ***slot_out)
     return s;
 }
 
-// The hold's stub: save the registers, ask hold_query(), restore them. If the answer is 0 (always, outside the
-// branch mode) continue into the game's function exactly as a note-only stub does. If it is 1, return false to
-// the game's caller without running the function: "not pressed".
-static void *make_hold_stub(void ***slot_out)
+// The hold's stub: save the registers, ask hold_query(its place in the list, the game's first argument), restore
+// them. If the answer is 0 (always, outside the branch mode) continue into the game's function exactly as a
+// note-only stub does. If it is 1, return false to the game's caller without running the function: "not pressed".
+static void *make_hold_stub(int idx, void ***slot_out)
 {
     if (!stub_page) stub_page = (unsigned char *)VirtualAlloc(0, 16384, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!stub_page || stub_used + 160 > 16384) return 0;
@@ -284,6 +330,8 @@ static void *make_hold_stub(void ***slot_out)
     EMIT(0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x50, 0x41, 0x52, 0x41, 0x53)      // push rcx rdx r8 r9 rax r10 r11
     EMIT(0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00)                              // sub rsp, 0x80
     for (int i = 0; i < 6; i++) EMIT(0xF3, 0x0F, 0x7F, (unsigned char)(0x44 | (i << 3)), 0x24, (unsigned char)(0x20 + i * 0x10)) // movdqu [rsp+..], xmm0..5
+    EMIT(0xB9) memcpy(c, &idx, 4); c += 4;                                       // mov ecx, idx
+    EMIT(0x48, 0x8B, 0x94, 0x24, 0xB0, 0x00, 0x00, 0x00)                        // mov rdx, [rsp+0xB0]   (the saved rcx: the game's first argument)
     EMIT(0x48, 0xB8) { void *f = (void *)&hold_query; memcpy(c, &f, 8); c += 8; } // mov rax, hold_query
     EMIT(0xFF, 0xD0)                                                            // call rax
     for (int i = 0; i < 6; i++) EMIT(0xF3, 0x0F, 0x6F, (unsigned char)(0x44 | (i << 3)), 0x24, (unsigned char)(0x20 + i * 0x10)) // movdqu xmm0..5, [rsp+..]
@@ -347,29 +395,29 @@ bool hooks_install(std::string &missing)
             log_line("FAULT", "hook on %s not placed: %s", t.name, why);
         } else log_line("hooks", "hook on %s placed at rva %llx (notes its arguments: %s)", t.name, rva, t.spec);
     }
-    // the hold: all eleven or none. If one cannot be placed the others are taken off again and the branch mode is
-    // simply not offered (the route tree on the mod's keys still works).
+    // the hold: all eleven or none. If one cannot be placed the others are taken off again and neither the map walk
+    // on Ctrl nor the pad's branch mode is offered.
     void *placed[sizeof holds / sizeof holds[0]]; int np = 0; bool hold_all = true;
     for (auto &t : holds) {
         unsigned long long rva = names_rva(t.name);
         const char *why = 0;
         if (!rva) why = "not found in this version of the game";
         else {
-            void **slot = 0; void *stub = make_hold_stub(&slot); void *orig = 0;
+            void **slot = 0; void *stub = make_hold_stub((int)(&t - holds), &slot); void *orig = 0;
             void *target = g.base + rva;
             if (!stub) why = "no room for its stub";
             else if ((st = MH_CreateHook(target, stub, &orig)) != MH_OK) why = MH_StatusToString(st);
             else { *slot = orig; if ((st = MH_EnableHook(target)) != MH_OK) why = MH_StatusToString(st); else placed[np++] = target; }
         }
         if (why) { hold_all = false; log_line("FAULT", "hook on %s not placed: %s", t.name, why); }
-        else log_line("hooks", "hook on %s placed at rva %llx (%s: passes straight through unless the branch mode is on)", t.name, rva, t.what);
+        else log_line("hooks", "hook on %s placed at rva %llx (%s: passes straight through unless the map walk holds Ctrl on the mission map or the pad's branch mode is on)", t.name, rva, t.what);
     }
     if (!hold_all) {
         for (int i = 0; i < np; i++) MH_DisableHook(placed[i]);
         all = false;
         if (!missing.empty()) missing += "; ";
-        missing += "branch mode on the mission map (the route tree on the mod's keys still works)";
-        log_line("FAULT", "the hold is not complete: its hooks are taken off again and the branch mode is not offered");
+        missing += "the map walk on the mission map (Ctrl and the arrows, and the pad's branch mode)";
+        log_line("FAULT", "the hold is not complete: its hooks are taken off again and the map walk is not offered");
     }
     hold_placed = hold_all;
     return all;

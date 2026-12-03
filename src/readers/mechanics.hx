@@ -56,6 +56,8 @@
 //   link         (S08) words before the partner's name on this effect's gain line: the other fighter the record ties
 //                its holder to, its targetCharacter, else the user of the skill that made it ("Wensho gains Dark
 //                Bond, with Brute A", "Brute A gains Taunt, to Leon", "Paul gains Protect, from Leon"; seen live).
+//                "from" is said "to" on the record the giver holds, tied to the partner by its targetCharacter ("Leon
+//                gains Protect, to Harry", "Harry gains Support, to Leon"; 2026-12-02).
 //   withCause    ("float:" and "word:" keys) true: the skill announced in the last four seconds of the same turn is
 //                added as the cause ("Blue Blob loses turn progress, Hack"). "other": that skill only when another
 //                fighter used it, else an effect the fighter carries with "interrupts" ("Brute B: Interrupted, Prank").
@@ -118,6 +120,9 @@
 //   fells        (S48) true: a death on the holder's side within six seconds after the holder's own is said "with"
 //                it ("Magma Pup A dies, with Magma Beast"); a function f(holder, skill): while it gives true, a death
 //                on the holder's side with no hit is the skill's doing ("Cultist dies, Soul Pod").
+//   volley       (owner, 2026-12-03) true on a skill that writes each missile's hit in its own timer (Missile Barrage,
+//                Missile Pod): its strike is complete only when its last missile is written, so its hits are said
+//                together then (battle.hx, VOLLEYS).
 //   Words the owner can rename with a `say` entry of that key (enemies.hx): "resist count" ("Resist x2"),
 //   "confused", "taunted by", "swallowed by", "released", "as it falls", "from the death of", "joins with".
 //   fn           the rare case data cannot express: a function, or the name it was registered under with
@@ -291,7 +296,10 @@ tba_mechNames = function(names, point, who) {
     // spirits, Flight, Death Shroud, Steam Mech) says the turns its record runs: "SK04-A gains Arm Missile Pod, 4 turns"
     if (w != "" && point == "gain") { var atn = tba_aspectTurns(who, n); if (atn > 0) w += ", " + atn + (atn == 1 ? " turn" : " turns"); }
     if (w != "" && point == "gain" && tba_mf(e, "gainCause") != null) { var gcw = tba_causeWords(tba_mf(e, "gainCause"), who, n); if (gcw != "") w += gcw; }
-    if (w != "" && point == "gain" && tba_mf(e, "link") != null) { var lp = tba_linkPartner(who, n); if (lp != null) w += ", " + Std.string(e.link) + " " + tba_name(lp); }
+    // (2026-12-02, owner: a "from" link read on the record the giver holds is said "to". The Medic's Support puts one
+    // record on the ally and one on the Medic, tied to the ally, and the Medic's line had said "Harry gains Support,
+    // from Wensho"; now "Harry gains Support, to Wensho", while Wensho's stays "from Harry". Protect the same.)
+    if (w != "" && point == "gain" && tba_mf(e, "link") != null) { var lp = tba_linkPartner(who, n); if (lp != null) { var lw = Std.string(e.link); if (lw == "from" && tba_linkGiven == true) lw = "to"; w += ", " + lw + " " + tba_name(lp); } }
     if (w != "" && (tba_mf(e, "fn") != null || tba_mechAll.get(point) != null)) w = tba_mechRun(point, e, {who: who, name: n}, w);
     if (w != "") r.push(w);
   }
@@ -355,14 +363,17 @@ tba_pickCheck = function(out, b) {
   0;
 };
 // S08: the fighter an effect record named n on fighter c ties it to: the record's targetCharacter, else the user
-// of the skill that made it, when that is another fighter; or null
+// of the skill that made it, when that is another fighter; or null. tba_linkGiven is left true when the partner is the
+// record's targetCharacter and the record's skill is one of c's: c gave the effect to the partner (the Support
+// record on the Medic, a Protect record on the Knight)
+tba_linkGiven = false;
 tba_linkPartner = function(c, n) {
-  var r = null;
+  var r = null; tba_linkGiven = false;
   // (the effect records, then the picture-only records: Racketeer's picture, B147; Q7-5)
   var lrecs = []; if (c != null && c.battleEffects != null) { if (c.battleEffects.effects != null) for (x in c.battleEffects.effects) lrecs.push(x); var lie = Reflect.field(c.battleEffects, "iconEffects"); if (lie != null) for (x2 in lie) lrecs.push(x2); }
   for (e in lrecs) if (r == null && e != null && e.skill != null && Std.string(e.skill.get_name()) == n) {
     var tc = Reflect.field(e, "targetCharacter"); var sc = Reflect.field(e.skill, "character");
-    if (tc != null && tc != c && Reflect.field(tc, "battleEffects") != null) r = tc;
+    if (tc != null && tc != c && Reflect.field(tc, "battleEffects") != null) { r = tc; tba_linkGiven = sc == c; }
     else if (sc != null && sc != c && Reflect.field(sc, "battleEffects") != null) r = sc;
   }
   r;
@@ -570,5 +581,9 @@ tba_mechOn("number", function(point, ctx, line) {
   }
   r;
 });
+
+// (owner, 2026-12-03) the two skills that write each missile's hit in its own timer, 0.15 s apart (RECORD_CENSUS.md, class 5): their strike waits for the last missile (battle.hx, VOLLEYS)
+tba_mechAdd("Missile Barrage", {volley: true});
+tba_mechAdd("Missile Pod", {volley: true});
 
 "tba ok"

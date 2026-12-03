@@ -30,7 +30,7 @@ tba_pvGather = function(o, acc, depth, root, skip) {
   if (o != null && depth <= 7 && Reflect.field(o, "exists") != false && Reflect.field(o, "visible") != false && skip.indexOf(o) < 0) {
     if (Std.is(o, tba_Label)) { if (tba_has(o) && Reflect.field(o, "alpha") != 0) acc.push(o); }
     else {
-      var fn = Reflect.field(o, "frameName");
+      var fn = tba_frameOf(o);      // (the live frame: core.hx, 2026-12-02)
       if (fn != null && (fn.substr(0, 3) == "si_" || fn.substr(0, 3) == "ei_" || fn.substr(0, 6) == "level_" || fn.substr(0, 5) == "dist_" || fn == "lock.png")) acc.push(o);
     }
     for (k in tba_kids(o)) if ((!Std.is(o, tba_Label) || Std.is(k, tba_Label)) && (k == root || !Std.is(k, tba_Chrome))) tba_pvGather(k, acc, depth + 1, root, skip);
@@ -95,7 +95,7 @@ tba_pvRowParts = function(rec, row) {
     if (plain && (pn.charAt(pn.length - 1) == ":" || (pv.indexOf(":") < 0 && pn.indexOf(":") < 0 && pv.length <= 16))) { rec.push("label"); rec.push(pn + " " + pv); rec.push(""); i += 2; }
     else {
       if (tba_pvIsText(it)) { rec.push(row.length == 1 ? "text" : "label"); rec.push(tba_ltx(it)); rec.push(tba_li(it)); if (Reflect.field(it, "enabled") == false && Reflect.field(it, "parent") != null && Reflect.field(it.parent, "optionList") != null && it.parent.optionList.indexOf(it) >= 0) { rec.push("state"); rec.push("unavailable"); rec.push(""); } }
-      else { rec.push("icon"); rec.push(it.frameName); rec.push(""); }
+      else { var ifn = tba_frameOf(it); if (ifn == "lock.png" && tba_boundLock(it)) { rec.push("state"); rec.push("bound"); } else { rec.push("icon"); rec.push(ifn); } rec.push(""); }      // (the live frame, and a skill row's padlock "bound": core.hx, 2026-12-02)
       i++;
     }
   }
@@ -139,7 +139,7 @@ tba_battleLevels = function(rec, st, c) {
   }
   0;
 };
-tba_pvSig = function(b) { var w = []; for (t in b[1]) w.push(tba_lt(t)); for (it in b[2]) w.push(tba_pvIsText(it) ? tba_lt(it) : Std.string(it.frameName)); w.join("|"); };
+tba_pvSig = function(b) { var w = []; for (t in b[1]) w.push(tba_lt(t)); for (it in b[2]) w.push(tba_pvIsText(it) ? tba_lt(it) : Std.string(tba_frameOf(it))); w.join("|"); };
 // called when the selection has just been spoken anew: remember what each box held at the selection before
 tba_pvNote = function(st) {
   if (st != tba_pvFront) { tba_pvFront = st; tba_pvOldObjs = []; tba_pvOldSigs = []; tba_pvCurObjs = []; tba_pvCurSigs = []; tba_pvBox = null; tba_pvLine = 0; }

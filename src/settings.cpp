@@ -4,7 +4,7 @@
 #include "mod.h"
 #include <ctype.h>
 
-Settings settings = { 1, 1, 1, 1, 1, 500, 1, 2, 1, 6, 40, 1, 0, 1, 1 };
+Settings settings = { 1, 1, 1, 1, 1, 500, 1, 2, 1, 6, 40, 1, 0, 1, 1, 2, 1 };
 
 struct Entry { const char *name; int *v; int lo, hi; const char *help; };
 static Entry entries[] = {
@@ -23,6 +23,8 @@ static Entry entries[] = {
     { "place_words", &settings.place_words, 0, 1, "battle: 1 says where a fighter stands (front top, back middle) when it moves and in the battle quick checks (1 to 6); 0 says only who moved, or who swapped places, and leaves the place out of the review." },
     { "side_words", &settings.side_words, 0, 1, "battle status screen: 1 says \"Allies\" or \"Enemies\" when the cursor crosses to the other side; 0 leaves it out." },
     { "panel_auto", &settings.panel_auto, 0, 1, "1 reads the panel beside the selection (a description, an effect's details, an upgrade's purpose) after the selection's own line; long stat blocks give only their header or vitals. 0 leaves panels to the panel review keys (Home, End, Ctrl+Home, Ctrl+End)." },
+    { "target_detail", &settings.target_detail, 0, 2, "battle: what a single target says when highlighted. 0 its name and hit chance; 1 adds its health and states (downed, stunned, critical); 2 adds its effects, the lines inside its row and its place in the list." },
+    { "multi_target_detail", &settings.multi_target_detail, 0, 1, "battle: what a skill aimed at several targets says when highlighted. 0 the names only; 1 each name with its hit chance." },
 };
 
 static void write_file(const char *path)

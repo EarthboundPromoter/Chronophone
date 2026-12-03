@@ -68,7 +68,7 @@ tba_uiHeroQuests = function(t, s) {
 // ---- a pointed box with nothing to say: the empty frame the game draws for an empty place (PartyMenuState
 // .generateCharacterChromes L194 to L197, read: a PartyMenuGroup with no hero in each empty position). Said "empty",
 // as a blank menu option is.
-// (only a hero card with no hero: a box of pictures elsewhere, a reserve face, stays as it was)
+// (only a hero card with no hero: a box of pictures elsewhere stays as it was; a reserve face is read below)
 tba_uiNoHero = function(o) {
   var p = o; var k = 0; var r = false;
   while (p != null && k < 4) { if (tba_cn(p) == "timegame.ui.PartyMenuGroup" && Reflect.field(p, "character") == null) r = true; p = Reflect.field(p, "parent"); k++; }
@@ -79,7 +79,51 @@ tba_uiEmpty = function(d) {
   if (d != null && d[0] != null && d.length < 7 && tba_gatherBox(d[0], [], 0).length == 0 && tba_uiNoHero(d[0])) r = [d[0], d[1], d[2], d[3], null, null, ["label", "empty", ""], null, "empty|" + d[2] + "|" + d[3]];
   r;
 };
-tba_screens.set("PartyMenuState", function(st) { tba_uiEmpty(tba_pointed(st)); });
+// ---- the party menu's reserve row (PartyMenuState.generateReserveChromes L202 to L218, _updatePointerPosition L645
+// to L656, _handleRearrange L446 to L564, read; live 2026-12-03, player report "it reads wrong character names and
+// blank instead of the true reserve"). Each reserve hero is a FaceIcon: a face picture with a stamina bar and a skill
+// point mark, no words, and not a box (Chrome), so tba_pointedIn could not find it. It found the box around the
+// pointer's point instead: on every face the point is at y 650, inside the bottom-left hero card (y 462 to 656), so
+// the row said that card's hero ("Elgeon, Ice Mage, ..., 3 of 6", or "empty, 6 of 6" with that place empty) once,
+// then nothing as the selection moved along it, in the hero step and in Formation alike. While the game's
+// _selectedReserveIndex is set, the face under the pointer is said by its hero: name and class (what the face shows),
+// "skill points to spend" when the face draws the mark (as All Heroes does), the word "reserve" (the row has no
+// title of its own; the word is the mod's, kept by the owner on 2026-12-03), and the face's place in the row.
+tba_uiReserveFace = function(st) {
+  var r = null; var ri = Reflect.field(st, "_selectedReserveIndex"); var rc = Reflect.field(st, "reserveChromes");
+  var f = (ri == null || rc == null) ? null : rc.get(ri);
+  var ch = f == null ? null : Reflect.field(f, "character");
+  if (ch != null) {
+    var cdef = ch.characterDefinition();
+    var parts = ["label", Std.string(ch.name), "", "label", (cdef != null && Reflect.field(cdef, "className") != null) ? Std.string(cdef.className) : ch.getClassName(), ""];
+    var spi = Reflect.field(f, "skillPointIcon");
+    if (spi != null && spi.visible == true && spi.exists == true) { parts.push("state"); parts.push("skill points to spend"); parts.push(""); }
+    parts.push("state"); parts.push("reserve"); parts.push("");
+    var n = 0; for (k in rc.keys()) n++;
+    r = [f, [], ri, n, null, null, parts];
+  }
+  r;
+};
+// A hero card's number is its place, from the screen's index (the party menu's _selectedCharacterIndex, the party and
+// reserve screens' _pointerIndex), not the order the general reader met the boxes in: that order put an empty third
+// place last ("empty, 6 of 6"), numbered the card after it one short ("Jack, ..., 5 of 6" on the sixth), and on the
+// reserve screen made the first place "6 of 6" (live 2026-12-03).
+tba_uiCardPlace = function(d, idx, cards) {
+  var r = d; var n = 0;
+  if (cards != null) for (k in cards.keys()) n++;
+  if (d != null && d[0] != null && idx != null && n > 0 && d.length < 7) r = [d[0], d[1], idx, n, d[4]];
+  r;
+};
+tba_screens.set("PartyMenuState", function(st) {
+  var rf = tba_uiReserveFace(st);
+  rf != null ? rf : tba_uiEmpty(tba_uiCardPlace(tba_pointed(st), Reflect.field(st, "_selectedCharacterIndex"), Reflect.field(st, "characterChromes")));
+});
+// The party and reserve screens before a mission: the same cards, so the same number, and an empty place is said
+// "empty" as on the party menu (it said nothing: an earned reserve place with no hero, and the place the pointer goes
+// to when a hero is picked from the list, live 2026-12-03). A locked place keeps its "Locked".
+tba_uiSetupCards = function(st) { tba_uiEmpty(tba_uiCardPlace(tba_pointed(st), Reflect.field(st, "_pointerIndex"), Reflect.field(st, "_characterChromes"))); };
+tba_screens.set("PartySelectState", tba_uiSetupCards);
+tba_screens.set("ReserveSelectState", tba_uiSetupCards);
 
 // ---- the item-use hero choice (ItemsMenuState._onitemOK L224 to L257, _updatePointerPosition L288 to L297, update
 // L402 to L428, read). After an item is chosen the list gives up focus, the help line becomes "Use Potion on
