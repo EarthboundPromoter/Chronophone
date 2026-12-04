@@ -174,7 +174,9 @@ tba_chain = function(o) {
     var par = Reflect.field(p, "parent");
     var sib = tba_kids(par);
     // (a dialogue box's own page is not a heading for the choice under it: the dialogue reader has said it)
-    if (sib.length > 0 && !Std.is(par, tba_Dialog)) {
+    // (2026-12-04: nor are the skill details box's labels before its Level Up and book menus; what the next level
+    // gives is said in their place, panels.hx tba_skFocusPart)
+    if (sib.length > 0 && !Std.is(par, tba_Dialog) && tba_cn(par) != "timegame.ui.SkillMenuMoreInfo") {
       var i = sib.indexOf(p);
       // (up to five: the Train box puts "Level Up Bonus", "LV 2", its line, "LV 3" and its line before its Level Up
       // menu, and with three the first two had been lost; 2026-12-02)
@@ -195,6 +197,7 @@ tba_itemKey = "";         // its text and state as spoken
 tba_front = null;         // the front screen at the last sync
 tba_preKey = "";         // the key of the arrival lines last said by a screen reader
 tba_settle = 0;           // frames left to keep looking after an event that found nothing selected
+tba_cancelDefer = false;  // a cancel's first look found the selection it leaves still in place: the next look compares with nothing (2026-12-04)
 
 tba_live = function(c) { c != null && c.exists && c.alive && c.visible; };
 
@@ -318,15 +321,17 @@ tba_screens.set("ModeSelectState", function(st) {
   }
   r;
 });
-// The mission map: the node under the game's cursor, in words (the MISSION MAP section below), and once on
-// arriving the map's size and the counters the screen shows.
+// The mission map: the node under the game's cursor, in words (the MISSION MAP section in map.hx), and once on
+// arriving the map's size and the counters the screen shows. The arrival is looked at first: a map screen seen for
+// the first time brings the player's marks up to date before any node line speaks of them (map.hx, MARKS).
 tba_screens.set("MapState", function(st) {
   var em = st.encounterMap; var r = null;
   var e = em == null ? null : em.getEncounter(st.pointerX, st.pointerY);
   if (e != null) {
-    var parts = []; tba_mapNodeParts(parts, st, e, "c");
+    var arr = tba_mapArrival(st);
+    var parts = []; tba_mapNodeParts(parts, st, e, "c", null);
     tba_mwSeen(st);      // a move of the game's cursor by the game itself starts the map walk again (map.hx)
-    var key = parts.join("|"); var arr = tba_mapArrival(st);
+    var key = parts.join("|");
     tba_mapSectionPart(parts, em, e);
     r = [st._pointer, [], -1, 0, null, null, parts, arr, key];
   }
@@ -697,6 +702,8 @@ tba_syncTips = function(out) {
       var tt = tba_titleLabel(c.smallTitle); if (tba_has(tt)) { rec.push("title"); rec.push(tba_lt(tt)); rec.push(tba_li(tt)); }
       var tl = Reflect.field(c, "dialogText");
       if (tba_has(tl)) { rec.push("text"); rec.push(tba_lt(tl)); rec.push(tba_li(tl)); out.push(rec); }
+      // (2026-12-04) the tooltip was said with the selection: the panel review counts its words as said (panels.hx tba_pvSaid)
+      tba_pvSaid += "|" + (tba_has(tt) ? tba_lt(tt) : "") + "|" + (tba_has(tl) ? tba_lt(tl) : "");
     }
   }
   tba_tipObjs = objs;
@@ -757,18 +764,156 @@ tba_contextParts = function(rec, st) {
 // ---- lines that explain the selected option, drawn in a box of their own (an effect's source and what it does)
 tba_stateDetail = new haxe.ds.StringMap();
 tba_stateDetail.set("BattleStatusState", function(st) { var r = tba_gather(st._effectInfoChrome, [], 0); r; });
-// a building upgrade: what it is for (the detail box's second line; the box's name repeats the row, and its level
-// rows with their costs stay for the panel review: PANEL_INVENTORY's default)
+// a building upgrade: what it is for (the detail box's second line; the box's name repeats the row), then, on the
+// upgrade list, the next level (BUILDING UPGRADES below). The level rows in full stay for the panel review.
 tba_stateDetail.set("timegame.city.BuildingMenuState", function(st) {
   var r = [];
   if (st._upgradeDetailList != null) for (dc in st._upgradeDetailList) if (r.length == 0 && dc != null && dc.exists && dc.visible) { var g = tba_gather(dc, [], 0); if (g.length > 1) r.push(g[1]); }
+  if (tba_bldOnList(st)) for (np in tba_bldNext(st)) r.push(np);      // (not while Build or its Confirm is open: those say what they always said)
   r;
 });
+// a reader's entry is a label, said as drawn, or a part of its own, [type, text, icons]
 tba_detailParts = function(rec, st) {
   var f = tba_stateDetail.get(tba_cn(st)); var key = "";
-  if (f != null) for (l in f(st)) { rec.push("panel"); rec.push(tba_lt(l)); rec.push(tba_li(l)); key += tba_lt(l) + "|"; }   // a panel beside the selection: setting panel_auto
+  if (f != null) for (l in f(st)) {
+    if (Std.is(l, tba_Label)) { rec.push("panel"); rec.push(tba_lt(l)); rec.push(tba_li(l)); key += tba_lt(l) + "|"; }   // a panel beside the selection: setting panel_auto
+    else { rec.push(l[0]); rec.push(l[1]); rec.push(l[2]); key += l[1] + "|"; }
+  }
   key;
 };
+
+// ---- BUILDING UPGRADES (BuildingMenuState: a building's upgrade screen, at the Inn through Inn Upgrades; owner,
+// 2026-12-03: he bought the Gym and nothing said what it granted, and what each level grants and costs was only in the
+// panel review). The screen keeps its own selection, outside any menu: a row per upgrade in _upgradeList
+// (BuildingUpgradeNameChrome: the name, and the level pips the composer says as "level 1 of 3"; an infinite upgrade
+// draws none), the selected one at _selectedUpgrade, and that upgrade's detail box at the same index of
+// _upgradeDetailList (BuildingUpgradeDetailChrome: the name, what the upgrade is for, "Upgrade Levels", then a row per
+// level in upgradeLevels, each a BuildingUpgradeDetailLevel with the labels name, desc and cost and the picture costIcon).
+// A three-level upgrade has three level rows, for levels 1 to 3, whose words never change; an infinite one has one row,
+// always the level after the current one (BuildingUpgradeDetailChrome.new and setLevel, BuildingMenuState.hx lines 388
+// to 411 and 428 to 430). While Build or its Confirm is open the game kills the screen's pointer (update, line 277) and
+// brings it back on the way out (_onUpgradeCancel, line 185): the pointer shown is the list holding the selection.
+tba_bldOnList = function(st) { tba_shown(Reflect.field(st, "_pointer")); };
+// the selected row, as the general pointer reader read it before (the row's box: its name and pips; its place)
+tba_bldRow = function(st) {
+  var rows = Reflect.field(st, "_upgradeList"); var i = Reflect.field(st, "_selectedUpgrade"); var r = null;
+  if (tba_bldOnList(st) && rows != null && i != null && i >= 0 && i < rows.length && rows[i] != null) {
+    var parts = []; var key = tba_boxParts(parts, rows[i]); tba_bldPipWords(parts, st, i);
+    r = [rows[i], [], i, rows.length, null, null, parts, null, key + i + "|" + rows.length];
+  }
+  r;
+};
+tba_screens.set("timegame.city.BuildingMenuState", tba_bldRow);
+// The pips are two pictures: level_0_building.png at level 0, and at levels 1 to 3 level_N.png, the level badge the
+// Skills screen also draws (BuildingUpgradeNameChrome.setLevel, BuildingMenuState.hx lines 562 to 572). The composer
+// says the first "level 0 of 3" and the badge "level 1" (its Skills wording), so a bought upgrade's row said "Gym,
+// level 1." (live, 2026-12-04). Here the picture is said as the row's level out of the levels its detail box lists,
+// whichever of the two is drawn: "level 1 of 3".
+tba_bldPipWords = function(parts, st, i) {
+  var nc = st._upgradeList[i]; var dl = st._upgradeDetailList; var dc = (dl != null && i < dl.length) ? dl[i] : null;
+  var ls = dc == null ? null : Reflect.field(dc, "upgradeLevels"); var lv = nc == null ? null : nc.level; var k = 0;
+  while (k + 2 < parts.length) {
+    if (parts[k] == "icon" && Std.string(parts[k + 1]).indexOf("level_") == 0 && lv != null && ls != null && ls.length > 0) { parts[k] = "state"; parts[k + 1] = "level " + lv + " of " + ls.length; parts[k + 2] = ""; }
+    k += 3;
+  }
+  0;
+};
+// The next level, said after what the upgrade is for (owner-approved shape, 2026-12-03: "Gym, level 1 of 3. Provides
+// equipment to stay in shape and improve heroes' physical attributes. Next: Cross Training Equipment, all heroes also
+// gain +5 base Agility, 300."): that level row's name, its line as drawn without its closing full stop, and its cost
+// with the word for the currency picture drawn beside it, as the Build option says its cost ("Build, 100 Particles",
+// tba_curWords). At the top level, "Fully upgraded." An infinite upgrade's one row is always the next level. Then,
+// while the building is not yet built, the game's line for the row (_updatePointerPosition, lines 140 to 149: "Purchase
+// this upgrade to build this building." on the first row, "You must build this building before you can buy this
+// upgrade." on the rest), so every row of an unbuilt building says why; the help reader leaves out a line already in
+// the record, so it is not said twice.
+tba_bldNext = function(st) {
+  var r = []; var i = st._selectedUpgrade; var rows = st._upgradeList; var dl = st._upgradeDetailList;
+  var nc = (rows != null && i != null && i >= 0 && i < rows.length) ? rows[i] : null;
+  var dc = (dl != null && i != null && i >= 0 && i < dl.length) ? dl[i] : null;
+  var up = nc == null ? null : Reflect.field(nc, "upgrade"); var ls = dc == null ? null : Reflect.field(dc, "upgradeLevels");
+  if (nc != null && ls != null && ls.length > 0) {
+    var inf = up != null && Reflect.field(up, "infinite") == true; var lv = nc.level == null ? 0 : nc.level;
+    if (!inf && lv >= ls.length) { var fu = ["panel", "Fully upgraded.", ""]; r.push(fu); }
+    else {
+      var nx = inf ? ls[0] : ls[lv]; var segs = [];
+      if (nx != null && tba_has(nx.name)) { var sn = [tba_lt(nx.name), tba_li(nx.name)]; segs.push(sn); }
+      if (nx != null && tba_has(nx.desc)) { var sd = [tba_bldNoStop(tba_lt(nx.desc)), tba_li(nx.desc)]; segs.push(sd); }
+      var ct = (nx != null && tba_has(nx.cost)) ? tba_trim(tba_lt(nx.cost)) : "";
+      if (ct != "") { var cw = tba_bldCurWord(nx.costIcon); var sc = [cw == "" ? ct : ct + " " + cw, ""]; segs.push(sc); }
+      if (segs.length > 0) { var j = tba_joinIcons("Next: ", segs, ", "); var np = ["panel", j[0], j[1]]; r.push(np); }
+    }
+  }
+  var b = Reflect.field(st, "building"); var ht = Reflect.field(st, "_helpText");
+  if (b != null && Reflect.field(b, "isBuilt") == false && tba_has(ht)) { var hm = ["panel", tba_lt(ht), tba_li(ht)]; r.push(hm); }
+  r;
+};
+// a line without its closing full stop, so that the cost can follow it after a comma (an icon's padding at the very
+// end, never seen, keeps the line as it is)
+tba_bldNoStop = function(t) { var s = StringTools.rtrim(t); var r = (s.length > 0 && s.charAt(s.length - 1) == ".") ? s.substr(0, s.length - 1) : t; r; };
+// the currency picture beside a cost, as its word (the words of tba_curWords), or ""
+tba_bldCurWord = function(o) {
+  var fr = o == null ? "" : tba_uiFrame(o);
+  if (fr == "" && o != null) { var fn = Reflect.field(o, "frameName"); if (fn != null) fr = Std.string(fn); }
+  var r = fr == "particle_icon.png" ? "Particles" : (fr == "soul_gem.png" ? "Soul Gems" : ""); r;
+};
+// pieces of label text joined into the text of one part, after a prefix and with a separator; each piece's icon places
+// (tba_li: "image@place", the place counted in that label's own text) are moved along with it, so the composer still
+// finds each icon's padding
+tba_joinIcons = function(prefix, segs, sep) {
+  var t = prefix; var ics = []; var k = 0;
+  for (sg in segs) {
+    if (k > 0) t += sep;
+    var base = t.length; var il = sg[1] == null ? "" : Std.string(sg[1]);
+    if (il != "") for (e in il.split(",")) { var at = e.lastIndexOf("@"); var p = at < 0 ? null : Std.parseInt(e.substr(at + 1)); ics.push(at < 0 ? e : e.substr(0, at) + "@" + ((p == null || p < 0) ? -1 : p + base)); }
+    t += Std.string(sg[0]); k++;
+  }
+  var r = [t, ics.join(",")]; r;
+};
+// A purchase (BuildingMenuState._onConfirmSelect, lines 198 to 240): in the frame Confirm is chosen the game takes the
+// particles, sets the row's level one higher (BuildingUpgradeNameChrome.setLevel, line 204) and the detail box's
+// (BuildingUpgradeDetailChrome.setLevel, 205), records it (Unlocks.setBuildingUpgrade, 208), plays "buff", and closes
+// Confirm and Build, the list taking the selection again (_onConfirmCancel and _onUpgradeCancel, 239 and 240). No
+// selection event comes with it. So every look at this screen compares each row's level with the last look's (owner
+// rule, 2026-12-03: speech tied to events, never to delays): a row whose level went up was bought in that frame, and
+// the look comes at the end of the frame of the press that chose Confirm (pump.cpp: input looks that frame and the next
+// two). Said once, in place of the row the list returns to: the row as it is now drawn ("Gym, level 1 of 3") and the
+// line of the level bought ("All heroes gain +5 base Power."). An infinite upgrade draws no pips: its level is the
+// game's own name for it, the upgrade's second name with UPGRADE.LEVEL as the level (BuildingUpgradeDetailLevel.setLevel,
+// lines 490 to 497: "Research Level 4"), and its line is that row as it now reads ("[Currently: +4]"). The row's line
+// is then taken as said, and the help line the game put back ("Select a building upgrade.") as seen, so the next move
+// reads as any move does.
+tba_bldSt = null; tba_bldLv = [];
+tba_bldBought = function(out, st) {
+  var got = false;
+  if (st != null && tba_cn(st) == "timegame.city.BuildingMenuState") {
+    var rows = Reflect.field(st, "_upgradeList"); var now = [];
+    if (rows != null) for (nc in rows) now.push((nc == null || nc.level == null) ? -1 : nc.level);
+    if (st == tba_bldSt) for (bi in 0...now.length) if (!got && bi < tba_bldLv.length && tba_bldLv[bi] >= 0 && now[bi] > tba_bldLv[bi]) {
+      var rec = ["I", "focus"]; tba_bldBuyParts(rec, st, bi); out.push(rec); got = true;
+      var d = tba_bldRow(st); if (d != null) { tba_focus = st; tba_item = d[0]; tba_itemKey = d[8]; }
+      tba_helpParts([], st, false, 0);
+    }
+    tba_bldSt = st; tba_bldLv = now;
+  }
+  got;
+};
+tba_bldBuyParts = function(rec, st, i) {
+  var nc = st._upgradeList[i]; var dl = st._upgradeDetailList; var dc = (dl != null && i < dl.length) ? dl[i] : null;
+  var up = Reflect.field(nc, "upgrade"); var ls = dc == null ? null : Reflect.field(dc, "upgradeLevels"); var lv = nc.level;
+  var bp = []; tba_boxParts(bp, nc); tba_bldPipWords(bp, st, i); for (x in bp) rec.push(x);
+  var lr = null;
+  if (up != null && Reflect.field(up, "infinite") == true) {
+    var nm = Reflect.field(up, "name");
+    if (nm != null && nm.length > 1) { rec.push("label"); rec.push(tba_bldLevelText(nm[1], lv)); rec.push(""); }
+    if (ls != null && ls.length > 0) lr = ls[0];
+  } else if (ls != null && lv >= 1 && lv <= ls.length) lr = ls[lv - 1];
+  if (lr != null && tba_has(lr.desc)) { rec.push("text"); rec.push(tba_lt(lr.desc)); rec.push(tba_li(lr.desc)); }
+  0;
+};
+// the game's own filling of an upgrade's level words (BuildingUpgradeDetailLevel.setLevel): UPGRADE.LEVEL_M1 is the
+// level before, UPGRADE.LEVEL the level
+tba_bldLevelText = function(s, lv) { var r = StringTools.replace(StringTools.replace(Std.string(s), "UPGRADE.LEVEL_M1", Std.string(lv - 1)), "UPGRADE.LEVEL", Std.string(lv)); r; };
 
 tba_band = function(color) {
   var cr = (color >> 16) & 255; var cg = (color >> 8) & 255; var cb = color & 255; var r = "";
@@ -891,7 +1036,13 @@ tba_syncFocus = function(out, st) {
   var rec = ["I", "focus"]; var found = true;
   // Q7-UI: a cancel that brings the selection back to where it was (cancelling Build) is said again: the first look
   // after the cancel compares with nothing (the library sets tba_cancelSeen to 3 on Escape or the pad's B)
-  if (tba_cancelSeen == 3) tba_itemKey = "";
+  // (2026-12-04, the audit) When the first look after the cancel finds the very selection the cancel is leaving still in
+  // place (the game takes the key on its next frame), it says nothing yet; the next look compares with nothing instead.
+  // So Escape no longer says the option being left ("Level Up" on leaving the skill details box) before where it lands,
+  // and an Escape that changes nothing is still said again on that next look (no dead press).
+  var cancelFirst = tba_cancelSeen == 3; var keyBefore = tba_itemKey;
+  if (cancelFirst || (tba_cancelSeen == 2 && tba_cancelDefer)) tba_itemKey = "";
+  tba_cancelDefer = false;
   var sl = tba_focusedSlider(st);
   var c = sl == null ? tba_focusedChrome(st) : null;
   if (c != null && c.optionList.length == 0) c = null;      // a focused menu with nothing in it: the screen's own selection speaks instead
@@ -902,6 +1053,7 @@ tba_syncFocus = function(out, st) {
   if (sl != null) {
     var v = Std.string(Math.round(sl.bar.bar.percent)) + " percent";
     var skey = "slider|" + v;
+    if (cancelFirst && tba_focus == sl && keyBefore == skey) { tba_itemKey = keyBefore; tba_cancelDefer = true; }
     var sameS = tba_focus == sl && tba_itemKey == skey;
     if (!sameS || again) {
       // (arriving from a neighbour, a slider says its name and value; a change of value says the value alone)
@@ -912,7 +1064,7 @@ tba_syncFocus = function(out, st) {
       }
       tba_navAgain = sameS;
       rec.push("value"); rec.push(v); rec.push("");
-      tba_focus = sl; tba_item = sl; tba_itemKey = skey;
+      tba_focus = sl; tba_item = sl; tba_itemKey = skey; tba_skAdopt = false;
       out.push(rec);
     }
   } else if (c != null) {
@@ -927,6 +1079,14 @@ tba_syncFocus = function(out, st) {
       ckey += tba_detailParts([], st);
       var umk = tba_uiMark(st, c, o); ckey += "|" + umk;      // Q7-UI: a filter's on or off mark (a recolour only)
       var mnames = tba_multiNames(c, o, i); if (mnames.length > 0) ckey += "|multi|" + mnames.join(",");
+      if (cancelFirst && tba_focus == c && tba_item == o && keyBefore == ckey) { tba_itemKey = keyBefore; tba_cancelDefer = true; }
+      // (2026-12-04, owner ruling 2) a skill level just bought: the Level Up option the selection returns to is taken as
+      // said, so "Reached level 2." (panels.hx tba_skBought) is the only line
+      if (tba_skAdopt && tba_skLvMenu(st, c)) {
+        tba_skAdopt = false; tba_focus = c; tba_item = o; tba_itemKey = ckey;
+        var adl = []; for (ae in tba_chain(c)) { var atl = tba_asLabel(ae); if (atl != null) adl.push(atl); } tba_spokenChain = adl;
+        tba_helpParts([], st, false, 0);
+      }
       var sameM = tba_focus == c && tba_item == o && tba_itemKey == ckey;
       if (mnames.length > 0 && (!sameM || again)) {
         // a selection covering several figures: the names alone (owner, 2026-12-02), nothing else on the line
@@ -943,6 +1103,8 @@ tba_syncFocus = function(out, st) {
         var cur = tba_curWords(o);
         var pw = tba_uiOptionWord(st, c, o);      // Q7-UI: a picture-only option's word (the main menu's Discord button)
         rec.push("label"); rec.push(pw != "" ? pw : (tba_trim(text) == "" ? "empty" : tba_curText(cur, o, text))); rec.push(tba_li(o));   // a blank option is an empty slot
+        var skp = tba_skFocusPart(st, c, entering); if (skp != null) { rec.push(skp[0]); rec.push(skp[1]); rec.push(skp[2]); }      // (2026-12-04) the skill details box's Level Up and Confirm (panels.hx)
+        tba_skAdopt = false;
         tba_confirmCover(rec, c);      // S36: whom a Confirm step's skill covers
         // a target's place in the formation, only with place_words on (owner ruling 3: the same as on the status screen)
         var bpl = Reg.getBattleState();
@@ -996,6 +1158,7 @@ tba_syncFocus = function(out, st) {
       if (d.length > 6 && d[6] != null) { body = d[6]; bkey = d.length > 8 && d[8] != null ? d[8] : body.join("|"); }   // a reader that names its own parts
       else bkey = tba_boxParts(body, d[0]) + d[2] + "|" + d[3];
       if (body.length == 0) found = false;      // a box with nothing to say (an empty slot's frame): not a selection to announce
+      if (cancelFirst && tba_focus == st && tba_item == d[0] && keyBefore == bkey) { tba_itemKey = keyBefore; tba_cancelDefer = true; }
       var sameP = tba_focus == st && tba_item == d[0] && tba_itemKey == bkey;
       if (body.length > 0 && (!sameP || again)) {
         tba_navAgain = sameP;
@@ -1010,7 +1173,7 @@ tba_syncFocus = function(out, st) {
         if (d[4] != null) { rec.push("label"); rec.push(tba_lt(d[4])); rec.push(tba_li(d[4])); }
         if (d[3] > 1 && d[2] >= 0) { rec.push("pos"); rec.push((d[2] + 1) + "," + d[3]); rec.push(""); }
         tba_helpParts(rec, st, false, 0);
-        tba_focus = st; tba_item = d[0]; tba_itemKey = bkey;
+        tba_focus = st; tba_item = d[0]; tba_itemKey = bkey; tba_skAdopt = false;
         out.push(rec);
       }
     }

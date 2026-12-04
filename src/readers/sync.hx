@@ -14,6 +14,9 @@
 // "0" its B); "<", ">", "{", "}" the panel review. The pad (owner's scheme, 2026-12-02) sends "<" and ">" for its
 // right stick and triggers, and "^" for its left stick click: the turn order in battle, the branch mode on and off
 // on the mission map, nothing elsewhere. (The keyboard's M toggle was taken out, 2026-12-02: Ctrl is the walk.)
+// The map's overview keys (owner design, 2026-12-04; map.hx): "r" the route summary (Ctrl+R), "," and "." the points
+// of interest (comma and period, and the pad's right stick left and right), "/" a mark (slash), "?" every mark
+// cleared (Ctrl+Shift+slash); off the mission map each says "No map here".
 tba_SupplyChrome = Type.resolveClass("timegame.ui.SupplyChrome"); tba_BookChrome = Type.resolveClass("timegame.ui.BookChrome");
 // E and P: the counter wherever the game draws it (the mission map's two boxes, the Particles beside the Break menu,
 // a vendor's), as drawn ("126 Particles"); elsewhere "not shown here"
@@ -52,6 +55,7 @@ tba_key = function(k) {
   else if (k == "^" && onMap) r = tba_brKey("w");      // the pad's left stick click on the map: the branch mode on and off (elsewhere outside battle it says nothing)
   else if (k == "e" || k == "$") r = tba_counterKey(k == "e");
   else if (k == "s") r = onMap ? tba_seedKey(fst) : [["I", "key", "word", "No seed here", ""]];
+  else if (k == "r" || k == "," || k == "." || k == "/" || k == "?") r = tba_mapKey(fst, k, onMap);
   else if (qa >= 0 && k.length == 1) r = inBattle ? tba_quickLine(b, 1, qa + 1) : (onMap ? tba_mapFaceLine(fst, qa + 1) : [["I", "key", "word", "No party shown here", ""]]);
   else if (qe >= 0 && k.length == 1) r = inBattle ? tba_quickLine(b, 2, qe + 1) : [["I", "key", "word", "No enemies here", ""]];
   r;
@@ -113,10 +117,17 @@ tba_sync = function(flags, input) {
       var pst = Reflect.field(st, "_parentState");
       var pending = FlxG.game._requestedState != FlxG.game._state || st._requestSubStateReset == true || (pst != null && pst._requestSubStateReset == true && pst.subState == st);
       var nrec0 = out.length; tba_navAgain = false;
+      // a building upgrade bought in this frame: its level and what it granted, said once in place of the row the list
+      // returns to (core.hx, BUILDING UPGRADES); looked for even while a screen change is pending (an upgrade that opens
+      // a dialogue as it is bought, the Temple's temple.relic)
+      tba_bldBought(out, st);
+      tba_skBought(out, st);      // (2026-12-04, owner ruling 2) a skill level bought in this frame: "Reached level 2." (panels.hx)
       var found = pending ? true : tba_syncFocus(out, st);
       // the selection changed: remember what each panel held, for the panel review's starting place (not for the same
       // selection said again after a press that did not move it, EDGE REPEAT in core.hx: the review keeps its place)
-      if (out.length > nrec0 && out[out.length - 1][1] == "focus" && !tba_navAgain) tba_pvNote(st);
+      if (out.length > nrec0 && out[out.length - 1][1] == "focus" && !tba_navAgain) { tba_pvSaidRec = out[out.length - 1]; tba_pvNote(st); }
+      // the map's marks brought up to date when its screen returned (map.hx, MARKS): the library writes the file
+      if (tba_mkDirty) { var msr = tba_mkSave(); if (msr != null) out.push(msr); }
       // A selection the game itself moves on a timer (the mission's results box taking focus after its countdown)
       // is not the player's focus change: while dialogue or a page queued since the last key is still being read,
       // it queues behind it instead of cutting it off. Any key still stops everything, as always.
@@ -144,6 +155,8 @@ tba_sync = function(flags, input) {
       for (r3 in out) if (r3[1] == "page") tba_readPending = true;
       tba_panelGate(out);
       tba_hpDedup(out); tba_detokenAll(out); tba_rowPicDedup(out);
+      // (2026-12-04) a skill's target shape that matched none of the eight patterns (panels.hx, THE TARGET LINE): a log note
+      if (tba_shpNotes.length > 0) { for (sn in tba_shpNotes) out.push(["C", "log", sn]); tba_shpNotes = []; }
       if (tba_devSay != null) { out.push(["Q", "dialog", "text", tba_devSay[0], tba_devSay[1]]); tba_devSay = null; }      // dev: a made-up page for checking the composer
       if (tba_debug) {
         var dbg = "sync flags=" + flags + " input=" + input + " front=" + tba_cn(st) + " records=" + out.length;

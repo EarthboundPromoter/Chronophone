@@ -18,7 +18,7 @@
 #include <vector>
 
 #define TBA_NAME "Chronophone"
-#define TBA_VERSION "0.9.1"
+#define TBA_VERSION "0.9.5"
 
 typedef void *value;
 typedef void *(*LoaderFn)(const char *);
@@ -60,9 +60,15 @@ struct Settings {
     int panel_auto;          // 1 reads the panel beside the selection after the selection's own line (owner ruling 3b-2)
     int target_detail;       // a single battle target's row: 0 name and hit chance, 1 adds health and states, 2 everything (owner, 2026-12-02)
     int multi_target_detail; // a target selection covering several figures: 0 names only, 1 names with hit chances (owner, 2026-12-02)
+    char map_points[160];    // the mission map's points of interest: the kinds of node comma and period jump between, as written ("elite, vendor, camp")
 };
 extern Settings settings;
 void settings_load();
+// the mission map's marks (owner design, 2026-12-04): a small file beside the library, Chronophone_marks.txt. The
+// readers own the marks; the library only reads the file at start (its lines joined by "|", letters, digits, spaces,
+// commas, minus and underscore only) and writes what the readers hand it. Never the game's saves.
+std::string marks_read();
+void marks_write(const std::string &lines);
 
 // ---- speech.cpp ----
 bool speech_open();

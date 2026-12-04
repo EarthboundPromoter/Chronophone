@@ -122,6 +122,7 @@ static void handle_records(value arr)
             else if (why == "walk") { if (a == "tail" && !mode_on) hold_tail(); }   // Ctrl+Enter moved the game's cursor: the game must not see that Enter a frame later
             else if (why == "resync") pump_request_sync(atoi(a.c_str()));
             else if (why == "clip") { if (!keys_set_clipboard(a.c_str())) log_line("FAULT", "the clipboard could not be set"); }   // the seed key (Q7-KEYS): the text the game shows after "Seed:"
+            else if (why == "marks") marks_write(a);       // the map's marks changed (map.hx, MARKS): the file beside the library, never the game's saves
             else if (why == "battlespeed") speech_cap_on = atof(a.c_str()) > 1.01 ? 1 : 0;   // the backlog cap applies only above the game's normal battle speed
             else if (why == "burstnote") {   // a strike said, a number paired, a mismatch, an undrawn hit (readers, battle.hx STRIKES): noted in dev builds only
             }
@@ -180,6 +181,9 @@ static bool load_readers(std::string &why, const std::string &only = std::string
     if (root_brwhy) *root_brwhy = fw; else root_brwhy = hx_root(fw);
     { char cfg[400]; _snprintf(cfg, sizeof cfg, "tba_verbosity = %d; tba_hpOnHighlight = %s; tba_reportOrder = %d; tba_counterInReview = %s; tba_placeWords = %s; tba_sideWords = %s; tba_panelAuto = %s; tba_targetDetail = %d; tba_multiDetail = %d; 0", settings.combat_verbosity, settings.hp_on_highlight ? "true" : "false", settings.turn_order_reports, settings.class_counters ? "true" : "false", settings.place_words ? "true" : "false", settings.side_words ? "true" : "false", settings.panel_auto ? "true" : "false", settings.target_detail, settings.multi_target_detail); run_script(cfg); }   // the settings the readers follow
     run_script(hold_ready() ? "tba_brAvail = true; 0" : "tba_brAvail = false; 0");   // the walk and the branch mode are offered only when the hold is fully placed
+    // the map's points of interest (the settings file's kinds) and its marks (the marks file); both texts hold only
+    // letters, digits, spaces, commas, minus, underscore and the "|" between lines (settings.cpp)
+    run_script(std::string("tba_poiKinds = \"") + settings.map_points + "\"; tba_mkFile = \"" + marks_read() + "\"; tba_mkLoad(); 0");
     return true;
 }
 

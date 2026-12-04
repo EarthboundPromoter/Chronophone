@@ -1,4 +1,5 @@
-// readers/map.hx - THE MISSION MAP, THE MAP WALK AND THE PAD'S BRANCH MODE.
+// readers/map.hx - THE MISSION MAP, THE MAP WALK, THE PAD'S BRANCH MODE, AND THE MAP'S OVERVIEW KEYS (the route
+// summary, the points of interest, the marks).
 //
 // One of the mod's reader files, split by area from the single readers.hx (Q7-R, 2026-12-01). The library runs
 // every file through the game's own script interpreter in the order of manifest.txt. The functions are globals,
@@ -9,9 +10,13 @@
 // =====================================================================================================
 // MISSION MAP (slice 4). The game's cursor moves over the nodes and shows no words until a node's menu opens.
 // What is spoken for a node is what the map draws for it: the node's own picture as a word (the picture the
-// game chose, so every reveal rule of the game is already in it), the title the node's menu would show (only
-// for a node the party can enter, which is the only place the game shows that title), whether it can be
-// entered, and where it is. Nothing is kept: every line is read when the cursor moves or a key is pressed.
+// game chose, so every reveal rule of the game is already in it), the noun the node menu's title stands for when
+// that is another, then what only that title carries (a prisoner's class, a boss's name), whether it can be
+// entered, and where it is. ONE SET OF NOUNS (owner rulings, 2026-12-04): a node is named the same way everywhere
+// the mod names it (the cursor line, the panel, the map walk, the pad's branch mode), by tba_mapNameWords, never by
+// the game's general menu titles ("Danger Detected", "Extreme Danger" and the rest). The game's own node menu,
+// when it opens, is read as it is, its title included. Nothing is kept but the player's marks: every line is read
+// when the cursor moves or a key is pressed.
 // The map walk (Ctrl and the arrows; the pad's branch mode) follows the lines between nodes (each node's own list
 // of the nodes it leads to and comes from) without moving the game's cursor.
 // =====================================================================================================
@@ -20,11 +25,12 @@ tba_mapKinds.set("map_battle", "Battle"); tba_mapKinds.set("map_elite", "Elite")
 tba_mapKinds.set("map_crystal", "Reinforcement"); tba_mapKinds.set("map_rescue", "Rescue"); tba_mapKinds.set("map_camp", "Camp");
 tba_mapKinds.set("map_shop", "Vendor"); tba_mapKinds.set("map_other", "Unknown");
 
-// what each of the game's general menu titles says about a node, in the picture's word
-tba_mapMeans = new haxe.ds.StringMap();
-tba_mapMeans.set("Danger Detected", "Battle"); tba_mapMeans.set("Scan: Unknown", "Unknown"); tba_mapMeans.set("Extreme Danger", "Elite");
-tba_mapMeans.set("Boss Level Danger", "Boss"); tba_mapMeans.set("Potential Recruit", "Rescue"); tba_mapMeans.set("Reinforcement", "Reinforcement");
-tba_mapMeans.set("Vending Machine", "Vendor"); tba_mapMeans.set("Camp Site", "Camp");
+// the game's general menu titles (MapState.update, MapState.hx lines 837 to 845), each with the noun it stands for
+// (owner ruling, 2026-12-04). The titles themselves are never said: they name a category, not a node.
+tba_mapGeneric = new haxe.ds.StringMap();
+tba_mapGeneric.set("Danger Detected", "Battle"); tba_mapGeneric.set("Scan: Unknown", "Unknown"); tba_mapGeneric.set("Extreme Danger", "Elite");
+tba_mapGeneric.set("Boss Level Danger", "Boss"); tba_mapGeneric.set("Potential Recruit", "Rescue"); tba_mapGeneric.set("Reinforcement", "Reinforcement");
+tba_mapGeneric.set("Vending Machine", "Vendor"); tba_mapGeneric.set("Camp Site", "Camp");
 // the picture the map draws for a node, by its image name without the ending
 tba_mapFrame = function(st, e) {
   var col = st.mapNodes == null ? null : st.mapNodes.get(e.x); var mn = col == null ? null : col.get(e.y);
@@ -55,11 +61,10 @@ tba_mapRescueName = function(d) {
   }
   r;
 };
-// the title the node's menu shows, by the game's own rule (MapState.update, where the menu is opened): the
-// Research Lab's portal upgrade decides "Scan: Unknown" against "Danger Detected" and "Potential Recruit" against
-// "Rescue: " and the class; a Singularity run counts as upgrade level 3; a boss's own title shows only once
-// that boss has been seen.
-tba_mapTitle = function(em, e) {
+// the general title the node's menu shows, by the game's own rule (MapState.update, lines 822 to 845, where the menu
+// is opened): the Research Lab's portal upgrade decides "Scan: Unknown" against "Danger Detected" and "Potential
+// Recruit" against "Rescue: " and the class; a Singularity run counts as upgrade level 3
+tba_mapGenTitle = function(em, e) {
   var d = e.encounterData; var r = "";
   if (d != null) {
     var up = Unlocks.getBuildingUpgrade("lab.portal");
@@ -73,47 +78,103 @@ tba_mapTitle = function(em, e) {
     else if (ty == "vendor") r = "Vending Machine";
     else if (ty == "camp") r = "Camp Site";
     else r = "Scan: Unknown";
+  }
+  r;
+};
+// the encounter's own title, which the menu shows in place of the general one (lines 849 to 855): for a boss or
+// mid-boss with "achievements" only once that boss has been seen; "" when there is none or it is not shown yet
+tba_mapOwnTitle = function(e) {
+  var d = e.encounterData; var r = "";
+  if (d != null) {
     var t = Reflect.field(d, "title");
     if (t != null) {
+      var ty = Std.string(Reflect.field(d, "type"));
       if (ty == "boss" || ty == "midboss") { var ach = Reflect.field(d, "achievements"); if (ach == null || Unlocks.hasBossBeenSeen(ach[0]) == true) r = Std.string(t); }
       else r = Std.string(t);
     }
   }
   r;
 };
+// the title the node's menu shows, whole (the harness's snapshots read it). Never said whole: its noun and what
+// only it carries are (tba_mapMenuNoun, tba_mapSpecific).
+tba_mapTitle = function(em, e) { var o = tba_mapOwnTitle(e); o != "" ? o : tba_mapGenTitle(em, e); };
+// the picture's word for a node (tba_mapKinds); a node drawn with its own picture is "Boss" (MapNode.new gives one
+// only from an encounter's "iconFrame", and in this build only bosses and mid-bosses have one); no picture "Unknown"
+tba_mapNoun = function(st, e) {
+  var fr = tba_mapFrame(st, e); var kind = tba_mapKinds.get(fr);
+  if (kind == null) kind = fr != "" ? "Boss" : "Unknown";
+  kind;
+};
+// the noun the node menu's title stands for (owner ruling, 2026-12-04), from the general title the game works out
+// under its own reveal rules (an own title stands in for it on screen; in this build only a boss's or mid-boss's,
+// whose general title is "Boss Level Danger" in any case); "" for a node already done, which opens no menu
+// (MapState.update line 801: "noselect.ogg"), or for one with no data
+tba_mapMenuNoun = function(em, e) {
+  var r = "";
+  if (e.complete != true) {
+    var g = tba_mapGenTitle(em, e);
+    if (g.substr(0, 8) == "Rescue: ") r = "Rescue";
+    else { var k = tba_mapGeneric.get(g); if (k != null) r = k; }
+  }
+  r;
+};
+// what only the node menu's title carries, said after the nouns, or "": the encounter's own title, less a leading
+// "Danger: " (the only own titles in this build are a boss's or mid-boss's "Danger: <name>", shown by the game
+// under the same rule as the boss's own picture), or else the prisoner's class from "Rescue: <class>" (the game's
+// "???" for a prisoner with no class is not a name). A node already done opens no menu, so it has none.
+tba_mapSpecific = function(em, e) {
+  var r = "";
+  if (e.complete != true) {
+    var o = tba_mapOwnTitle(e);
+    if (o != "") { if (!tba_mapGeneric.exists(o)) r = o.substr(0, 8) == "Danger: " ? o.substr(8) : o; }
+    else { var g = tba_mapGenTitle(em, e); if (g.substr(0, 8) == "Rescue: ") { r = g.substr(8); if (r == "???") r = ""; } }
+  }
+  r;
+};
+// the words that name a node, the same wherever the mod names one (owner rulings of 2026-12-04): the picture's word;
+// then the menu's noun when it is another ("Unknown, Battle": a battle beyond the portal's scan is drawn as unknown,
+// and its menu says "Danger Detected"); then what only the title carries ("Rescue, Fire Mage", "Boss, Sin")
+tba_mapNameWords = function(st, e) {
+  var n = tba_mapNoun(st, e); var m = tba_mapMenuNoun(st.encounterMap, e); var s = tba_mapSpecific(st.encounterMap, e);
+  var w = [n]; if (m != "" && m != n) w.push(m); if (s != "") w.push(s);
+  w;
+};
+tba_mapName = function(st, e) { tba_mapNameWords(st, e).join(", "); };
+// the one kind a node counts as where it can be only one (the route summary, the points of interest, the marks'
+// names): the menu's noun when there is one, since it carries more (owner ruling, 2026-12-04: the camps drawn as
+// unknown count as Camp, the events drawn as a boss as Unknown, battles beyond the scan as Battle), else the
+// picture's word. The menu is the game's own for any node not done, so no reveal rule is crossed.
+tba_mapKind = function(st, e) { var m = tba_mapMenuNoun(st.encounterMap, e); m != "" ? m : tba_mapNoun(st, e); };
 // a node's place as two bare numbers (owner design, 2026-12-02): the column, which is the game's own x (the start
 // node is 0), and the row numbered 1 to 7 from the top (the game's y plus 4; the centre row is 4)
 tba_mapPlace = function(e) { e.x + " " + (e.y + 4); };
 tba_mapSections = function(em) { var n = 0; for (e in em.getAllEncounters()) if (e.depth != null && e.depth + 1 > n) n = e.depth + 1; n; };
 
-// a node's words. Style "c" (the cursor) and "r" (the panel's first line): the picture, the title, "can enter" for
-// one of the party's next steps, the place. Style "s" (inside a list): the picture or state and the title only;
-// tba_mapShort adds the place. (Owner rulings of 2026-12-02: the place is two bare numbers; a node the party
-// cannot enter now gets no word for that, so "can enter" alone marks the party's next steps.)
+// a node's words. Style "c" (the cursor) and "r" (the panel's first line): the node's name words, "can enter" for
+// one of the party's next steps, "mission exit", the place, extra (a word put after the place: a point of
+// interest's place in its list, "2 of 4"), then while there are marks "marked" and the course (MARKS, below).
+// Style "s" (inside a list): the name or state only, no marks; tba_mapShort adds the place. (Owner rulings of
+// 2026-12-02: the place is two bare numbers; a node the party cannot enter now gets no word for that, so "can
+// enter" alone marks the party's next steps. Of 2026-12-04: one set of nouns everywhere.)
 tba_mapSecSaid = -1;
-tba_mapNodeParts = function(rec, st, e, style) {
+tba_mapNodeParts = function(rec, st, e, style, extra) {
   var em = st.encounterMap; var cur = em.getCurrentEncounter();
   var here = cur == e; var can = tba_mapCanEnter(em, e);
-  var fr = tba_mapFrame(st, e); var kind = tba_mapKinds.get(fr); var own = kind == null && fr != "";
   var words = [];
   if (here) words.push("Party is here");
   else if (e.complete == true) words.push("Visited");
   else {
-    if (own) kind = "Boss";      // a boss the player has met is drawn with its own picture
-    if (kind == null) kind = "Unknown";
-    // The title is the one the node's menu shows when the node is chosen (the game opens that menu for every
-    // node not yet done, with Enter dimmed for one out of reach). The picture's word is said before it only
-    // when the title does not already say the same thing.
-    var title = tba_mapTitle(em, e); var means = tba_mapMeans.get(title);
-    if (means == null && (title.substr(0, 8) == "Rescue: ")) means = "Rescue";
-    if (title == "" || means != kind) words.push(kind);
-    if (title != "") words.push(title);
+    for (nw in tba_mapNameWords(st, e)) words.push(nw);
     if (style != "s" && can) words.push("can enter");
   }
   if (e.isExit == true && style != "s" && !here) words.push("mission exit");
   var first = true;
   for (w in words) { rec.push(first ? "label" : "state"); rec.push(w); rec.push(""); first = false; }
-  if (style != "s") { rec.push("state"); rec.push(tba_mapPlace(e)); rec.push(""); }
+  if (style != "s") {
+    rec.push("state"); rec.push(tba_mapPlace(e)); rec.push("");
+    if (extra != null && extra != "") { rec.push("state"); rec.push(extra); rec.push(""); }
+    for (g in tba_mkNodeWords(st, e, true)) { rec.push("state"); rec.push(g); rec.push(""); }
+  }
   0;
 };
 // the section of the map (one run of paths ending in a camp and a boss), said when it is another than the last one said
@@ -122,7 +183,14 @@ tba_mapSectionPart = function(rec, em, e) {
   if (secs > 1 && e.depth != null && e.depth != tba_mapSecSaid) { tba_mapSecSaid = e.depth; rec.push("state"); rec.push("section " + (e.depth + 1) + " of " + secs); rec.push(""); }
   0;
 };
-tba_mapShort = function(st, e) { var p = []; tba_mapNodeParts(p, st, e, "s"); var w = []; var i = 1; while (i < p.length) { w.push(p[i]); i += 3; } w.join(", ") + " " + tba_mapPlace(e); };
+tba_mapShort = function(st, e) { var p = []; tba_mapNodeParts(p, st, e, "s", null); var w = []; var i = 1; while (i < p.length) { w.push(p[i]); i += 3; } w.join(", ") + " " + tba_mapPlace(e); };
+// after a key that changed what the cursor line says (a mark set or cleared), the cursor line as it now reads is
+// taken as said, so the look that follows does not say it again: the key's own line has said what changed
+tba_mapQuiet = function(st) {
+  var em = st.encounterMap; var e = em == null ? null : em.getEncounter(st.pointerX, st.pointerY);
+  if (e != null && tba_focus == st && tba_item == st._pointer) { var p = []; tba_mapNodeParts(p, st, e, "c", null); tba_itemKey = p.join("|"); }
+  0;
+};
 
 // a counter box as the screen shows it: the number and the box's small title ("126 Particles")
 tba_mapCounter = function(c) {
@@ -142,15 +210,25 @@ tba_mapCounters = function(st, all) {
   if (all) for (m in st.members) if (m != null && tba_shown(m) && (Std.is(m, tba_Label) || Std.is(m, tba_FlxText)) && tba_trim(tba_lt(m)) != "") w.push(tba_trim(tba_lt(m)));
   w;
 };
-// said once on arriving at the map (and again when a counter changes): the screen's name, its size, the counters
+// a map screen seen for the first time (the game makes the screen anew whenever it comes back to the map, so this
+// is the event "the map screen returns", after a move of the party among others): it is counted, the section word
+// is said again, and the marks are brought up to date (tba_mkArrive)
 tba_mapSeq = 0; tba_mapSeqState = null;
+tba_mapScreen = function(st) {
+  if (st != tba_mapSeqState) { tba_mapSeqState = st; tba_mapSeq++; tba_mapSecSaid = -1; tba_mkArrive(st); }
+  0;
+};
+// said once on arriving at the map (and again when a counter changes): the screen's name, its size, the counters;
+// on the first saying for this map screen only, the marks the party's move has left out of reach ("Off course: Camp
+// 7 2"), which are then dropped
 tba_mapArrival = function(st) {
-  if (st != tba_mapSeqState) { tba_mapSeqState = st; tba_mapSeq++; tba_mapSecSaid = -1; }
+  tba_mapScreen(st);
   var em = st.encounterMap; var b = em.getBounds(); var secs = tba_mapSections(em);
   var line = "Mission map, " + (b[2] - b[0] + 1) + " columns" + (secs > 1 ? ", " + secs + " sections" : "");
   var cs = tba_mapCounters(st, false);
   var parts = ["title", line, ""];
   if (cs.length > 0) { parts.push("title"); parts.push(cs.join(", ")); parts.push(""); }
+  if (tba_mkOff != "" && tba_mkOffSeq == tba_mapSeq && Std.string(tba_preKey).indexOf(tba_mapSeq + "|") != 0) { parts.push("word"); parts.push(tba_mkOff); parts.push(""); }
   var r = [tba_mapSeq + "|" + line + "|" + cs.join("|"), parts];
   r;
 };
@@ -177,15 +255,20 @@ tba_mapFaceLine = function(st, n) {
   var fs = tba_mapFaces(st);
   var out = [["I", "review", "label", n <= fs.length ? tba_faceWords(fs[n - 1]) : "empty", ""]]; out;
 };
+// the text the map screen shows after "Seed:" (MapState.create makes that label on every map screen: "Seed: " and
+// the seed, or "null"), or "" when none is shown
+tba_mapSeed = function(st) {
+  var seed = "";
+  if (st != null && st.members != null) for (m in st.members) if (seed == "" && m != null && tba_shown(m) && (Std.is(m, tba_Label) || Std.is(m, tba_FlxText))) {
+    var t = tba_lt(m); if (t != null) { var at = Std.string(t).indexOf("Seed:"); if (at >= 0) seed = tba_trim(Std.string(t).substr(at + 5)); }
+  }
+  seed;
+};
 // Q7-KEYS: Ctrl+C on the map reads the seed and copies exactly the text the game shows after "Seed:" (owner ruling,
 // about 12:00); the library puts it on the clipboard through SDL's own call
 tba_seedKey = function(st) {
-  var seed = null;
-  if (st != null && st.members != null) for (m in st.members) if (seed == null && m != null && tba_shown(m) && (Std.is(m, tba_Label) || Std.is(m, tba_FlxText))) {
-    var t = tba_lt(m); if (t != null) { var at = Std.string(t).indexOf("Seed:"); if (at >= 0) seed = tba_trim(Std.string(t).substr(at + 5)); }
-  }
-  var out = [];
-  if (seed == null || seed == "") out.push(["I", "key", "word", "No seed shown", ""]);
+  var seed = tba_mapSeed(st); var out = [];
+  if (seed == "") out.push(["I", "key", "word", "No seed shown", ""]);
   else { out.push(["I", "key", "text", "Seed " + seed + ", copied", ""]); out.push(["C", "clip", seed]); }
   out;
 };
@@ -197,6 +280,12 @@ tba_byRow = function(list, y) {
   a.sort(function(p, q) { var dp = Math.abs(p.y - y); var dq = Math.abs(q.y - y); dp < dq ? -1 : (dp > dq ? 1 : (p.y < q.y ? -1 : (p.y > q.y ? 1 : 0))); });
   a;
 };
+// nodes in the map's own reading order: by column, then by row from the top
+tba_mapSorted = function(list) {
+  var a = list.copy();
+  a.sort(function(p, q) { p.x < q.x ? -1 : (p.x > q.x ? 1 : (p.y < q.y ? -1 : (p.y > q.y ? 1 : 0))); });
+  a;
+};
 
 // ---- THE MAP WALK (owner design, 2026-12-02; it replaces the route tree and the keyboard's branch mode). A virtual
 // cursor over the node graph, driven by Ctrl and the arrows on the mission map (and on the pad by the branch mode
@@ -204,11 +293,13 @@ tba_byRow = function(list, y) {
 // never behind the party, and it never moves the game's cursor except on Ctrl+Enter.
 //   - Where it starts: the node under the game's cursor when the party can still reach it, else the party's node.
 //     It keeps its place between keys and when Ctrl is let go. It starts again, its history cleared, when the
-//     game's cursor is moved by the game itself (its arrows, the mouse), when the party moves, or when the map
-//     screen is made again. A move of the game's cursor by Ctrl+Enter does not start it again.
-//   - Its words for a node: the picture's word (tba_mapKinds; a boss drawn with its own picture is "Boss") and the
-//     place, "Vendor 6 3"; the party's node "Party is here 3 4"; the exit adds "exit". No titles, no other states,
-//     no word for paths merging (owner ruling).
+//     game's cursor is moved by the game itself (its arrows, the mouse) or by the points of interest, when the party
+//     moves, or when the map screen is made again. A move of the game's cursor by Ctrl+Enter does not start it again.
+//   - Its words for a node: the node's name words (tba_mapNameWords, the same as the cursor line's) and the place,
+//     "Vendor 6 3", "Rescue, Fire Mage 4 3", "Unknown, Battle 5 5"; the party's node "Party is here 3 4"; the exit
+//     adds "exit". While there are marks, a marked node adds "marked", and the node the walk comes to rest on adds
+//     its course (MARKS, below). No general titles, no other states, no word for paths merging (owner rulings of
+//     2026-12-02 and 2026-12-04).
 //   - Ctrl+Right: along the line while each node leads on to one only, naming each; at a fork it steps onto the
 //     default branch (tba_mwDefault) and stops: "Battle 2 4, Vendor 4 3, Fork, 3 ways: Battle 5 2, 1 of 3". Where
 //     nothing leads on: "End of map".
@@ -220,8 +311,9 @@ tba_byRow = function(list, y) {
 //   - Ctrl+Enter: the game's cursor onto the walk's node, by the game's own routines; the game's cursor line then
 //     says it. The walk keeps its history.
 // tba_mwPath holds the walk's nodes in order, the last being where it stands. tba_mwRooted says whether the first
-// is the walk's start (false: it is the fork before a branch found by stepping back past the start).
-tba_mwPath = []; tba_mwRooted = true; tba_mwState = null; tba_mwParty = null; tba_mwPX = -999; tba_mwPY = -999; tba_mwStale = true; tba_mwMoved = false;
+// is the walk's start (false: it is the fork before a branch found by stepping back past the start). tba_mwWalked
+// says whether the walk has moved since it last started (the route summary then counts from the walk's node).
+tba_mwPath = []; tba_mwRooted = true; tba_mwState = null; tba_mwParty = null; tba_mwPX = -999; tba_mwPY = -999; tba_mwStale = true; tba_mwMoved = false; tba_mwWalked = false;
 // every node the party can still reach, by its place ("x,y"): the party's node and every node its lines lead to
 tba_mwReach = function(em) {
   var seen = new haxe.ds.StringMap(); var cur = em.getCurrentEncounter(); var todo = [];
@@ -245,13 +337,12 @@ tba_mwBack = function(n, reach) {
   if (ps.length > 0) r = tba_byRow(ps, n.y)[0];
   r;
 };
-// a node's words in the walk, added to the list w
-tba_mwWords = function(w, st, e) {
-  var t = "";
-  if (e == st.encounterMap.getCurrentEncounter()) t = "Party is here";
-  else { var fr = tba_mapFrame(st, e); var kind = tba_mapKinds.get(fr); if (kind == null) kind = fr != "" ? "Boss" : "Unknown"; t = kind; }
+// a node's words in the walk, added to the list w; guide: the walk comes to rest on this node, so its course is said
+tba_mwWords = function(w, st, e, guide) {
+  var t = e == st.encounterMap.getCurrentEncounter() ? "Party is here" : tba_mapName(st, e);
   w.push(t + " " + tba_mapPlace(e));
   if (e.isExit == true) w.push("exit");
+  for (g in tba_mkNodeWords(st, e, guide)) w.push(g);
   0;
 };
 // THE DEFAULT BRANCH AT A FORK (owner design): the branch that keeps the walk's trajectory. dy is the change in row
@@ -276,11 +367,16 @@ tba_mwSeen = function(st) {
   if (st == tba_mwState && (st.pointerX != tba_mwPX || st.pointerY != tba_mwPY)) tba_mwStale = true;
   0;
 };
+// the walk still stands where its keys left it: nothing has made it start again since (the checks of tba_mwSync)
+tba_mwLive = function(st) {
+  var em = st.encounterMap;
+  st == tba_mwState && em.getCurrentEncounter() == tba_mwParty && !tba_mwStale && st.pointerX == tba_mwPX && st.pointerY == tba_mwPY && tba_mwPath.length > 0;
+};
 // before each key: start the walk again when the game's cursor, the party or the map screen has changed
 tba_mwSync = function(st) {
   var em = st.encounterMap; var cur = em.getCurrentEncounter();
   if (st != tba_mwState || cur != tba_mwParty || tba_mwStale || st.pointerX != tba_mwPX || st.pointerY != tba_mwPY || tba_mwPath.length == 0) {
-    tba_mwState = st; tba_mwParty = cur; tba_mwPX = st.pointerX; tba_mwPY = st.pointerY; tba_mwStale = false;
+    tba_mwState = st; tba_mwParty = cur; tba_mwPX = st.pointerX; tba_mwPY = st.pointerY; tba_mwStale = false; tba_mwWalked = false;
     var g = em.getEncounter(st.pointerX, st.pointerY); var start = cur;
     if (g != null && tba_mwReach(em).get(g.x + "," + g.y) == g) start = g;
     tba_mwPath = [start]; tba_mwRooted = true;
@@ -290,20 +386,20 @@ tba_mwSync = function(st) {
 // a fork branch the walk stands on, tba_mwPath[i], with the fork tba_mwPath[i - 1]: "Fork, 3 ways: Battle 5 2, 1 of 3"
 tba_mwForkWords = function(w, st, i) {
   var kids = tba_mwKids(tba_mwPath[i - 1]); var b = tba_mwPath[i];
-  w.push("Fork, " + kids.length + " ways:"); tba_mwWords(w, st, b); w.push((kids.indexOf(b) + 1) + " of " + kids.length);
+  w.push("Fork, " + kids.length + " ways:"); tba_mwWords(w, st, b, true); w.push((kids.indexOf(b) + 1) + " of " + kids.length);
   0;
 };
 // one walk key: "6" forward, "4" back, "8" the branch above, "2" the branch below, "5" the game's cursor onto the
 // walk's node. Moves the walk and gives the words to say (fragments: the composer joins them with commas).
 // tba_mwMoved says whether "5" moved the game's cursor.
 tba_mwStep = function(st, k) {
-  tba_mwSync(st); tba_mwMoved = false;
-  var em = st.encounterMap; var w = []; var last = tba_mwPath.length - 1; var n = tba_mwPath[last];
+  tba_mapScreen(st); tba_mwSync(st); tba_mwMoved = false;
+  var em = st.encounterMap; var w = []; var last = tba_mwPath.length - 1; var n = tba_mwPath[last]; var before = n;
   if (k == "6") {
     var kids = tba_mwKids(n);
     if (kids.length == 0) w.push("End of map");
     else {
-      while (kids.length == 1) { n = kids[0]; tba_mwPath.push(n); tba_mwWords(w, st, n); kids = tba_mwKids(n); }
+      while (kids.length == 1) { n = kids[0]; tba_mwPath.push(n); kids = tba_mwKids(n); tba_mwWords(w, st, n, kids.length == 0); }
       if (kids.length == 0) w.push("End of map");
       else {
         var b = tba_mwDefault(kids, n, tba_mwDy(st, tba_mwPath.length - 1));
@@ -317,20 +413,20 @@ tba_mwStep = function(st, k) {
     else {
       var bj = sb.indexOf(n) + (k == "8" ? -1 : 1);
       if (bj >= 0 && bj < sb.length) { n = sb[bj]; tba_mwPath[last] = n; }
-      tba_mwWords(w, st, n); w.push((sb.indexOf(n) + 1) + " of " + sb.length);
+      tba_mwWords(w, st, n, true); w.push((sb.indexOf(n) + 1) + " of " + sb.length);
     }
   }
   else if (k == "4") {
     var hit = -1; var j = last - 1;
     while (j >= 1 && hit < 0) { if (tba_mwKids(tba_mwPath[j - 1]).length >= 2) hit = j; j--; }
     if (hit >= 1) { tba_mwPath = tba_mwPath.slice(0, hit + 1); tba_mwForkWords(w, st, hit); }
-    else if (last > 0 && tba_mwRooted) { tba_mwPath = tba_mwPath.slice(0, 1); w.push("Start"); tba_mwWords(w, st, tba_mwPath[0]); }
+    else if (last > 0 && tba_mwRooted) { tba_mwPath = tba_mwPath.slice(0, 1); w.push("Start"); tba_mwWords(w, st, tba_mwPath[0], true); }
     else {
       // nothing behind the walk: back along the nearest parents the party can reach, to the first fork branch or
       // the party's node (which then becomes the walk's start)
       var reach = tba_mwReach(em); var cur = em.getCurrentEncounter(); var y = n == cur ? cur : tba_mwBack(n, reach); var done = false;
       while (!done) {
-        if (y == null || y == cur) { tba_mwPath = [cur]; tba_mwRooted = true; w.push("Start"); tba_mwWords(w, st, cur); done = true; }
+        if (y == null || y == cur) { tba_mwPath = [cur]; tba_mwRooted = true; w.push("Start"); tba_mwWords(w, st, cur, true); done = true; }
         else {
           var z = tba_mwBack(y, reach);
           if (z != null && tba_mwKids(z).length >= 2) { tba_mwPath = [z, y]; tba_mwRooted = false; tba_mwForkWords(w, st, 1); done = true; }
@@ -342,10 +438,17 @@ tba_mwStep = function(st, k) {
   else if (k == "5") {
     // the game's cursor onto the walk's node, by the game's own routines for a cursor move; the walk keeps its place
     // and history (it notes where the cursor now is, so this move does not start it again)
-    if (st.pointerX != n.x || st.pointerY != n.y) { st.deactivateMapNode(st.pointerX, st.pointerY); st.pointerX = n.x; st.pointerY = n.y; st.activateMapNode(n.x, n.y); st._updatePointerPosition(); tba_mwMoved = true; }
+    if (st.pointerX != n.x || st.pointerY != n.y) { tba_mapMoveCursor(st, n); tba_mwMoved = true; }
     tba_mwPX = st.pointerX; tba_mwPY = st.pointerY;
   }
+  if (k != "5" && tba_mwPath[tba_mwPath.length - 1] != before) tba_mwWalked = true;
   w;
+};
+// the game's cursor onto a node, by the game's own routines for a cursor move (MapState.deactivateMapNode, the
+// pointer's place, activateMapNode, _updatePointerPosition), as its arrows do
+tba_mapMoveCursor = function(st, n) {
+  st.deactivateMapNode(st.pointerX, st.pointerY); st.pointerX = n.x; st.pointerY = n.y; st.activateMapNode(n.x, n.y); st._updatePointerPosition();
+  0;
 };
 tba_mwRec = function(rec, w) { for (x in w) { rec.push("state"); rec.push(x); rec.push(""); } rec; };
 // the keyboard's walk keys (Ctrl and an arrow, Ctrl+Enter). The library hands them over only while its hold kept
@@ -393,7 +496,7 @@ tba_brOk = function() { var w = tba_brOn ? tba_brWhy() : "the mode is off"; w ==
 // the node under the game's cursor, as the cursor line says it
 tba_brCursorParts = function(rec, st) {
   var em = st.encounterMap; var e = em == null ? null : em.getEncounter(st.pointerX, st.pointerY);
-  if (e != null) tba_mapNodeParts(rec, st, e, "c");
+  if (e != null) tba_mapNodeParts(rec, st, e, "c", null);
   0;
 };
 tba_brKey = function(k) {
@@ -405,8 +508,8 @@ tba_brKey = function(k) {
       else if (why != "") r.push(["I", "key", "word", "Branch mode is not available right now", ""]);
       else {
         // the walk's node, where the walk stands (it starts again first if the game's cursor or the party moved)
-        tba_mwSync(st);
-        var w0 = []; tba_mwWords(w0, st, tba_mwPath[tba_mwPath.length - 1]);
+        tba_mapScreen(st); tba_mwSync(st);
+        var w0 = []; tba_mwWords(w0, st, tba_mwPath[tba_mwPath.length - 1], true);
         r.push(tba_mwRec(["I", "key", "title", "Branch mode", ""], w0));
         tba_brOn = true;
         r.push(["C", "branch", "1"]);
@@ -431,6 +534,289 @@ tba_brKey = function(k) {
   }
   else if (k == "8" || k == "2" || k == "4" || k == "6") { r.push(tba_mwRec(["I", "key"], tba_mwStep(st, k))); r.push(["C", "branch", "ok"]); }
   r;
+};
+
+// =====================================================================================================
+// THE MAP'S OVERVIEW KEYS (owner design, 2026-12-04; the ideas adapted from Say the Spire 2's map navigation, none
+// of its code). The game's own cursor can rest on any node, so each works from wherever the player's focus is.
+// The keys reach the readers as letters (keys.cpp): "r" the route summary (Ctrl+R), "," and "." the points of
+// interest (comma and period; the pad's right stick left and right), "/" a mark (slash), "?" every mark cleared
+// (Ctrl+Shift+slash). Off the mission map each says "No map here".
+// =====================================================================================================
+tba_mapKey = function(st, k, onMap) {
+  var em = onMap ? st.encounterMap : null; var r = null;
+  if (em == null || em.getCurrentEncounter() == null || em.getEncounter(st.pointerX, st.pointerY) == null) r = [["I", "key", "word", "No map here", ""]];
+  else if (k == "r") r = [tba_rsKey(st)];
+  else if (k == "," || k == ".") r = tba_poiKey(st, k);
+  else r = tba_mkKey(st, k);
+  r;
+};
+
+// ---- THE ROUTE SUMMARY (Ctrl+R). From the walk's node once the player has walked (the walk has moved since it last
+// started, and nothing has started it again since), otherwise from the node under the game's cursor, whether or not
+// the party can reach it: for each kind (tba_mapKind), the fewest and the most nodes of that kind on any route from
+// that node to the end of the map, the node itself counted. "Elite 1 to 2, Vendor 0 to 1, Camp 1, Battle 3 to 5":
+// in this order, a kind no route meets left out; "End of map" when nothing is ahead. The Boss that ends every route
+// (a boss with nothing after it) is left out; a boss or mid-boss further back is counted. A node already done has no
+// kind (the map draws it as a plain dot) and counts as nothing. No kept names, nothing of the marks.
+tba_rsOrder = ["Elite", "Vendor", "Camp", "Rescue", "Reinforcement", "Unknown", "Battle", "Boss"];
+tba_rsOwn = function(st, n) {
+  var r = -1;
+  if (n.complete != true) {
+    var k = tba_mapKind(st, n);
+    if (!(k == "Boss" && (n.children == null || n.children.length == 0))) r = tba_rsOrder.indexOf(k);
+  }
+  r;
+};
+tba_rsKey = function(st) {
+  tba_mapScreen(st);
+  var em = st.encounterMap; var e = null;
+  if (tba_mwWalked && tba_mwLive(st)) e = tba_mwPath[tba_mwPath.length - 1];
+  if (e == null) e = em.getEncounter(st.pointerX, st.pointerY);
+  // every node from the right-hand end (a node's lines lead only to the next column): its own kind, then for each
+  // kind the fewest and the most along any route from it, [fewest, most] per kind in tba_rsOrder's order
+  var all = em.getAllEncounters().copy(); var nk = tba_rsOrder.length; var rg = new haxe.ds.StringMap();
+  all.sort(function(p, q) { p.x > q.x ? -1 : (p.x < q.x ? 1 : 0); });
+  for (n in all) {
+    var own = tba_rsOwn(st, n); var kids = n.children == null ? [] : n.children; var cnt = [];
+    for (i in 0...nk) {
+      var lo = -1; var hi = 0;
+      for (c in kids) { var cr = rg.get(c.x + "," + c.y); if (cr != null) { if (lo < 0 || cr[i * 2] < lo) lo = cr[i * 2]; if (cr[i * 2 + 1] > hi) hi = cr[i * 2 + 1]; } }
+      if (lo < 0) lo = 0;
+      var o = own == i ? 1 : 0;
+      cnt.push(lo + o); cnt.push(hi + o);
+    }
+    rg.set(n.x + "," + n.y, cnt);
+  }
+  var w = []; var me = e == null ? null : rg.get(e.x + "," + e.y);
+  if (me != null) for (i2 in 0...nk) if (me[i2 * 2 + 1] > 0) w.push(tba_rsOrder[i2] + " " + (me[i2 * 2] == me[i2 * 2 + 1] ? "" + me[i2 * 2] : me[i2 * 2] + " to " + me[i2 * 2 + 1]));
+  if (w.length == 0) w.push("End of map");
+  tba_mwRec(["I", "key"], w);
+};
+
+// ---- THE POINTS OF INTEREST (comma the previous, period the next; the pad's right stick left and right). The list:
+// the nodes the party can still reach (tba_mwReach) but its own, of the kinds the settings file names
+// (map_points_of_interest, by tba_mapKind; default Elite, Vendor, Camp, Rescue, Reinforcement, Boss), in the map's
+// reading order (by column, then by row from the top). A key MOVES THE GAME'S CURSOR there by the game's own
+// routines (as Ctrl+Enter does for the walk), and says the cursor line with the place in the list after the
+// place: "Vendor, can enter, 6 3, 2 of 4"; the look that follows does not say it again. From a node not in the list
+// the next is the first after it in that order, the previous the last before it. At either end the press says the
+// same node again (owner rule: no dead presses); from past the last node the next is the last, from before the first
+// the previous is the first. Only while the mission map has the input (tba_brWhy), else "Not available right now".
+tba_poiKinds = "elite, vendor, camp, rescue, reinforcement, boss";   // the settings file's words (the library sets this at start)
+tba_poiSet = function() {
+  var s = new haxe.ds.StringMap();
+  for (wd in Std.string(tba_poiKinds).split(",")) { var t = StringTools.trim(wd).toLowerCase(); for (k in tba_rsOrder) if (k.toLowerCase() == t) s.set(k, true); }
+  s;
+};
+tba_poiList = function(st) {
+  var em = st.encounterMap; var cur = em.getCurrentEncounter(); var on = tba_poiSet(); var reach = tba_mwReach(em); var a = [];
+  for (key in reach.keys()) { var n = reach.get(key); if (n != cur && on.exists(tba_mapKind(st, n))) a.push(n); }
+  tba_mapSorted(a);
+};
+tba_poiKey = function(st, k) {
+  tba_mapScreen(st);
+  var out = [];
+  if (tba_brWhy() != "") out.push(["I", "key", "word", "Not available right now", ""]);
+  else {
+    var list = tba_poiList(st);
+    if (list.length == 0) out.push(["I", "key", "word", "No points of interest ahead", ""]);
+    else {
+      var px = st.pointerX; var py = st.pointerY; var at = -1; var t = -1;
+      for (i in 0...list.length) if (list[i].x == px && list[i].y == py) at = i;
+      if (at >= 0) t = k == "." ? (at + 1 < list.length ? at + 1 : at) : (at > 0 ? at - 1 : 0);
+      else if (k == ".") { t = list.length - 1; var j = list.length - 1; while (j >= 0) { var a = list[j]; if (a.x > px || (a.x == px && a.y > py)) t = j; j--; } }
+      else { t = 0; for (j2 in 0...list.length) { var b = list[j2]; if (b.x < px || (b.x == px && b.y < py)) t = j2; } }
+      var n = list[t];
+      if (st.pointerX != n.x || st.pointerY != n.y) tba_mapMoveCursor(st, n);
+      var rec = ["I", "key"]; tba_mapNodeParts(rec, st, n, "c", (t + 1) + " of " + list.length); tba_mapSectionPart(rec, st.encounterMap, n);
+      out.push(rec);
+      // this line said the cursor line, with the list's place: the look that follows takes the plain cursor line as said
+      tba_focus = st; tba_item = st._pointer; var p = []; tba_mapNodeParts(p, st, n, "c", null); tba_itemKey = p.join("|");
+      tba_pvNote(st);
+    }
+  }
+  out;
+};
+
+// ---- MARKS (slash marks or unmarks the node under the game's cursor; Ctrl+Shift+slash clears them all). "Marked,
+// Vendor 6 3" or "Unmarked, Vendor 6 3"; on marking, when no single route from the party takes in every mark, "No
+// route takes in every mark." follows. "All marks cleared"; with none, "No marks". The party's node and a node
+// already done cannot be marked ("Cannot mark, Visited 2 4").
+//   - Guidance: while there are marks, the cursor line (and the panel's first line) and the walk's node add "marked"
+//     for a marked node, and its course: "on course" when a route from the party through this node can still take in
+//     every mark; otherwise the marks a route through it can still take in and the marks none can: "on course for
+//     Vendor, away from Camp" (either part left out when empty). A node the party can no longer reach (behind it,
+//     on a path it left) gets no course words, as it gets no word for being out of reach (owner ruling, 2026-12-02).
+//     The walk says the course of the node it comes to rest on only. Not in the panel's Comes from and Leads to lists.
+//   - A mark's name is its kind (tba_mapKind), with its place only when two marks share a kind.
+//   - As the party moves: when the map screen returns (tba_mapScreen, the event), a mark the party has entered is
+//     dropped without a word; a mark it can no longer reach is said once, in that screen's arrival line ("Off course:
+//     Camp 7 2"), and dropped.
+//   - Kept in a small file in the mod's own folder (the library writes it: pump.cpp, Chronophone_marks.txt), by the
+//     mission's seed (the text the map shows after "Seed:", which Ctrl+C reads): the marks of the last 20 seeds, so
+//     they outlast quitting, and a new mission or map starts with none. The game's saves are never touched. With no
+//     seed shown they are kept for the session only, for the map they were made on.
+// Places are kept as the game's own x and y ("6,-1"); tba_mkList holds this mission's marks in the order they were
+// made; tba_mkParty the party's node when they were last brought up to date.
+tba_mkFile = "";
+tba_mkStore = new haxe.ds.StringMap(); tba_mkOrder = [];
+tba_mkSeed = null; tba_mkEm = null; tba_mkList = []; tba_mkParty = ""; tba_mkDirty = false; tba_mkOff = ""; tba_mkOffSeq = -1;
+// a place "x,y" as two whole numbers, or null
+tba_mkPos = function(s) {
+  var r = null; var a = Std.string(s).split(",");
+  if (a.length == 2) { var x = Std.parseInt(a[0]); var y = Std.parseInt(a[1]); if (x != null && y != null && Std.string(x) == a[0] && Std.string(y) == a[1]) r = [x, y]; }
+  r;
+};
+tba_mkNode = function(em, k) { var p = tba_mkPos(k); p == null ? null : em.getEncounter(p[0], p[1]); };
+// the marks file as the library read it (tba_mkFile: its lines joined by "|"), one line per seed, latest first:
+// "seed <seed> party <x>,<y> marks <x>,<y> <x>,<y>" ("party -" when not known)
+tba_mkLoad = function() {
+  tba_mkStore = new haxe.ds.StringMap(); tba_mkOrder = [];
+  for (line in Std.string(tba_mkFile).split("|")) {
+    var t = []; for (x in StringTools.trim(line).split(" ")) if (x != "") t.push(x);
+    if (t.length >= 5 && t[0] == "seed" && t[2] == "party" && t[4] == "marks" && !tba_mkStore.exists(t[1])) {
+      var ms = []; var i = 5; while (i < t.length) { if (tba_mkPos(t[i]) != null && ms.indexOf(t[i]) < 0) ms.push(t[i]); i++; }
+      tba_mkStore.set(t[1], [t[3] == "-" || tba_mkPos(t[3]) == null ? "" : t[3], ms]); tba_mkOrder.push(t[1]);
+    }
+  }
+  0;
+};
+tba_mkFileText = function() {
+  var lines = [];
+  for (s in tba_mkOrder) if (lines.length < 20) { var v = tba_mkStore.get(s); if (v != null && v[1].length > 0) lines.push("seed " + s + " party " + (v[0] == "" ? "-" : v[0]) + " marks " + v[1].join(" ")); }
+  lines.join("|");
+};
+// this mission's marks into the store, its seed first, and the record that has the library write the file (null
+// when there is no seed: the marks are then kept for the session only)
+tba_mkSave = function() {
+  var r = null;
+  if (tba_mkSeed != null && tba_mkSeed != "") {
+    if (tba_mkList.length > 0) tba_mkStore.set(tba_mkSeed, [tba_mkParty, tba_mkList.copy()]); else tba_mkStore.remove(tba_mkSeed);
+    var o = [tba_mkSeed]; for (s in tba_mkOrder) if (s != tba_mkSeed) o.push(s); tba_mkOrder = o;
+    r = ["C", "marks", tba_mkFileText()];
+  }
+  tba_mkDirty = false;
+  r;
+};
+// the seed as a file word: letters, digits, minus and underscore only; "" for none ("null" is what the game shows
+// when it has none)
+tba_mkSeedOf = function(st) {
+  var s = tba_mapSeed(st); var r = "";
+  if (s != "null") for (i in 0...s.length) { var ch = s.charAt(i); if ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_".indexOf(ch) >= 0) r += ch; }
+  r;
+};
+// a map screen seen for the first time (from tba_mapScreen): the marks of its mission, then, when the party has moved
+// since they were last brought up to date, the entered mark dropped silently and those out of reach dropped with
+// their words kept for the arrival line (tba_mkOff)
+tba_mkArrive = function(st) {
+  var em = st.encounterMap; var seed = tba_mkSeedOf(st);
+  if (seed != tba_mkSeed || (seed == "" && em != tba_mkEm)) {
+    tba_mkSeed = seed; tba_mkEm = em; var s = seed == "" ? null : tba_mkStore.get(seed);
+    tba_mkList = s == null ? [] : s[1].copy(); tba_mkParty = s == null ? "" : s[0];
+  }
+  tba_mkOff = "";
+  var cur = em == null ? null : em.getCurrentEncounter();
+  if (cur != null) {
+    var here = cur.x + "," + cur.y;
+    if (tba_mkList.length > 0 && tba_mkParty != here) {
+      var reach = tba_mwReach(em); var keep = []; var off = [];
+      for (k in tba_mkList) {
+        var n = tba_mkNode(em, k);
+        if (n == null || n == cur || n.complete == true) tba_mkDirty = true;      // entered (or gone): dropped without a word
+        else if (reach.get(k) != n) { off.push(n); tba_mkDirty = true; }         // out of reach now: said once, then dropped
+        else keep.push(k);
+      }
+      if (off.length > 0) { var ws = []; for (o in tba_mapSorted(off)) ws.push(tba_mapKind(st, o) + " " + tba_mapPlace(o)); tba_mkOff = "Off course: " + ws.join(", "); tba_mkOffSeq = tba_mapSeq; }
+      tba_mkList = keep;
+    }
+    if (tba_mkParty != here) { tba_mkParty = here; if (tba_mkList.length > 0) tba_mkDirty = true; }
+  }
+  0;
+};
+// every node a node leads to, at any distance, by place
+tba_mkDesc = function(n) {
+  var seen = new haxe.ds.StringMap(); var todo = []; if (n.children != null) for (c in n.children) todo.push(c);
+  while (todo.length > 0) { var q = todo.pop(); var key = q.x + "," + q.y; if (!seen.exists(key)) { seen.set(key, q); if (q.children != null) for (c2 in q.children) todo.push(c2); } }
+  seen;
+};
+// every node the party can reach that leads to a node, at any distance, by place
+tba_mkAnc = function(n, reach) {
+  var seen = new haxe.ds.StringMap(); var todo = []; if (n.parents != null) for (p in n.parents) todo.push(p);
+  while (todo.length > 0) { var q = todo.pop(); var key = q.x + "," + q.y; if (!seen.exists(key) && reach.get(key) == q) { seen.set(key, q); if (q.parents != null) for (p2 in q.parents) todo.push(p2); } }
+  seen;
+};
+// can one route take in all these nodes: in reading order each leads on to the next (a route meets one node per
+// column, as every line goes from one column to the next)
+tba_mkChain = function(nodes) {
+  var s = tba_mapSorted(nodes); var ok = true; var i = 1;
+  while (ok && i < s.length) { var a = s[i - 1]; var b = s[i]; if (a != b) { if (a.x == b.x || !tba_mkDesc(a).exists(b.x + "," + b.y)) ok = false; } i++; }
+  ok;
+};
+// does a single route from the party take in every mark
+tba_mkOneRoute = function(st) {
+  var em = st.encounterMap; var cur = em.getCurrentEncounter(); var ok = cur != null;
+  if (ok) { var reach = tba_mwReach(em); var ns = [cur]; for (k in tba_mkList) { var m = tba_mkNode(em, k); if (m == null || reach.get(k) != m) ok = false; else ns.push(m); } if (ok) ok = tba_mkChain(ns); }
+  ok;
+};
+// marks' names joined: "Vendor", "Vendor and Camp", "Vendor, Elite and Camp"; a kind two marks share gets the place
+tba_mkNames = function(st, nodes) {
+  var em = st.encounterMap; var count = new haxe.ds.StringMap();
+  for (k in tba_mkList) { var m = tba_mkNode(em, k); if (m != null) { var kd = tba_mapKind(st, m); count.set(kd, (count.exists(kd) ? count.get(kd) : 0) + 1); } }
+  var w = [];
+  for (n in tba_mapSorted(nodes)) { var kn = tba_mapKind(st, n); w.push(count.exists(kn) && count.get(kn) > 1 ? kn + " " + tba_mapPlace(n) : kn); }
+  w.length <= 1 ? w.join("") : w.slice(0, w.length - 1).join(", ") + " and " + w[w.length - 1];
+};
+// a node's course: [] with no marks or for a node the party can no longer reach; ["on course"]; or ["on course for
+// ...", "away from ..."] (either left out when empty)
+tba_mkCourse = function(st, e) {
+  var w = [];
+  if (tba_mkList.length > 0) {
+    var em = st.encounterMap; var reach = tba_mwReach(em);
+    if (reach.get(e.x + "," + e.y) == e) {
+      var down = tba_mkDesc(e); var up = tba_mkAnc(e, reach); var kept = []; var lost = [];
+      for (k in tba_mkList) {
+        var m = tba_mkNode(em, k);
+        if (m != null) { if (reach.get(k) == m && (m == e || down.exists(k) || up.exists(k))) kept.push(m); else lost.push(m); }
+      }
+      if (lost.length == 0 && tba_mkChain(kept.concat([e]))) w.push("on course");
+      else {
+        if (kept.length > 0) w.push("on course for " + tba_mkNames(st, kept));
+        if (lost.length > 0) w.push("away from " + tba_mkNames(st, lost));
+      }
+    }
+  }
+  w;
+};
+// the marks' words for a node line: "marked" for a marked node, then (guide) its course; nothing while there are no marks
+tba_mkNodeWords = function(st, e, guide) {
+  tba_mapScreen(st);
+  var w = [];
+  if (tba_mkList.length > 0) {
+    if (tba_mkList.indexOf(e.x + "," + e.y) >= 0) w.push("marked");
+    if (guide) for (c in tba_mkCourse(st, e)) w.push(c);
+  }
+  w;
+};
+// slash ("/") and Ctrl+Shift+slash ("?")
+tba_mkKey = function(st, k) {
+  tba_mapScreen(st);
+  var em = st.encounterMap; var cur = em.getCurrentEncounter(); var out = [];
+  var e = em.getEncounter(st.pointerX, st.pointerY);
+  if (k == "?") {
+    if (tba_mkList.length == 0) out.push(["I", "key", "word", "No marks", ""]);
+    else { tba_mkList = []; out.push(["I", "key", "word", "All marks cleared", ""]); var sr = tba_mkSave(); if (sr != null) out.push(sr); tba_mapQuiet(st); }
+  }
+  else if (e == cur || e.complete == true) out.push(["I", "key", "state", "Cannot mark", "", "state", (e == cur ? "Party is here " : "Visited ") + tba_mapPlace(e), ""]);
+  else {
+    var key = e.x + "," + e.y; var marking = tba_mkList.indexOf(key) < 0;
+    if (marking) tba_mkList.push(key); else tba_mkList.remove(key);
+    var rec = ["I", "key", "state", marking ? "Marked" : "Unmarked", "", "state", tba_mapKind(st, e) + " " + tba_mapPlace(e), ""];
+    if (marking && !tba_mkOneRoute(st)) { rec.push("word"); rec.push("No route takes in every mark."); rec.push(""); }
+    if (cur != null) tba_mkParty = cur.x + "," + cur.y;
+    out.push(rec); var sr2 = tba_mkSave(); if (sr2 != null) out.push(sr2); tba_mapQuiet(st);
+  }
+  out;
 };
 
 //@MAP_END

@@ -1,6 +1,6 @@
 # Chronophone
 
-**Version 0.9.1 — beta**
+**Version 0.9.5 — beta**
 
 A screen-reader mod for **Time Break Chronicles**. It speaks the menus,
 dialogue, scenes, mission map and battles through your screen reader (via
@@ -35,32 +35,53 @@ Extract the [latest release](https://github.com/EarthboundPromoter/Chronophone/r
 into the game folder, the one containing `TimeBreak.exe`. That adds
 `lime.dll`, `prism.dll` and a `Chronophone` folder. No game files are changed,
 and no loader is needed: the game picks up `lime.dll` by itself. The mod
-announces "Chronophone 0.9.1" when the game starts.
+announces "Chronophone 0.9.5" when the game starts.
 
-To uninstall, delete those three, plus `Chronophone.ini` and the
-`Chronophone` log files.
+To uninstall, delete those three, plus `Chronophone.ini`,
+`Chronophone_marks.txt` and the `Chronophone` log files.
 
 ## How it works
 
 The mod follows the game's cursor and speaks whatever is selected. Its keys
-only read; none of them moves the selection.
+only read, except three map keys that move the cursor: Ctrl+Enter, period
+and comma.
 
 - **Panels.** Home and End step line by line through the panel beside the
-  selection: descriptions, upgrades, relics, status sheets, map nodes.
+  selection: descriptions, skill levels and targets, upgrades, relics,
+  status sheets, map nodes.
   Ctrl+Home and Ctrl+End jump to its top and bottom. Most of the detail is
   here.
 - **Battles** are narrated as they happen: turns, skills, hits, heals and
   misses with their causes, effects, and fighters joining, leaving or falling.
   Tab opens the battle status screen. The battle log reads line by line with
   Home and End.
-- **The mission map** speaks each node as the cursor moves: its title, "can
-  enter" for the party's next steps, and its place as two numbers, the column
-  and the row from 1 at the top to 7 at the bottom. Hold Ctrl and use the
-  arrows to walk the routes ahead without moving the cursor. Ctrl+Right
-  follows the route to the next fork and steps onto one of its branches.
-  Ctrl+Up and Ctrl+Down switch branches. Ctrl+Left goes back to the previous
-  fork or the start. Ctrl+Enter moves the cursor to where the walk stands.
+- **The mission map** speaks each node as the cursor moves: its kind
+  (Battle, Elite, Boss, Vendor, Camp, Rescue, Reinforcement or Unknown), a
+  name when the game shows one, "can enter" for the party's next steps, and
+  its place as two numbers, the column and the row from 1 at the top to 7 at
+  the bottom. When the map's picture and the node's menu disagree, both
+  kinds are said: "Unknown, Battle".
 - **Dialogue and scenes** are spoken as they appear.
+
+## The mission map
+
+- **Walking the routes.** Hold Ctrl and use the arrows to follow the routes
+  ahead without moving the cursor. Ctrl+Right goes to the next fork and
+  steps onto a branch. Ctrl+Up and Ctrl+Down switch branches. Ctrl+Left goes
+  back. Ctrl+Enter moves the cursor to where the walk stands.
+- **Route summary.** Ctrl+R counts what lies ahead of the node you are on:
+  for each kind of node, the fewest and the most you can meet on any route
+  to the end of the map, for example "Elite 1 to 2, Vendor 0 to 1, Camp 1".
+- **Points of interest.** Period and comma move the cursor to the next or
+  previous elite, vendor, camp, rescue, reinforcement or boss the party can
+  reach. `map_points_of_interest` in `Chronophone.ini` sets which kinds
+  count.
+- **Marks.** Slash marks the node under the cursor, or unmarks it.
+  Ctrl+Shift+slash clears all marks. While marks are set, each node says
+  whether a route through it still takes in all of them ("on course"), or
+  which it keeps and which it loses ("on course for Vendor, away from
+  Camp"). If the party leaves a mark behind, the map says so when it comes
+  back. Marks are kept for each mission between sessions.
 
 ## Keys
 
@@ -85,6 +106,9 @@ On the mission map:
 - **1 to 6**: one of your heroes at a glance.
 - **Ctrl and the arrows**: walk the routes ahead. **Ctrl+Enter**: move the
   cursor to the walk's node.
+- **Ctrl+R**: the route summary.
+- **Period, comma**: the next and previous point of interest.
+- **Slash**: mark or unmark a node. **Ctrl+Shift+slash**: clear all marks.
 - **Ctrl+C**: copy the seed.
 
 Gamepad:
@@ -95,6 +119,8 @@ Gamepad:
 - **Left stick click**: the turn order in battle. On the map it turns branch
   mode on and off: the d-pad walks the routes like Ctrl and the arrows, A
   moves the cursor there and leaves, B leaves.
+- **Right stick left and right**: on the map, the previous and next point of
+  interest.
 
 Any key or button stops speech. Keys can be changed in `Chronophone.ini`,
 which appears beside `lime.dll` after the first launch and explains every

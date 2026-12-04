@@ -22,14 +22,21 @@
 // panel. THE MAP WALK (owner design, 2026-12-02): on the mission map, Ctrl with the arrows walks the node graph and
 // Ctrl+Enter puts the game's cursor on the walk's node (walk_key_of below: the game's own arrows and Enter, so not
 // in the table). The keyboard's M toggle for the branch mode was taken out; a settings file that still names
-// key_map_branch_mode gets the usual "unknown key" skip.
+// key_map_branch_mode gets the usual "unknown key" skip. THE MAP'S OVERVIEW KEYS (owner design, 2026-12-04): Ctrl+R
+// the route summary, comma and period the points of interest (they move the game's cursor), slash a mark,
+// Ctrl+Shift+slash every mark cleared. None of these is a key the game reads (its keys: the arrows, W A S D, Enter,
+// Space, Escape, Tab, F1, minus, equals, Page Up, Page Down; comma and period only in developer cheats behind a flag
+// this build keeps off). Ctrl+Space was the first proposal for the summary and is not used: Space is the game's
+// select, and with a menu or dialogue box over the map (the node's own menu) nothing keeps it from the game, so a
+// summary key there would enter the node.
 //
 // THE GAMEPAD (the owner's scheme, 2026-12-02; every mapping is one line of pad_binds below). The right stick
 // up and down, and the left and right trigger, step the selection's panel: the line before and the next line,
 // as Home and End. The right stick click repeats the current line, as Z. The left stick click reads the turn
 // order in battle, as T, and turns the mission map's branch mode on and off (the pad has no Ctrl: in the mode
 // the d-pad is the walk's Ctrl and arrows, A its Ctrl+Enter, B leaves); elsewhere it does nothing
-// (the readers decide which, from where the player is). Right stick left and right do nothing. Off the pad: the
+// (the readers decide which, from where the player is). Right stick left and right are the map's points of interest,
+// the previous and the next, as comma and period (2026-12-04; elsewhere they say "No map here"). Off the pad: the
 // speech history, the dialogue history, the quick checks and hero faces, the counters, instability, the panel's
 // top and bottom jumps, the seed, and every chord. A click acts when pressed. The right stick steps once per
 // push: past half way, the stronger axis deciding a diagonal, and again only after it has come back near the
@@ -94,6 +101,11 @@ static Bind binds[] = {
     { "key_panel_line_forward", ACT_READER_KEY + '>', "end", 0, "panel review: the next line, through every box tied to the selection (after the selection moves, the first press reads its top line)" },
     { "key_panel_jump_top",    ACT_READER_KEY + '{', "ctrl+home", 0, "panel review: the top line, with how many lines there are" },
     { "key_panel_jump_bottom", ACT_READER_KEY + '}', "ctrl+end", 0, "panel review: the bottom line" },
+    { "key_map_route_summary", ACT_READER_KEY + 'r', "ctrl+r", 0, "mission map: the route summary, from the map walk's node once you have walked, else from the node under the game's cursor: for each kind of node, the fewest and the most on any route to the end of the map" },
+    { "key_map_point_previous", ACT_READER_KEY + ',', ",", 0, "mission map: the game's cursor to the previous point of interest the party can reach (the kinds named in map_points_of_interest)" },
+    { "key_map_point_next",    ACT_READER_KEY + '.', ".", 0, "mission map: the game's cursor to the next point of interest the party can reach" },
+    { "key_map_mark",          ACT_READER_KEY + '/', "/", 0, "mission map: mark or unmark the node under the game's cursor; while marks are set, node lines say whether a route through them takes in every mark" },
+    { "key_map_marks_clear",   ACT_READER_KEY + '?', "ctrl+shift+/", 0, "mission map: clear every mark" },
 };
 
 // THE ONE PLACE FOR THE MOD'S GAMEPAD INPUTS (the owner's scheme, 2026-12-02). Each line: the input's name and
@@ -108,8 +120,8 @@ static const PadBind pad_binds[PAD_INPUTS] = {
     { "right trigger",     ACT_READER_KEY + '>' },   // the selection's panel: the next line (End)
     { "right stick up",    ACT_READER_KEY + '<' },   // the selection's panel: the line before (Home)
     { "right stick down",  ACT_READER_KEY + '>' },   // the selection's panel: the next line (End)
-    { "right stick left",  0 },                      // nothing (owner, 2026-12-02: the speech history is off the pad); still kept from the game
-    { "right stick right", 0 },                      // nothing; still kept from the game
+    { "right stick left",  ACT_READER_KEY + ',' },   // the mission map: the previous point of interest (comma); elsewhere "No map here" (2026-12-04; the speech history stays off the pad)
+    { "right stick right", ACT_READER_KEY + '.' },   // the mission map: the next point of interest (period)
 };
 #define PAD_HALF 16000      // a stick or trigger past this (of 32767) is pushed
 #define PAD_QUARTER 8000    // the right stick back under this is near the centre again: the next push steps

@@ -84,17 +84,22 @@ tba_pvRows = function(items) {
   rows;
 };
 tba_pvIsText = function(o) { Std.is(o, tba_Label) || Std.is(o, tba_FlxText); };
-// a row as typed parts: a name and its value side by side are said together ("POW 12"); a dimmed option is "unavailable"
+// a row as typed parts: a name and its value side by side are said together ("POW 12"); a dimmed option is "unavailable".
+// (2026-12-04, audit C6) Only a name with a value is a pair: the left label ends with ":" or the right one is a bare value
+// ("HP" and "623/623"), and the left one is not a value itself. Two headings ("Skill Types", "TARGET"), two options
+// ("1x", "2x") or two fields ("XP 20/50", "Stamina 100%") were paired before. A greyed level line of the skill details box
+// says "not reached" (audit C7, core.hx tba_lvNotReached), as its focus line does.
+tba_pvPlain = function(it) { it != null && tba_pvIsText(it) && tba_li(it) == "" && tba_lt(it).indexOf("\n") < 0 && tba_lt(it).length <= 40; };
 tba_pvRowParts = function(rec, row) {
-  var plain = row.length % 2 == 0;
-  for (it in row) if (!tba_pvIsText(it) || tba_li(it) != "" || tba_lt(it).indexOf("\n") >= 0 || tba_lt(it).length > 40) plain = false;
   var i = 0;
   while (i < row.length) {
-    var it = row[i];
-    var pv = plain ? tba_trim(tba_ltx(row[i + 1])) : ""; var pn = plain ? tba_trim(tba_ltx(it)) : "";
-    if (plain && (pn.charAt(pn.length - 1) == ":" || (pv.indexOf(":") < 0 && pn.indexOf(":") < 0 && pv.length <= 16))) { rec.push("label"); rec.push(pn + " " + pv); rec.push(""); i += 2; }
-    else {
-      if (tba_pvIsText(it)) { rec.push(row.length == 1 ? "text" : "label"); rec.push(tba_ltx(it)); rec.push(tba_li(it)); if (Reflect.field(it, "enabled") == false && Reflect.field(it, "parent") != null && Reflect.field(it.parent, "optionList") != null && it.parent.optionList.indexOf(it) >= 0) { rec.push("state"); rec.push("unavailable"); rec.push(""); } }
+    var it = row[i]; var nx = i + 1 < row.length ? row[i + 1] : null; var paired = false;
+    if (tba_pvPlain(it) && tba_pvPlain(nx)) {
+      var pn = tba_trim(tba_ltx(it)); var pv = tba_trim(tba_ltx(nx));
+      if (pn != "" && pv != "" && !tba_pvBareNum(pn) && (pn.charAt(pn.length - 1) == ":" || tba_pvBareNum(pv))) { rec.push("label"); rec.push(pn + " " + pv); rec.push(""); i += 2; paired = true; }
+    }
+    if (!paired) {
+      if (tba_pvIsText(it)) { rec.push(row.length == 1 ? "text" : "label"); rec.push(tba_ltx(it) + tba_lvNotReached(it)); rec.push(tba_li(it)); if (Reflect.field(it, "enabled") == false && Reflect.field(it, "parent") != null && Reflect.field(it.parent, "optionList") != null && it.parent.optionList.indexOf(it) >= 0) { rec.push("state"); rec.push("unavailable"); rec.push(""); } }
       else { var ifn = tba_frameOf(it); if (ifn == "lock.png" && tba_boundLock(it)) { rec.push("state"); rec.push("bound"); } else { rec.push("icon"); rec.push(ifn); } rec.push(""); }      // (the live frame, and a skill row's padlock "bound": core.hx, 2026-12-02)
       i++;
     }
@@ -108,6 +113,14 @@ tba_pvLines = function(bx) { tba_pvLinesM(bx, false); };
 tba_pvLinesM = function(bx, merge) {
   var lines = []; var bs = Reg.getBattleState();
   for (b in bx) {
+    // (2026-12-04, audit C5) a hero's stat block (CompactStatusChrome: the Skills and Relics screens) is read by its
+    // labels' order, as the battle status screen reads the same box (tba_csLines), never by where its labels are drawn
+    var csl = []; if (tba_cn(b[0]) == "timegame.ui.CompactStatusChrome") for (x in b[2]) if (tba_pvIsText(x)) csl.push(x);
+    var cs = csl.length >= 27 ? tba_csLines(csl) : null;
+    if (cs != null) { for (cp in cs) { var cl = [b[0], cp]; lines.push(cl); } }
+    // a relic loadout draws its relics as pictures only: its line names them as the loadout reader does (ui.hx)
+    else if (tba_cn(b[0]) == "LoadoutChrome") { var lp = [b[0], tba_pvLoadout(b[0])]; lines.push(lp); }
+    else {
     var rows = tba_pvRows(b[2]);
     var tp = []; for (t in b[1]) { tp.push("label"); tp.push(tba_lt(t)); tp.push(tba_li(t)); }
     var lvl = bs != null && (b[0] == bs.infoChromeLv2 || b[0] == bs.infoChromeLv3);
@@ -121,6 +134,7 @@ tba_pvLinesM = function(bx, merge) {
         if (merge && prev != null && p.length == 3 && tba_pvBareWord(p[1]) && prev[1].length == 3 && tba_pvBareNum(prev[1][1])) { prev[1] = ["label", tba_trim(p[1]) + " " + tba_trim(prev[1][1]), ""]; prev = null; }
         else { var ln = [b[0], p]; lines.push(ln); prev = p.length == 3 ? ln : null; }
       }
+    }
     }
   }
   lines;
@@ -140,13 +154,32 @@ tba_battleLevels = function(rec, st, c) {
   0;
 };
 tba_pvSig = function(b) { var w = []; for (t in b[1]) w.push(tba_lt(t)); for (it in b[2]) w.push(tba_pvIsText(it) ? tba_lt(it) : Std.string(tba_frameOf(it))); w.join("|"); };
+// (2026-12-04, audit C2) What each box held is kept per screen, not only for the front one: a tutorial page or any
+// screen opened over this one and closed again gives its memory back, so the review after it is not a first arrival
+// (the Skills screen's details box after its tutorial was 34 lines). Six screens are kept.
+tba_pvMem = [];
+tba_pvSwitch = function(st) {
+  var keep = [];
+  for (m in tba_pvMem) if (m[0] != tba_pvFront && m[0] != st) keep.push(m);
+  if (tba_pvFront != null) { var e = [tba_pvFront, tba_pvOldObjs, tba_pvOldSigs, tba_pvCurObjs, tba_pvCurSigs]; keep.push(e); }
+  while (keep.length > 6) keep.shift();
+  tba_pvOldObjs = []; tba_pvOldSigs = []; tba_pvCurObjs = []; tba_pvCurSigs = [];
+  for (m2 in tba_pvMem) if (m2[0] == st) { tba_pvOldObjs = m2[1]; tba_pvOldSigs = m2[2]; tba_pvCurObjs = m2[3]; tba_pvCurSigs = m2[4]; }
+  tba_pvMem = keep; tba_pvFront = st;
+  0;
+};
+// the words of the line said for the selection, for the review's order (audit C3): sync.hx sets tba_pvSaidRec to the
+// focus record before calling tba_pvNote
+tba_pvSaidRec = null; tba_pvSaid = "";
 // called when the selection has just been spoken anew: remember what each box held at the selection before
 tba_pvNote = function(st) {
-  if (st != tba_pvFront) { tba_pvFront = st; tba_pvOldObjs = []; tba_pvOldSigs = []; tba_pvCurObjs = []; tba_pvCurSigs = []; tba_pvBox = null; tba_pvLine = 0; }
-  else { tba_pvOldObjs = tba_pvCurObjs; tba_pvOldSigs = tba_pvCurSigs; }
+  if (st != tba_pvFront) { tba_pvSwitch(st); tba_pvBox = null; tba_pvLine = 0; }
+  tba_pvOldObjs = tba_pvCurObjs; tba_pvOldSigs = tba_pvCurSigs;
   var objs = []; var sigs = [];
   for (b in tba_pvBoxes(st)) { objs.push(b[0]); sigs.push(tba_pvSig(b)); }
   tba_pvCurObjs = objs; tba_pvCurSigs = sigs; tba_pvFresh = true; tba_prFresh = true;
+  var sw = []; if (tba_pvSaidRec != null) { var si = 3; while (si < tba_pvSaidRec.length) { if (tba_pvSaidRec[si] != null) sw.push(Std.string(tba_pvSaidRec[si])); si += 3; } }
+  tba_pvSaid = sw.join("|"); tba_pvSaidRec = null;
   0;
 };
 // G the line before, H the next line, F the first line with the count, V the next panel, C the panel before. (No
@@ -245,11 +278,17 @@ tba_stTypeWord = function(st) {
   }
   r;
 };
-tba_panels.set("BattleStatusState", function(st) {
-  var ls = tba_stLabels(st); var ch = st._selectedCharacter; var lines = [];
-  if (ch != null && ch.isDummy == true) { var el = ["label", "empty slot", ""]; lines.push(el); }
-  else if (ls.length >= 27) {
-    var l0 = ["label", tba_lt(ls[0]), tba_li(ls[0])]; var tyw = tba_stTypeWord(st); if (tyw != "") { l0.push("state"); l0.push(tyw); l0.push(""); } lines.push(l0);
+// The lines of a CompactStatusChrome (the battle status screen's fighter box, the Skills and Relics screens' hero box):
+// its 27 labels in the game's order, name and class, HP and value, MP and value, the nine attribute names, the nine
+// values, then the two defences. Names and values are paired by that order (REVIEW_BUFFER_SIZING entry 1). A value
+// drawn green is "raised", pink "lowered" (BattleStatusState.updateAttribute; the Relics preview recolours the same
+// way); the asterisk is "at soft cap". (2026-12-04: moved out of the battle status panel for every screen, audit C5;
+// the defences said "defense" as the composer expands DEF elsewhere.)
+tba_csLines = function(ls) {
+  var lines = null;
+  if (ls.length >= 27) {
+    lines = [];
+    var l0 = ["label", tba_lt(ls[0]), tba_li(ls[0])]; lines.push(l0);
     var l1 = ["label", tba_lt(ls[1]) + " " + tba_lt(ls[2]), ""]; lines.push(l1);
     var l2 = ["label", tba_lt(ls[3]) + " " + tba_lt(ls[4]), ""]; lines.push(l2);
     var k = 0;
@@ -262,8 +301,23 @@ tba_panels.set("BattleStatusState", function(st) {
       if (cap) { ln.push("state"); ln.push("at soft cap"); ln.push(""); }
       lines.push(ln); k++;
     }
-    var dw = [["TGH DEF", "Toughness defence"], ["DSC DEF", "Discipline defence"]]; var j = 23;
+    var dw = [["TGH DEF", "Toughness defense"], ["DSC DEF", "Discipline defense"]]; var j = 23;
     while (j + 1 < ls.length) { var dn = tba_trim(tba_lt(ls[j])); for (d in dw) if (dn == d[0]) dn = d[1]; var dl = ["label", dn + " " + tba_lt(ls[j + 1]), ""]; lines.push(dl); j += 2; }
+  }
+  lines;
+};
+// (2026-12-04, audit C10) In the Active Effects list the effect's own box comes first ("Scout Flag (from Iana)",
+// "Speed increased."), one line per label, then the fighter's lines.
+tba_panels.set("BattleStatusState", function(st) {
+  var ls = tba_stLabels(st); var ch = st._selectedCharacter; var lines = [];
+  var fc = tba_focusedChrome(st); var ttl = fc == null ? null : tba_titleLabel(Reflect.field(fc, "smallTitle")); if (fc != null && !tba_has(ttl)) ttl = tba_titleLabel(Reflect.field(fc, "title"));
+  var eb = Reflect.field(st, "_effectInfoChrome");
+  if (fc != null && tba_has(ttl) && tba_trim(tba_lt(ttl)) == "Active Effects" && eb != null && tba_pvChainShown(eb)) for (el0 in tba_gather(eb, [], 0)) { var ef = ["text", tba_lt(el0), tba_li(el0)]; lines.push(ef); }
+  var csl = ch != null && ch.isDummy == true ? null : tba_csLines(ls);
+  if (ch != null && ch.isDummy == true) { var el = ["label", "empty slot", ""]; lines.push(el); }
+  else if (csl != null) {
+    var tyw = tba_stTypeWord(st); if (tyw != "") { csl[0].push("state"); csl[0].push(tyw); csl[0].push(""); }
+    for (cl in csl) lines.push(cl);
     for (er in tba_stEffectRows(st, true)) { var fl = ["label", er, ""]; lines.push(fl); }
     if (tba_stEffectRows(st, false).length == 0) { var nl = ["label", "no effects", ""]; lines.push(nl); }
   }
@@ -277,7 +331,7 @@ tba_panels.set("MapState", function(st) {
   var em = st.encounterMap; var n = em == null ? null : em.getEncounter(st.pointerX, st.pointerY); var lines = null;
   if (n != null) {
     lines = [];
-    var l0 = []; tba_mapNodeParts(l0, st, n, "r"); tba_mapSectionPart(l0, em, n); lines.push(l0);
+    var l0 = []; tba_mapNodeParts(l0, st, n, "r", null); tba_mapSectionPart(l0, em, n); lines.push(l0);
     var nc = n.children == null ? 0 : n.children.length;
     if (nc > 0) { var l1 = ["state", nc == 1 ? "1 way on" : nc + " ways on", ""]; lines.push(l1); }
     var from = []; if (n.parents != null) for (p in tba_byRow(n.parents, -99)) from.push(tba_mapShort(st, p));
@@ -292,7 +346,32 @@ tba_panels.set("MapState", function(st) {
 // A hero's status sheet: the whole screen is the panel (the inventory's "status menu"): the explanation of the
 // attribute under the pointer, the sheet (name, class and era, description, HP, MP, XP, stamina, the nine
 // attributes by rows), and the hero's story.
-tba_panels.set("StatusMenuState", function(st) { var r = []; for (l in tba_pvLinesM(tba_pvBoxes(st), true)) r.push(l[1]); r.length == 0 ? null : r; });
+// (2026-12-04, audit: Status sheet) The sheet is one box of 27 labels in the game's order (live: name, "Genius - Modern
+// Era", the description, "HP", value, "MP", value, "XP 20/50", "Stamina 100%", the nine attribute names, the nine values).
+// Said: name and class, HP, MP, XP, stamina, the nine attributes in that order (the battle status screen's order), the
+// description, then the hero's story (its own box, over 200 characters). The explanation line is left out: each move
+// of the pointer says it.
+tba_panels.set("StatusMenuState", function(st) {
+  var r = []; var sheet = null; var story = [];
+  for (b in tba_pvBoxes(st)) {
+    var ls = []; for (x in b[2]) if (tba_pvIsText(x)) ls.push(x);
+    var hp = -1; var k = 0; for (l in ls) { if (hp < 0 && tba_trim(tba_lt(l)) == "HP") hp = k; k++; }
+    if (sheet == null && ls.length >= 27 && hp >= 2 && hp + 24 <= ls.length) sheet = [ls, hp];
+    else if (ls.length == 1 && tba_lt(ls[0]).length > 200) story.push(ls[0]);
+  }
+  if (sheet != null) {
+    var ls2 = sheet[0]; var h = sheet[1];
+    var l0 = ["label", tba_trim(tba_lt(ls2[0])) + ", " + tba_trim(tba_lt(ls2[1])), ""]; r.push(l0);
+    var l1 = ["label", "HP " + tba_trim(tba_lt(ls2[h + 1])), ""]; r.push(l1);
+    var l2 = ["label", "MP " + tba_trim(tba_lt(ls2[h + 3])), ""]; r.push(l2);
+    var l3 = ["label", tba_lt(ls2[h + 4]), tba_li(ls2[h + 4])]; r.push(l3);
+    var l4 = ["label", tba_lt(ls2[h + 5]), tba_li(ls2[h + 5])]; r.push(l4);
+    var a = 0; while (a < 9) { var al = ["label", tba_attrWord(tba_lt(ls2[h + 6 + a])) + " " + tba_trim(tba_lt(ls2[h + 15 + a])), ""]; r.push(al); a++; }
+    if (h >= 3) { var dl = ["text", tba_lt(ls2[2]), tba_li(ls2[2])]; r.push(dl); }
+  }
+  for (s in story) { var sl = ["text", tba_lt(s), tba_li(s)]; r.push(sl); }
+  r.length == 0 ? null : r;
+});
 // two boxes of the same kind (the game's own peers: the same class under the same kind of parent, and for a plain box the same size)
 tba_prPeer = function(a, b) {
   var r = tba_cn(a) == tba_cn(b) && tba_cn(Reflect.field(a, "parent")) == tba_cn(Reflect.field(b, "parent"));
@@ -312,31 +391,46 @@ tba_prPanelLines = function(st) {
   if (lines == null) {
     var bx = tba_pvBoxes(st);
     if (tba_prBoxes == null) {
-      var pick = [];
       // On a screen whose selection is itself a box (a hero's card, a status sheet's row): that box is the panel,
       // with the boxes that changed along with it (the sheet's explanation line), but not its peers (the card
       // the cursor left).
       // (a selection's own box of one or two lines, an upgrade's row, only repeats the selection's line)
       var sb = tba_prSelBox(st, bx); var sbBig = false;
       for (bs in bx) if (bs[0] == sb && tba_pvRows(bs[2]).length + bs[1].length >= 3) sbBig = true;
-      if (sb != null && sbBig) pick.push(sb);
       // (a menu is a selection, not a panel: a menu left behind by the one the cursor went into is not "changed";
       // nor is a screen's instruction, "Select a target hero.", nor a box of the same kind as the selection's own
       // box, the card or row the cursor left. Just after arriving at a screen nothing has changed yet: every other
       // box counts.)
-      var fresh = tba_pvOldObjs.length == 0;
+      // (2026-12-04, the audit) Ordered in three groups: boxes with words the line just said did not hold, then boxes
+      // it said whole (C3: the help line, the selection's own row), then on arriving the standing boxes (C2: the hero's
+      // stat block, the counters). The list of items a gain box shows is content though it is a list (C8: the
+      // victory's recovered items). When nothing changed, the panel is the selection's own box, or the box the
+      // screen's pointer is on, or nothing: never every box of the screen (C1).
+      var fresh = tba_pvOldObjs.length == 0; var news = []; var said = []; var stand = [];
+      var cands = []; if (sb != null && sbBig) cands.push(sb);
       for (b0 in bx) {
         var oi = tba_pvOldObjs.indexOf(b0[0]); var om = Reflect.field(b0[0], "optionList");
+        var gainList = om != null && om.length > 0 && tba_gainOf(b0[0]) != null;
         var instr = b0[1].length == 0 && b0[2].length == 1 && tba_pvIsText(b0[2][0]) && tba_isInstruction(tba_trim(tba_lt(b0[2][0])));
         var peer = sb != null && (b0[0] == sb || tba_prPeer(b0[0], sb));
-        if ((om == null || om.length == 0) && !instr && !peer && b0[0] != st && pick.indexOf(b0[0]) < 0 && (fresh || oi < 0 || tba_pvOldSigs[oi] != tba_pvSig(b0))) pick.push(b0[0]);
+        if ((om == null || om.length == 0 || gainList) && !instr && !peer && b0[0] != st && cands.indexOf(b0[0]) < 0 && (fresh || oi < 0 || tba_pvOldSigs[oi] != tba_pvSig(b0))) cands.push(b0[0]);
       }
-      if (pick.length == 0 && sb != null) pick.push(sb);
-      if (pick.length == 0) for (b1 in bx) pick.push(b1[0]);
+      for (cb in cands) for (b3 in bx) if (b3[0] == cb) {
+        if (tba_pvStanding(cb)) stand.push(cb);
+        else if (tba_pvCovered(b3)) said.push(cb);
+        else news.push(cb);
+      }
+      // (built by pushes: live 2026-12-04, an object pushed onto a concat of empty arrays came back empty)
+      var pick = []; for (g1 in news) pick.push(g1); for (g2 in said) pick.push(g2); for (g3 in stand) pick.push(g3);
+      if (pick.length == 0) {
+        if (sb != null) pick.push(sb);
+        else { var pb = tba_pvPointedBox(st, bx); if (pb != null) pick.push(pb); }
+        // (live 2026-12-04: between two empty relic slots nothing changes) then the screen's standing boxes, never its menus
+        for (b4 in bx) if (b4[0] != st && tba_pvStanding(b4[0]) && pick.indexOf(b4[0]) < 0) pick.push(b4[0]);
+      }
       tba_prBoxes = pick;
     }
-    var use = []; for (b2 in bx) if (tba_prBoxes.indexOf(b2[0]) >= 0) use.push(b2);
-    if (use.length == 0) use = bx;
+    var use = []; for (pk in tba_prBoxes) for (b2 in bx) if (b2[0] == pk) use.push(b2);
     lines = []; for (pl in tba_pvLinesM(use, true)) lines.push(pl[1]);
   }
   lines;
@@ -344,7 +438,7 @@ tba_prPanelLines = function(st) {
 // "<" the line before (Home), ">" the next line (End), "{" the top line (Ctrl+Home), "}" the bottom line (Ctrl+End)
 tba_prKey = function(st, k) {
   var r = [];
-  if (st != tba_pvFront) { tba_pvFront = st; tba_pvOldObjs = []; tba_pvOldSigs = []; tba_pvCurObjs = []; tba_pvCurSigs = []; tba_prFresh = true; }
+  if (st != tba_pvFront) { tba_pvSwitch(st); tba_prFresh = true; }      // (2026-12-04, audit C2: the screen's memory is kept, not cleared)
   if (tba_prFresh) { tba_prFresh = false; tba_prAt = -1; tba_prBoxes = null; var pat = st == null ? null : tba_panelAt.get(tba_cn(st)); if (pat != null) tba_prAt = pat(st); }
   var lines = st == null ? [] : tba_prPanelLines(st); var n = lines.length;
   if (n == 0) r.push(["I", "key", "word", "Nothing to review here", ""]);
@@ -358,13 +452,520 @@ tba_prKey = function(st, k) {
     if (at >= n) at = n - 1;
     tba_prAt = at;
     var rec = ["I", "review"];
-    if (note != "") { rec.push("state"); rec.push(note); rec.push(""); }
+    if (note != "") { rec.push("word"); rec.push(note); rec.push(""); }      // (2026-12-04, audit C11: always its own sentence, "Bottom. Ok")
     for (x in lines[at]) rec.push(x);
     if ((k == "{" || k == "}") && lines[at].indexOf("pos") < 0) { rec.push("pos"); rec.push((at + 1) + "," + n); rec.push(""); }      // (a panel whose lines carry their own place: once)
     r.push(rec);
   }
   r;
 };
+
+// =====================================================================================================
+// PANEL FIXES (2026-12-04): the panel audit (dev\PANEL_AUDIT_2026-12-04.md) and the owner's rulings on it. The general
+// rule's helpers (C1 to C3), then a panel of its own for each screen the general rule read badly.
+// =====================================================================================================
+// a box that stands on the screen whatever the selection: the hero's stat block, a counter (said last, audit C2)
+tba_pvStanding = function(o) { var n = tba_cn(o); n == "timegame.ui.CompactStatusChrome" || n == "timegame.ui.SupplyChrome" || n == "timegame.ui.BookChrome" || n == "LoadoutChrome"; };
+// every word of the box was in the line just said for the selection (audit C3)
+tba_pvCovered = function(b) {
+  var n = 0; var all = tba_pvSaid != "";
+  for (t in b[1]) { var tt = tba_trim(tba_lt(t)); if (tt != "") { n++; if (tba_pvSaid.indexOf(tt) < 0) all = false; } }
+  for (it in b[2]) if (tba_pvIsText(it)) { var t2 = tba_trim(tba_lt(it)); if (t2 != "") { n++; if (tba_pvSaid.indexOf(t2) < 0) all = false; } }
+  n > 0 && all;
+};
+// the smallest box the screen's own pointer is on, or null (audit C1: what the review falls back to)
+tba_pvPointedBox = function(st, bx) {
+  var ptr = st == null ? null : tba_statePointer(st); var r = null; var ra = 0.0;
+  if (ptr != null) {
+    var px = ptr.pointingAt.x; var py = ptr.pointingAt.y;
+    for (b in bx) {
+      var o = b[0]; var w = Reflect.field(o, "setWidth"); var h = Reflect.field(o, "setHeight");
+      if (o != st && w != null && h != null && w > 0 && h > 0 && px >= o.x - 4 && px <= o.x + w + 4 && py >= o.y - 4 && py <= o.y + h + 4) { var a = w * h; if (r == null || a < ra) { r = o; ra = a; } }
+    }
+  }
+  r;
+};
+// a relic loadout's line: "Loadout 2, equipped: Sol, Ward Stone" (the names as ui.hx's loadout reader makes them)
+tba_pvLoadout = function(lc) {
+  var tl = tba_titleLabel(Reflect.field(lc, "smallTitle")); var names = []; var gl = Reflect.field(lc, "gemList");
+  if (gl != null) for (g in gl) if (g != null && Std.string(g) != "" && Std.string(g) != "null") names.push(tba_uiGemName(Std.string(g)));
+  var eq = (tl != null && Reflect.field(tl, "highlighted") == true) || Reflect.field(lc, "highlighted") == true;
+  var r = ["label", (tba_has(tl) ? tba_trim(tba_lt(tl)) : "Loadout") + (eq ? ", equipped" : "") + ": " + (names.length == 0 ? "no relics" : names.join(", ")), ""]; r;
+};
+// a line of one text part
+tba_pvT = function(t, icons) { var r = ["text", t, icons == null ? "" : icons]; r; };
+tba_pvL = function(t) { var r = ["label", t, ""]; r; };
+tba_pvLabelLines = function(o) { var r = []; for (l in tba_gather(o, [], 0)) r.push(tba_pvT(tba_lt(l), tba_li(l))); r; };
+
+// ---- THE SKILLS SCREEN (owner rulings 1 and 2, 2026-12-04). SkillsMenuState.create builds a details box
+// (SkillMenuMoreInfo) for every skill when the screen opens (SkillsMenuState.hx lines 121 to 136), kept hidden until the
+// skill is selected; each holds the level texts in level2BonusDescription and level3BonusDescription, greyed with
+// Label.disable while that level is not reached (SkillMenuMoreInfo.new lines 85 to 108), or the label "This skill cannot
+// be trained." (line 29) for a skill that has no levels. The skill's description is the first of its three description
+// texts (Skill.getDescription, Skill.hx line 1012: description[0]; the level 2 and 3 texts are description[1] and [2]), so
+// level 1 has no words of its own: its line is "Level 1, reached".
+tba_skBoxes = function(st) { var r = []; var a = Reflect.field(st, "_skillMoreInfoChromes"); if (a != null) for (m in a) if (m != null) r.push(m); r; };
+tba_skShown = function(st) { var r = null; for (m in tba_skBoxes(st)) if (r == null && m.exists == true && tba_pvChainShown(m)) r = m; r; };
+// the hidden box of the row under the pointer (matched by the row's skill; failing that, by its place)
+tba_skRowBox = function(st) {
+  var rows = Reflect.field(st, "_skillChromes"); var i = Reflect.field(st, "_pointerIndex"); var r = null;
+  if (rows != null && i != null && i >= 0 && i < rows.length && rows[i] != null) {
+    var sk = Reflect.field(rows[i], "skill"); var bs = tba_skBoxes(st);
+    if (sk != null) for (m in bs) if (r == null && Reflect.field(m, "skill") == sk) r = m;
+    if (r == null && sk == null && i < bs.length) r = bs[i];
+  }
+  r;
+};
+tba_skLevel = function(m) { var sk = Reflect.field(m, "skill"); var lv = sk == null ? null : Reflect.getProperty(sk, "level"); lv == null ? 0 : lv; };
+tba_skName = function(m) { var sk = Reflect.field(m, "skill"); sk == null ? "" : Std.string(sk.get_name()); };
+// (live 2026-12-04: a skill with no levels, Transform, keeps "This skill cannot be trained." in level2BonusDescription;
+// only a trainable skill has the "LV 2" label)
+tba_skTrainable = function(m) { var l = m == null ? null : Reflect.field(m, "level2BonusLabel"); tba_has(l) && StringTools.startsWith(tba_trim(tba_lt(l)), "LV"); };
+// "Level 2: Also deals Stun damage, not reached": the level's line as the box draws it, and whether it is reached (the
+// box's own grey, Label.disable, set by the game from the skill's level)
+tba_skLvLine = function(n, lab) {
+  var j = tba_joinIcons("Level " + n + ": ", [[tba_bldNoStop(tba_lt(lab)), tba_li(lab)], [Reflect.field(lab, "enabled") == false ? "not reached" : "reached", ""]], ", ");
+  tba_pvT(j[0], j[1]);
+};
+tba_skLevelLines = function(m) {
+  var r = []; var l2 = Reflect.field(m, "level2BonusDescription"); var l3 = Reflect.field(m, "level3BonusDescription");
+  if (tba_skTrainable(m)) {
+    r.push(tba_pvT("Level 1, " + (tba_skLevel(m) >= 1 ? "reached." : "not reached."), ""));
+    if (tba_has(l2)) r.push(tba_skLvLine(2, l2));
+    if (tba_has(l3)) r.push(tba_skLvLine(3, l3));
+  }
+  // a skill with no levels: the box's own words for it ("This skill cannot be trained.")
+  else for (k in tba_kids(m)) if (Std.is(k, tba_Label) && StringTools.startsWith(tba_trim(tba_lt(k)), "This skill")) r.push(tba_pvT(tba_lt(k), tba_li(k)));
+  r;
+};
+// "Fire Blast, level 1 to 2: Also deals Stun damage" (what the next level gives), or "Fire Blast, level 3 of 3"
+tba_skSummary = function(m) {
+  var lv = tba_skLevel(m); var nm = tba_skName(m); var r = null;
+  if (tba_skTrainable(m) && lv >= 1 && lv < 3) {
+    var lab = Reflect.field(m, lv == 1 ? "level2BonusDescription" : "level3BonusDescription");
+    if (tba_has(lab)) { var j = tba_joinIcons(nm + ", level " + lv + " to " + (lv + 1) + ": ", [[tba_bldNoStop(tba_lt(lab)), tba_li(lab)]], ""); r = tba_pvT(j[0], j[1]); }
+  }
+  if (r == null) r = tba_pvT(nm + ", level " + lv + (tba_skTrainable(m) ? " of 3" : ""), "");
+  r;
+};
+// the box's target word ("PARTY", "MELEE": the label after "TARGET") and its type names (the labels after "Skill Types")
+tba_skTarget = function(m) {
+  var r = ""; var seen = false;
+  for (k in tba_kids(m)) if (Std.is(k, tba_Label)) { var t = tba_trim(tba_lt(k)); if (seen && r == "") { if (t != "Skill Types") r = t.toLowerCase(); seen = false; } if (t == "TARGET") seen = true; }
+  r;
+};
+tba_skTypes = function(m) {
+  var r = []; var on = false;
+  for (k in tba_kids(m)) if (Std.is(k, tba_Label)) { var t = tba_trim(tba_lt(k)); if (t == "Skill Types") on = true; else if (t == "Level Up Bonus" || StringTools.startsWith(t, "This skill") || StringTools.startsWith(t, "LV ")) on = false; else if (on && t != "") r.push(t); }
+  r;
+};
+
+// ---- THE TARGET LINE (owner rulings of 2026-12-04; dev\TARGET_WORDING_SPEC.md and TARGET_SHAPES.md). The details box
+// draws the skill's target shape as a grid of 15 cells (TargetShapeGrid, built from the skill's getTargetShape() at its
+// current level, TargetShapeGrid.new line 28) beside the target word. The line is "Target: <game word>, <who>, <shape>":
+// the game's word lowercased as before, who that word picks on the skill's side, and the owner's word for the pattern.
+// SELF on a single cell is "Target: self" (the single cell is the user). A passive has no target word in its box
+// (SkillMenuMoreInfo.new line 58), so it gets no line (owner ruling). Cell i is column i div 5 (the row in front of the
+// target, the target's row, the row behind) and line i mod 5; an enemy-side skill's grid is drawn mirrored (columns
+// 0 to 4 and 10 to 14 swapped, TargetShapeGrid.setPosition), so the patterns are matched both ways round.
+tba_shpPatterns = [
+  ["single", "000000010000000"],
+  ["all", "111111111111111"],
+  ["area", "001000111000100"],
+  ["row", "000001111100000"],
+  ["line", "001000010000100"],
+  ["all others", "111111101111111"],
+  ["adjacent", "001000101000100"],
+  ["spread", "011101111100000"]
+];
+// "000000010000000" from the array (a lit cell holds 1, TargetShapeGrid.new lines 15 and 16)
+tba_shpCells = function(a) { var s = ""; if (a != null) for (v in a) s += (v == 1 ? "1" : "0"); s; };
+// the pattern's name, or "" for one that matches none of the eight
+tba_shpName = function(s) {
+  var r = "";
+  if (s.length == 15) {
+    var mir = s.substr(10, 5) + s.substr(5, 5) + s.substr(0, 5);
+    for (p in tba_shpPatterns) if (r == "" && (p[1] == s || p[1] == mir)) r = p[0];
+  }
+  r;
+};
+// the shape word: a row centred by PARTY is always the front row; Shotgun Blast's spread hits the front row
+tba_shpWord = function(nm, w) { var r = nm; if (nm == "row" && w == "party") r = "front row"; if (nm == "spread") r = "front row"; r; };
+// who the word picks on that side: MELEE on the party side is an adjacent ally (Skill.getAvailableTargets lines 2064 to
+// 2074); PARTY and SELF pick no one, so plural
+tba_shpWho = function(w, en) {
+  var r = "";
+  if (w == "melee") r = en ? "enemy" : "adjacent ally";
+  else if (w == "any") r = en ? "enemy" : "ally";
+  else if (w == "party" || w == "self") r = en ? "enemies" : "allies";
+  r;
+};
+// The owner's added words (ruling 4): fixed per skill class, the same at every level. A level text reaches places outside
+// the drawn shape, or the description says the hits fall at random.
+tba_shpAdds = new haxe.ds.StringMap();
+for (sa in ["timegame.skills.HealingWord", "timegame.skills.DarkFlame", "timegame.skills.defend.KineticBarrier", "timegame.skills.ThrowSkull", "timegame.skills.fight.IonBlast"]) tba_shpAdds.set(sa, "level 2 adds targets");
+for (sa in ["timegame.skills.fight.Powerfist", "timegame.skills.fight.Lunge", "timegame.skills.FireBlast", "timegame.skills.Terrify", "timegame.skills.fight.Dazzle", "timegame.skills.Crucifix", "timegame.skills.BreakIce", "timegame.skills.Flame", "timegame.skills.Shock", "timegame.skills.WhipShot"]) tba_shpAdds.set(sa, "level 3 adds targets");
+// (Whip Shot, live 2026-12-04: its level 3 "66% of damage to back row target" lands on the enemy that stood behind the
+// target and is swapped forward: "Blue Blob C takes 123, critical hit, Whip Shot", owner ruling 5)
+for (sa in ["timegame.skills.AirStrike", "timegame.skills.Blizzard", "timegame.skills.FanOfBlades", "timegame.skills.GuitarSolo", "timegame.skills.fight.MissilePod", "timegame.skills.Piegun"]) tba_shpAdds.set(sa, "at random");
+// a shape that matches none of the eight: the line says so ("shape unknown", no guessed word) and the log gets one note
+// per skill class and pattern (sync.hx flushes tba_shpNotes into the log)
+tba_shpNotes = []; tba_shpNoted = [];
+tba_skTargetLine = function(m) {
+  var w = tba_skTarget(m); var r = "";
+  if (w != "") {
+    var sk = Reflect.field(m, "skill");
+    var cells = sk == null ? "" : tba_shpCells(sk.getTargetShape());
+    var nm = tba_shpName(cells);
+    var who = tba_shpWho(w, sk != null && Reflect.field(sk, "targetsEnemy") == true);
+    var head = "Target: " + w + (who == "" ? "" : ", " + who);
+    if (nm == "single" && w == "self") r = "Target: self";
+    else if (nm == "") {
+      r = head + ", shape unknown";
+      var key = tba_cn(sk) + " " + cells;
+      if (tba_shpNoted.indexOf(key) < 0) { tba_shpNoted.push(key); tba_shpNotes.push("target shape matches no pattern: " + key + " (" + tba_skName(m) + ", level " + tba_skLevel(m) + ", word " + w + ")"); }
+    }
+    else {
+      r = head + ", " + tba_shpWord(nm, w);
+      var add = sk == null ? null : tba_shpAdds.get(tba_cn(sk));
+      if (add != null) r += ", " + add;
+    }
+  }
+  r;
+};
+// the skill row's panel (ruling 1): the description, then levels 1, 2 and 3 with "reached" or "not reached"; nothing else
+tba_skRowLines = function(st, m) {
+  var r = []; var d = Reflect.field(st, "_descriptionText");
+  if (tba_has(d)) r.push(tba_pvT(tba_lt(d), tba_li(d)));
+  if (m != null) for (x in tba_skLevelLines(m)) r.push(x);
+  r;
+};
+// the open details box's panel: the skill and its level (on the book list and Confirm: what the next level gives), the
+// target line (ruling 3, 2026-12-04: directly under it, as the game builds TARGET before the level texts,
+// SkillMenuMoreInfo.new lines 57 and 58 against 85 to 108), the game's reason when Level Up cannot be chosen, the levels,
+// the types, the description
+tba_skGeneric = ["Level up this skill.", "Select a skill book to use for level up.", "Confirm level up?"];
+tba_skBoxLines = function(st, m, toNext) {
+  var r = [];
+  r.push(toNext ? tba_skSummary(m) : tba_pvT(tba_skName(m) + ", level " + tba_skLevel(m) + (tba_skTrainable(m) ? " of 3" : ""), ""));
+  var tl = tba_skTargetLine(m); if (tl != "") r.push(tba_pvT(tl, ""));
+  var ht = Reflect.field(st, "helpText");
+  if (tba_has(ht) && tba_skGeneric.indexOf(tba_trim(tba_lt(ht))) < 0) r.push(tba_pvT(tba_lt(ht), tba_li(ht)));
+  for (x in tba_skLevelLines(m)) r.push(x);
+  var ty = tba_skTypes(m); if (ty.length > 0) r.push(tba_pvT("Types: " + ty.join(", "), ""));
+  var d = Reflect.field(st, "_descriptionText"); if (tba_has(d)) r.push(tba_pvT(tba_lt(d), tba_li(d)));
+  r;
+};
+tba_panels.set("SkillsMenuState", function(st) {
+  var m = tba_skShown(st); var c = tba_focusedChrome(st); var lines = null;
+  if (m != null) lines = tba_skBoxLines(st, m, c != null && (c == Reflect.field(m, "skillBookChrome") || c == Reflect.field(st, "confirmChrome")));
+  else if (c == null || c == Reflect.field(st, "_skillOptionChrome")) lines = tba_skRowLines(st, tba_skRowBox(st));
+  lines;
+});
+// The skill row's focus line: the level badge as "level 1 of 3" for a skill that can be trained (as building upgrades
+// say their pips), and the MP cost as "48 MP". The row's words and its key are otherwise the general pointer reader's.
+tba_screens.set("SkillsMenuState", function(st) {
+  var d = tba_pointed(st); var r = d;
+  if (d != null && d[0] != null && d.length < 7 && tba_cn(d[0]) == "timegame.ui.SkillMenuGroup") {
+    var parts = []; var key = tba_boxParts(parts, d[0]); var m = tba_skRowBox(st); var tr = tba_skTrainable(m);
+    var out = []; var k = 0;
+    while (k + 2 < parts.length) {
+      var tx = parts[k + 1] == null ? "" : Std.string(parts[k + 1]);
+      if (parts[k] == "icon" && tx.indexOf("level_") == 0 && tx.indexOf("_building") < 0) { out.push("state"); out.push("level " + StringTools.replace(tx.substr(6), ".png", "") + (tr ? " of 3" : "")); out.push(""); }
+      else if (tba_trim(tx) == "MP COST" && k + 4 < parts.length && tba_pvBareNum(Std.string(parts[k + 4]))) { out.push("text"); out.push(tba_trim(Std.string(parts[k + 4])) + " MP"); out.push(""); k += 3; }
+      else { out.push(parts[k]); out.push(parts[k + 1]); out.push(parts[k + 2]); }
+      k += 3;
+    }
+    r = [d[0], d[1], d[2], d[3], d[4], null, out, null, key + d[2] + "|" + d[3]];
+  }
+  r;
+});
+// The focus line inside the details box. Entering its Level Up option: the skill and what the next level gives, in
+// place of the box's labels said as headings ("Level Up. Fire Blast, level 1 to 2: Also deals Stun damage."). Confirm:
+// the skill, the level and the book, the one the game highlighted when it was chosen (_handleBookSelection, line 271).
+tba_skFocusPart = function(st, c, entering) {
+  var r = null;
+  if (st != null && tba_cn(st) == "SkillsMenuState") {
+    var m = tba_skShown(st);
+    if (m != null && c == Reflect.field(st, "confirmChrome")) {
+      var bk = Reflect.field(m, "skillBookChrome"); var bn = "";
+      if (bk != null) for (o in bk.optionList) if (bn == "" && Reflect.field(o, "highlighted") == true) bn = tba_trim(tba_lt(o));
+      r = tba_pvT(tba_skName(m) + " to level " + (tba_skLevel(m) + 1) + (bn == "" ? "" : ", using " + bn), "");
+    }
+    else if (m != null && entering && Reflect.field(c, "parent") == m && c != Reflect.field(m, "skillBookChrome")) r = tba_skSummary(m);
+  }
+  r;
+};
+// A level bought (ruling 2): in the frame Confirm is chosen the game raises the skill's level (SkillsMenuState
+// ._handleConfirmSelect, from line 794) and gives the Level Up option the selection again. Every look at the Skills
+// screen compares each skill's level with the last look's (the method of building upgrades, core.hx tba_bldBought; no
+// timer): a level that went up was bought in that frame. Said once, "Reached level 2."; the Level Up option the
+// selection returns to is then taken as said (tba_skAdopt, core.hx), so the box is not read again.
+tba_skSt = null; tba_skLv = []; tba_skAdopt = false;
+tba_skBought = function(out, st) {
+  var got = false;
+  if (st != null && tba_cn(st) == "SkillsMenuState") {
+    var now = []; for (m in tba_skBoxes(st)) { var e = [m, tba_skLevel(m)]; now.push(e); }
+    if (st == tba_skSt) for (e2 in now) for (o in tba_skLv) if (!got && o[0] == e2[0] && e2[1] > o[1]) {
+      var rec = ["I", "focus", "word", "Reached level " + e2[1], ""]; out.push(rec); got = true; tba_skAdopt = true;
+    }
+    tba_skSt = st; tba_skLv = now;
+  }
+  got;
+};
+tba_skLvMenu = function(st, c) { var m = st == null || tba_cn(st) != "SkillsMenuState" ? null : tba_skShown(st); m != null && c != null && Reflect.field(c, "parent") == m && c != Reflect.field(m, "skillBookChrome"); };
+
+// ---- BATTLE (audit C9, C10 and the reward boxes): the action menu reads the allies as the quick check says them
+// (keys A to F: names, health, states, summons, counters, effect names) and the speed; a target menu reads each fighter
+// the skill reaches (the game draws its hit chance beside each, _sprite.battleHitChance), the chosen one first, then the
+// skill's description; the recovered items after a win read the message and each item; the reward choice reads the
+// selected card. Other battle menus keep the general rule (the description and the Level boxes).
+tba_bpFighter = function(b, f) {
+  var rec = ["label", tba_name(f), ""]; var hasHp = false;
+  for (h in tba_hitWords(f)) { rec.push("state"); rec.push(h); rec.push(""); if (h.substr(0, 3) == "HP:") hasHp = true; }
+  if (!hasHp) tba_qcHealth(rec, b, f);
+  tba_stateParts(rec, f);
+  var en = tba_effectNames(tba_iconSets(f)); rec.push("state"); rec.push(en.length > 0 ? "effects: " + en.join(", ") : "no effects"); rec.push("");
+  rec;
+};
+tba_bpTargets = function(b, c) {
+  var r = []; var team = c == b.enemyChrome ? b.team2 : b.team1; var tf = tba_atSlot(team, c.selectedOption); var reached = [];
+  if (tf != null) reached.push(tf);
+  for (t in [b.team2, b.team1]) for (f in t) if (f != null && f != tf && f.isDummy != true && tba_hitWords(f).length > 0) reached.push(f);
+  for (f2 in reached) r.push(tba_bpFighter(b, f2));
+  var info = Reflect.field(b, "infoText"); if (tba_has(info)) r.push(tba_pvT(tba_lt(info), tba_li(info)));
+  r;
+};
+tba_bpAllies = function(b) {
+  var r = []; var n = 1;
+  while (n <= 6) { var q = tba_quickLine(b, 1, n)[0]; if (q.length > 4 && q[3] != "empty") r.push(q.slice(2)); n++; }
+  var sx = Reflect.field(b, "speedText"); if (tba_has(sx)) r.push(tba_pvL("Speed " + tba_trim(tba_lt(sx))));
+  r;
+};
+tba_bpGain = function(g) {
+  var r = [];
+  var td = Reflect.field(g, "itemTextDialog"); var tl = td == null ? null : Reflect.field(td, "dialogText"); if (tba_has(tl)) r.push(tba_pvT(tba_lt(tl), tba_li(tl)));
+  var il = Reflect.field(g, "itemDialog"); if (il != null) for (io in il.optionList) if (tba_has(io)) { var a = ["label", tba_lt(io), tba_li(io)]; r.push(a); }
+  var dd = Reflect.field(g, "itemDescDialog"); var dl = dd == null ? null : Reflect.field(dd, "dialogText"); if (tba_has(dl) && tba_pvChainShown(dd)) r.push(tba_pvT(tba_lt(dl), tba_li(dl)));
+  r;
+};
+// the selected card of a reward choice (AscensionRewardDialog), whether the cards or its Confirm menu has the focus
+tba_bpReward = function() {
+  var r = null;
+  for (c in Chrome.currentChromes) if (r == null && c != null && c.exists && Reflect.field(c, "parent") != null && tba_cn(c.parent) == "timegame.ui.AscensionRewardDialog") {
+    var w = c.parent; var cs = Reflect.field(w, "rewardChromes"); var i = Reflect.field(w, "selectedIndex");
+    if (cs != null && i != null && i >= 0 && i < cs.length && cs[i] != null && tba_pvChainShown(cs[i])) r = tba_pvLabelLines(cs[i]);
+  }
+  r;
+};
+tba_panels.set("BattleState", function(st) {
+  var c = tba_focusedChrome(st); var lines = null; var gain = null;
+  for (gc in Chrome.currentChromes) if (gain == null && gc != null && gc.exists && tba_gainOf(gc) != null && tba_pvChainShown(gc)) gain = tba_gainOf(gc);
+  if (gain != null) lines = tba_bpGain(gain);
+  if (lines == null) lines = tba_bpReward();
+  if (lines == null && c != null && (c == st.enemyChrome || c == st.allyChrome)) lines = tba_bpTargets(st, c);
+  if (lines == null && c != null && c == Reflect.field(st, "actionChrome")) lines = tba_bpAllies(st);
+  lines;
+});
+
+// ---- the Bestiary and the Glossary (audit C10): the entry beside the list, one line per label of its labelGroup (the
+// same words as its page said on arriving)
+tba_pvLabelGroup = function(st) { var r = []; for (l in tba_kids(Reflect.field(st, "labelGroup"))) if (l != null && Std.is(l, tba_Label) && tba_has(l)) r.push(tba_pvT(tba_lt(l), tba_li(l))); r.length == 0 ? null : r; };
+tba_panels.set("BestiaryState", tba_pvLabelGroup);
+tba_panels.set("GlossaryState", tba_pvLabelGroup);
+
+// ---- building upgrades: one line per level ("Level 1, Weight Bench: All heroes gain +5 base Power. 200 Particles,
+// owned."; the level after the current one "next"; an infinite upgrade's one row "Next level, ..."), then what the
+// upgrade is for, then the building ("The Lost Time Inn: A place to relax, ..."). The same fields as tba_bldNext.
+tba_panels.set("timegame.city.BuildingMenuState", function(st) {
+  var i = st._selectedUpgrade; var rows = st._upgradeList; var dl = st._upgradeDetailList; var r = null;
+  var nc = (rows != null && i != null && i >= 0 && i < rows.length) ? rows[i] : null;
+  var dc = (dl != null && i != null && i >= 0 && i < dl.length) ? dl[i] : null;
+  if (nc != null && dc != null) {
+    r = [];
+    var up = Reflect.field(nc, "upgrade"); var ls = Reflect.field(dc, "upgradeLevels"); var inf = up != null && Reflect.field(up, "infinite") == true;
+    var lv = nc.level == null ? 0 : nc.level; var k = 0;
+    if (ls != null) for (row in ls) {
+      var segs = [];
+      if (tba_has(row.name)) { var sn = [tba_lt(row.name), tba_li(row.name)]; segs.push(sn); }
+      if (tba_has(row.desc)) { var s1 = [": ", ""]; segs.push(s1); var sd = [tba_bldNoStop(tba_lt(row.desc)) + ".", tba_li(row.desc)]; segs.push(sd); }
+      var ct = tba_has(row.cost) ? tba_trim(tba_lt(row.cost)) : "";
+      if (ct != "") { var cw = tba_bldCurWord(row.costIcon); var sc = [" " + ct + (cw == "" ? "" : " " + cw), ""]; segs.push(sc); }
+      if (!inf && k < lv) { var so = [", owned", ""]; segs.push(so); } else if (!inf && k == lv) { var sx = [", next", ""]; segs.push(sx); }
+      var j = tba_joinIcons(inf ? "Next level, " : "Level " + (k + 1) + ", ", segs, "");
+      r.push(tba_pvT(j[0], j[1])); k++;
+    }
+    var g = tba_gather(dc, [], 0); if (g.length > 1) r.push(tba_pvT(tba_lt(g[1]), tba_li(g[1])));
+    var bd = Reflect.field(st, "_descriptionChrome");
+    if (bd != null && tba_shown(bd)) {
+      var bt = tba_titleLabel(Reflect.field(bd, "smallTitle")); if (!tba_has(bt)) bt = tba_titleLabel(Reflect.field(bd, "title"));
+      var bw = []; for (bl in tba_gather(bd, [], 0)) if (bl != bt) bw.push(tba_trim(tba_lt(bl)));
+      // (live: the box's name is its first label, not a title) "The Lost Time Inn: A place to relax, ..."
+      if (!tba_has(bt) && bw.length > 1) { var bn = bw.shift(); bw[0] = bn + ": " + bw[0]; }
+      if (bw.length > 0) r.push(tba_pvT((tba_has(bt) ? tba_trim(tba_lt(bt)) + ": " : "") + bw.join(" "), ""));
+    }
+  }
+  r;
+});
+
+// ---- the town: the town's level line as the game draws it ("Town Progress (Lv 0), 1/20. Next Reward: ..."), the
+// progress tooltip's sentence (drawn only under the mouse), then the counters as the map says them ("131 Particles")
+tba_panels.set("CityState", function(st) {
+  var r = []; var a = []; var ty = ["label", "value", "text"]; var k = 0;
+  for (f in ["townLevelLabel", "townLevelProgress", "townLevelReward"]) { var l = Reflect.field(st, f); if (tba_has(l)) { a.push(ty[k]); a.push(tba_lt(l)); a.push(tba_li(l)); } k++; }
+  if (a.length > 0) r.push(a);
+  var tip = Reflect.field(st, "_townLevelTooltip");
+  // (the tooltip's own heading, "Town Progress", is left out: the level line has just said it)
+  if (tip != null) { var tw = ["Town Progress"]; for (tn in ["smallTitle", "title"]) { var tt = tba_titleLabel(Reflect.field(tip, tn)); if (tba_has(tt)) tw.push(tba_trim(tba_lt(tt))); } for (tl in tba_uiAllLabels(tip, 0, [])) if (tw.indexOf(tba_trim(tba_lt(tl))) < 0) r.push(tba_pvT(tba_lt(tl), tba_li(tl))); }
+  for (f2 in ["supplyChrome", "soulChrome", "bookChrome"]) { var w = tba_mapCounter(Reflect.field(st, f2)); if (w != "") r.push(tba_pvL(w)); }
+  r.length == 0 ? null : r;
+});
+
+// ---- All Heroes: the selected hero ("Claire, Genius", "3 skill points to spend", the quests, "all skills maxed") and
+// its place in its row ("Wanderers, 1 of 25"), on the list and in the hero and form menus over it. A hero not yet
+// rescued has nothing to review. (The general rule read the skill point marks' bare counts and the row titles.)
+tba_panels.set("timegame.city.CharacterListState", function(st) {
+  var t = st.selectedChrome; var r = null;
+  if (t != null && t.characters != null && t.selectedOption != null && t.selectedOption >= 0 && t.selectedOption < t.characters.length) {
+    r = []; var i = t.selectedOption; var c = t.characters[i]; var s = t.characterSprites[i];
+    if (s == null || (s.color & 0xFFFFFF) != 0) {
+      var cdef = c.characterDefinition(); var cls = cdef != null && Reflect.field(cdef, "className") != null ? Std.string(cdef.className) : c.getClassName();
+      r.push(tba_pvL(Std.string(c.name) + ", " + cls));
+      if (t.skillPointIcons != null && s != null) for (sp in t.skillPointIcons) if (sp != null && sp.visible && sp.exists && Math.abs(sp.x - s.x) < 60 && Math.abs(sp.y - s.y) < 60) {
+        var g = tba_gather(sp, [], 0); var nn = g.length > 0 ? tba_trim(tba_lt(g[0])) : "";
+        r.push(tba_pvL(nn == "" ? "skill points to spend" : (nn == "1" ? "1 skill point to spend" : nn + " skill points to spend")));
+      }
+      var qw = tba_uiHeroQuests(t, s); if (qw != "") r.push(tba_pvL(qw));
+      if (c.areSkillsMaxed() == true) r.push(tba_pvL("all skills maxed"));
+      var ttl = tba_titleLabel(t.smallTitle); if (!tba_has(ttl)) ttl = tba_titleLabel(t.title);
+      r.push(tba_pvL((tba_has(ttl) ? tba_trim(tba_lt(ttl)) + ", " : "") + (i + 1) + " of " + t.characters.length));
+    }
+  }
+  r;
+});
+
+// ---- a hero's quests: on a quest, its box's words one per line in the game's order (name, what to do, reward,
+// progress); on a boss badge, the badge's line only (QuestState._updatePointer L282 to L288)
+tba_panels.set("QuestState", function(st) {
+  var r = [];
+  if (st._selectedSection == 0) { var bh = tba_uiBadgeLine(st); if (bh != "") r.push(tba_pvT(bh, "")); }
+  else { var d = tba_pointed(st); if (d != null && d[0] != null) r = tba_pvLabelLines(d[0]); }
+  r;
+});
+
+// ---- Game Options and Graphic Options: each setting with its value ("Master Volume 100 percent", "Text Speed Medium"),
+// top to bottom. A slider's value is its bar (as its focus line says it); a row's value is its one option not darkened
+// (each row's handler disables all and enables the chosen one); its name is the label drawn level with it on its left.
+tba_optLines = function(st) {
+  var items = []; var used = [];
+  for (c in Chrome.currentChromes) if (c != null && tba_live(c) && tba_inState(st, c)) for (k in tba_kids(c)) if (k != null && Std.is(k, tba_Slider)) {
+    var nm = tba_trim(tba_lt(k.title)); used.push(nm);
+    var e = [k.y, tba_pvL(nm + " " + Std.string(Math.round(k.bar.bar.percent)) + " percent")]; items.push(e);
+  }
+  for (c2 in Chrome.currentChromes) if (c2 != null && tba_live(c2) && tba_inState(st, c2) && c2.optionList != null && c2.optionList.length >= 2) {
+    var val = ""; for (o in c2.optionList) if (val == "" && o.enabled == true) val = tba_trim(tba_lt(o));
+    var nm2 = ""; var bd = 1000.0;
+    for (c3 in Chrome.currentChromes) if (c3 != null && tba_live(c3) && tba_inState(st, c3)) for (l in tba_gather(c3, [], 0)) if (c2.optionList.indexOf(l) < 0 && tba_under(l, c2) == false) {
+      var dy = Math.abs(l.y - c2.y); var lt = tba_trim(tba_lt(l));
+      if (l.x < c2.x && dy < 40 && dy < bd && used.indexOf(lt) < 0) { bd = dy; nm2 = lt; }
+    }
+    var e2 = [c2.y, tba_pvL((nm2 == "" ? "" : nm2 + " ") + val)]; items.push(e2);
+  }
+  items.sort(function(a, b) { a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); });
+  var r = []; for (it in items) r.push(it[1]);
+  r.length == 0 ? null : r;
+};
+tba_panels.set("OptionMenuState", tba_optLines);
+tba_panels.set("GraphicOptionMenuState", tba_optLines);
+
+// ---- save slots: the slot's fields one per line, then its act stars
+tba_panels.set("LoadGameState", function(st) {
+  var r = null; var sl = st.saveSlots == null ? null : st.saveSlots[st.selectedIndex];
+  if (sl != null && Reflect.field(st, "delete") != true) { r = tba_pvLabelLines(sl.chrome); var aw = tba_actStars(sl); if (aw != "") r.push(tba_pvL(aw)); }
+  r;
+});
+
+// ---- the Portal's act cards: "Act 2, locked" for a locked act, then the card's words; the card's missions are the
+// selection and are left out, unless none can be chosen ("Act 1 Incomplete": the act's requirement)
+tba_panels.set("timegame.city.PortalMenuState", function(st) {
+  var r = null; var i = st.selectedDifficulty;
+  if (st.difficultyChromes != null && i != null && i >= 0 && i < st.difficultyChromes.length) {
+    var card = st.difficultyChromes[i]; r = [];
+    var cf = tba_stateContext.get("timegame.city.PortalMenuState"); var cx = cf == null ? "" : cf(st); if (cx != "") r.push(tba_pvL(cx));
+    var opts = []; var anyOn = false;
+    for (cc in Chrome.currentChromes) if (cc != null && cc.optionList != null && tba_under(cc, card)) for (o in cc.optionList) { opts.push(o); if (o.enabled == true) anyOn = true; }
+    for (l in tba_gather(card, [], 0)) if (!anyOn || opts.indexOf(l) < 0) r.push(tba_pvT(tba_lt(l), tba_li(l)));
+  }
+  r;
+});
+
+// ---- hero cards (the party menu, party and reserve select): one line per place on a list or command menu ("1, Wensho,
+// Monk, HP 839/839, MP 349/349, XP 20/50, Stamina 100%", "3, empty", "Places 2 to 6 locked"); on a card itself only what
+// its line does not say: its skill points, the leader mark, its quest circles.
+tba_underClass = function(o, cn) { var p = o; var d = 0; var r = false; while (p != null && d < 8) { if (tba_cn(p) == cn) r = true; p = Reflect.field(p, "parent"); d++; } r; };
+tba_findClass = null;
+tba_findClass = function(o, cn, d) {
+  var r = null;
+  if (o != null && d < 6) {
+    if (tba_cn(o) == cn) r = o;
+    if (r == null) for (k in tba_kids(o)) if (r == null) r = tba_findClass(k, cn, d + 1);
+    var ms = Reflect.field(o, "members"); if (r == null && ms != null && !Std.is(o, tba_Label)) for (m in ms) if (r == null) r = tba_findClass(m, cn, d + 1);
+  }
+  r;
+};
+tba_cardWords = function(card) {
+  var ls = []; for (l in tba_gather(card, [], 0)) if (!tba_underClass(l, "timegame.ui.SkillPointIcon")) ls.push(l);
+  var w = []; var k = 0;
+  while (k < ls.length) {
+    var t = tba_trim(tba_lt(ls[k])); var nx = k + 1 < ls.length ? tba_trim(tba_lt(ls[k + 1])) : "";
+    if ((t == "HP" || t == "MP") && nx != "") { w.push(t + " " + nx); k += 2; }
+    else if (nx == "XP" && tba_pvBareNum(t)) { w.push("XP " + t); k += 2; }
+    else { if (t != "") w.push(t); k++; }
+  }
+  w;
+};
+tba_cardMarks = function(card) {
+  var w = [];
+  var sp = tba_findClass(card, "timegame.ui.SkillPointIcon", 0);
+  if (sp != null && tba_shown(sp) && tba_pvChainShown(sp)) { var g = tba_gather(sp, [], 0); var nn = g.length > 0 ? tba_trim(tba_lt(g[0])) : ""; w.push(nn == "" ? "skill points to spend" : (nn == "1" ? "1 skill point to spend" : nn + " skill points to spend")); }
+  for (f in Type.getInstanceFields(Type.getClass(card))) if (f.toLowerCase().indexOf("leader") >= 0) { var v = Reflect.field(card, f); if (v != null && !Reflect.isFunction(v) && Reflect.field(v, "exists") == true && Reflect.field(v, "visible") == true) w.push("leader"); }
+  var q = tba_uiQuestWords(tba_uiPics(card, 0, [], [])); if (q != "") w.push(q);
+  w;
+};
+tba_cardsLines = function(cards) {
+  var r = []; var locked = []; var k = 0;
+  while (k < 6) {
+    var card = cards == null ? null : cards.get(k);
+    if (card != null) {
+      var ws = tba_cardWords(card);
+      if (Reflect.field(card, "character") == null && ws.indexOf("Locked") >= 0) locked.push(k + 1);
+      else if (Reflect.field(card, "character") == null) r.push(tba_pvL((k + 1) + ", empty"));
+      else r.push(tba_pvL((k + 1) + ", " + ws.join(", ")));
+    }
+    k++;
+  }
+  if (locked.length == 1) r.push(tba_pvL("Place " + locked[0] + " locked"));
+  else if (locked.length > 1) { var run = true; var q = 1; while (q < locked.length) { if (locked[q] != locked[q - 1] + 1) run = false; q++; } r.push(tba_pvL(run ? "Places " + locked[0] + " to " + locked[locked.length - 1] + " locked" : "Places " + locked.join(", ") + " locked")); }
+  r;
+};
+tba_panels.set("PartyMenuState", function(st) {
+  var r = null; var cards = Reflect.field(st, "characterChromes"); var c = tba_focusedChrome(st);
+  if (cards != null && tba_uiReserveFace(st) == null) {
+    if (c != null) r = tba_cardsLines(cards);
+    else { var idx = Reflect.field(st, "_selectedCharacterIndex"); var card = idx == null ? null : cards.get(idx); r = []; if (card != null && Reflect.field(card, "character") != null) for (mw in tba_cardMarks(card)) r.push(tba_pvL(mw)); }
+  }
+  r;
+});
+tba_setupPanel = function(st) {
+  var r = null; var cards = Reflect.field(st, "_characterChromes"); var c = tba_focusedChrome(st);
+  if (cards != null) {
+    if (c != null && Std.is(c, tba_CharGroup)) r = tba_cardsLines(cards);
+    else if (c == null) { var idx = Reflect.field(st, "_pointerIndex"); var card = idx == null ? null : cards.get(idx); r = []; if (card != null && Reflect.field(card, "character") != null) for (mw in tba_cardMarks(card)) r.push(tba_pvL(mw)); }
+  }
+  r;
+};
+tba_panels.set("PartySelectState", tba_setupPanel);
+tba_panels.set("ReserveSelectState", tba_setupPanel);
 // ---- result screens (game over, mission complete): what the screen shows is said once on arriving, line by
 // line in the panel review's order, after the mod's own word for the screen (the game shows a picture)
 tba_pvPage = function(title) {

@@ -4,7 +4,20 @@
 #include "mod.h"
 #include <ctype.h>
 
-Settings settings = { 1, 1, 1, 1, 1, 500, 1, 2, 1, 6, 40, 1, 0, 1, 1, 2, 1 };
+Settings settings = { 1, 1, 1, 1, 1, 500, 1, 2, 1, 6, 40, 1, 0, 1, 1, 2, 1, "elite, vendor, camp, rescue, reinforcement, boss" };
+// the one setting that is words, not a number: the kinds of node the map's points of interest jump between
+static const char *MAP_POINTS_HELP = "mission map: the kinds of node that comma and period (and the pad's right stick left and right) move the game's cursor between, among the nodes the party can still reach. Any of battle, elite, boss, reinforcement, rescue, camp, vendor, unknown, separated by commas.";
+// keep letters, commas and spaces: the readers are handed this as text
+static void set_map_points(const char *v)
+{
+    size_t n = 0;
+    for (; *v && n + 1 < sizeof settings.map_points; v++) {
+        char c = (char)tolower((unsigned char)*v);
+        if ((c >= 'a' && c <= 'z') || c == ',' || c == ' ') settings.map_points[n++] = c;
+    }
+    while (n > 0 && settings.map_points[n - 1] == ' ') n--;
+    settings.map_points[n] = 0;
+}
 
 struct Entry { const char *name; int *v; int lo, hi; const char *help; };
 static Entry entries[] = {
@@ -33,6 +46,7 @@ static void write_file(const char *path)
     if (!f) return;
     fprintf(f, "# %s settings. One name = value per line; lines starting with # are comments.\n# A missing line means the default. The mod reads this file when the game starts.\n\n", TBA_NAME);
     for (auto &e : entries) fprintf(f, "# %s: %s\n%s = %d\n", e.name, e.help, e.name, *e.v);
+    fprintf(f, "# map_points_of_interest: %s\nmap_points_of_interest = %s\n", MAP_POINTS_HELP, settings.map_points);
     keys_write(f);      // the mod's keys: their one table is in keys.cpp
     fclose(f);
 }
@@ -42,7 +56,7 @@ void settings_load()
     char path[MAX_PATH + 40]; _snprintf(path, sizeof path, "%sChronophone.ini", g.own_dir);
     FILE *f = fopen(path, "r");
     if (!f) { write_file(path); log_line("settings", "written with defaults: %s", path); return; }
-    char line[512]; int n = 0, seen = 0, keys_seen = 0; bool has_backlog = false;
+    char line[512]; int n = 0, seen = 0, keys_seen = 0; bool has_backlog = false, points_seen = false;
     while (fgets(line, sizeof line, f)) {
         n++;
         char *p = line; while (isspace((unsigned char)*p)) p++;
@@ -53,6 +67,7 @@ void settings_load()
         char *e = p + strlen(p); while (e > p && isspace((unsigned char)e[-1])) *--e = 0;
         while (isspace((unsigned char)*val)) val++;
         if (strncmp(p, "key_", 4) == 0) { if (keys_bind(p, val)) keys_seen++; else log_line("settings", "line %d skipped (unknown key name or key): %s", n, p); continue; }
+        if (strcmp(p, "map_points_of_interest") == 0) { set_map_points(val); points_seen = true; continue; }
         if (!isdigit((unsigned char)*val) && *val != '-') { log_line("settings", "line %d skipped (not a number): %s", n, p); continue; }
         int v = atoi(val); bool ok = false;
         if (strcmp(p, "combat_backlog") == 0) has_backlog = true;
@@ -61,7 +76,41 @@ void settings_load()
     }
     fclose(f);
     if (!has_backlog) settings.hp_on_highlight = 1;   // a file from before the battle slice held a placeholder 0 for this; the real default is on
-    if (seen < (int)(sizeof entries / sizeof entries[0]) || keys_seen < keys_bind_count()) write_file(path); // a newer version's lines are added, values kept
+    if (seen < (int)(sizeof entries / sizeof entries[0]) || keys_seen < keys_bind_count() || !points_seen) write_file(path); // a newer version's lines are added, values kept
     std::string s; for (auto &en : entries) { char t[64]; _snprintf(t, sizeof t, "%s=%d ", en.name, *en.v); s += t; }
+    s += std::string("map_points_of_interest=") + settings.map_points;
     log_line("settings", "%s", s.c_str());
+}
+
+// ---- THE MAP'S MARKS FILE (owner design, 2026-12-04), Chronophone_marks.txt beside the library. A comment line,
+// then one line per mission seed, the latest first: "seed <seed> party <x>,<y> marks <x>,<y> <x>,<y>" (the game's
+// own column and row numbers, the centre row 0; "party -" when not known). The readers own the marks: the file is
+// read once when they load and written whenever they hand over new text. Only letters, digits, spaces, commas,
+// minus and underscore pass, either way, so the text the readers are handed can never break out of its quotes.
+static bool marks_char(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == ',' || c == '-' || c == '_'; }
+static std::string marks_path() { return std::string(g.own_dir) + "Chronophone_marks.txt"; }
+std::string marks_read()
+{
+    std::string out, line; FILE *f = fopen(marks_path().c_str(), "rb");
+    if (!f) return out;
+    int c;
+    auto flush = [&]() { if (!line.empty() && line[0] != '#') { std::string k; for (char ch : line) if (marks_char(ch)) k += ch; if (!k.empty()) { if (!out.empty()) out += "|"; out += k; } } line.clear(); };
+    while ((c = fgetc(f)) != EOF) { if (c == '\n') flush(); else if (c != '\r') line += (char)c; }
+    flush(); fclose(f);
+    return out;
+}
+void marks_write(const std::string &lines)
+{
+    std::string path = marks_path(), tmp = path + ".new";
+    FILE *f = fopen(tmp.c_str(), "wb");
+    if (!f) { log_line("FAULT", "the marks file could not be written: %s", tmp.c_str()); return; }
+    fprintf(f, "# %s: the mission map's marks, one line per mission seed, the latest first: seed, the party's node when last checked, the marked nodes (the game's column and row, the centre row 0). Written by the mod; never the game's saves.\n", TBA_NAME);
+    std::string cur;
+    for (size_t i = 0; i <= lines.size(); i++) {
+        char ch = i < lines.size() ? lines[i] : '|';
+        if (ch == '|') { if (!cur.empty()) fprintf(f, "%s\n", cur.c_str()); cur.clear(); }
+        else if (marks_char(ch)) cur += ch;
+    }
+    fclose(f);
+    if (!MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) log_line("FAULT", "the marks file could not be replaced: %s", path.c_str());
 }

@@ -218,6 +218,13 @@ static bool ends_sentence(const std::string &u)
 std::string compose(const std::vector<Part> &parts)
 {
     std::string u, pos; bool last_fragment = false;
+    // A picture beside a label that already names it (the skill details box draws each type's picture and then its
+    // name, SkillMenuMoreInfo.new lines 74 and 76; a skill row draws "PASSIVE" and the passive type's picture) is said
+    // once: an icon part whose word is the whole text of another part of the same utterance is left out (2026-12-04).
+    std::vector<std::string> said_words;
+    for (auto &p : parts)
+        if (p.type == "label" || p.type == "value" || p.type == "text" || p.type == "title" || p.type == "help" || p.type == "panel")
+            said_words.push_back(lower(clean_game_text(p.text, p.icons)));
     auto fragment = [&](const std::string &t) {
         if (t.empty()) return;
         if (u.empty()) u = t; else if (last_fragment && !ends_sentence(u)) u += ", " + t; else u += " " + t;
@@ -251,7 +258,8 @@ std::string compose(const std::vector<Part> &parts)
         else if (p.type == "icon") {                                                   // a meaningful picture in a box, by its image name
             std::string w = icon_word_from_image(p.text);
             if (w == "lock") w = "locked";
-            fragment(w);
+            bool named = false; for (auto &s : said_words) if (s == lower(w)) named = true;
+            if (!named) fragment(w);
         }
         else if (p.type == "state") fragment(p.text);                                  // the mod's own state word
         else fragment(clean_game_text(p.text, p.icons));                               // label, value
