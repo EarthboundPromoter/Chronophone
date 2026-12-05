@@ -505,7 +505,13 @@ tba_pvLabelLines = function(o) { var r = []; for (l in tba_gather(o, [], 0)) r.p
 // texts (Skill.getDescription, Skill.hx line 1012: description[0]; the level 2 and 3 texts are description[1] and [2]), so
 // level 1 has no words of its own: its line is "Level 1, reached".
 tba_skBoxes = function(st) { var r = []; var a = Reflect.field(st, "_skillMoreInfoChromes"); if (a != null) for (m in a) if (m != null) r.push(m); r; };
-tba_skShown = function(st) { var r = null; for (m in tba_skBoxes(st)) if (r == null && m.exists == true && tba_pvChainShown(m)) r = m; r; };
+// (2026-12-05, a player's report after 0.9.5) A skill that opens a sub-menu (the Pirate's Swordplay and Gunplay, the
+// Monk's Four Pillars) offers its sub-skills under Train on the skill's option menu, and each opens a details box of the
+// same class kept apart, in _subskillMoreInfoChromes (an ObjectMap keyed by the sub-skill), live 2026-12-05: Disarm's
+// box under Swordplay, "LV 2", "Also deals Stun damage", "LV 3", "Lasts 3 turns", its Level Up unavailable with the
+// help line "This skill is leveled up by training its parent skill." These boxes are read as the skill's own boxes are.
+tba_skSubBoxes = function(st) { var r = []; var a = Reflect.field(st, "_subskillMoreInfoChromes"); if (a != null) for (k in a.keys()) { var m = a.get(k); if (m != null) r.push(m); } r; };
+tba_skShown = function(st) { var r = null; for (m in tba_skBoxes(st)) if (r == null && m.exists == true && tba_pvChainShown(m)) r = m; if (r == null) for (m2 in tba_skSubBoxes(st)) if (r == null && m2.exists == true && tba_pvChainShown(m2)) r = m2; r; };
 // the hidden box of the row under the pointer (matched by the row's skill; failing that, by its place)
 tba_skRowBox = function(st) {
   var rows = Reflect.field(st, "_skillChromes"); var i = Reflect.field(st, "_pointerIndex"); var r = null;
@@ -680,19 +686,30 @@ tba_screens.set("SkillsMenuState", function(st) {
   }
   r;
 });
-// The focus line inside the details box. Entering its Level Up option: the skill and what the next level gives, in
-// place of the box's labels said as headings ("Level Up. Fire Blast, level 1 to 2: Also deals Stun damage."). Confirm:
-// the skill, the level and the book, the one the game highlighted when it was chosen (_handleBookSelection, line 271).
+// The focus line inside the details box, as a list of parts (empty for none). Entering its Level Up option: the level
+// lines, levels 2 and 3 each with "reached" or "not reached", in place of the box's labels said as headings ("Level Up.
+// Level 2: Also deals Stun damage, not reached. Level 3: Lasts 3 turns, not reached. Level up this skill."). (2026-12-05,
+// a player's report after 0.9.5: with only the next level said, a level already reached, or level 3 while at level 1,
+// could not be heard on entering, as it could before; and a sub-skill's box said none at all.) A skill that cannot be
+// trained keeps its name and level. Confirm: the skill, the level and the book, the one the game highlighted when it was
+// chosen (_handleBookSelection, line 271).
 tba_skFocusPart = function(st, c, entering) {
-  var r = null;
+  var r = [];
   if (st != null && tba_cn(st) == "SkillsMenuState") {
     var m = tba_skShown(st);
     if (m != null && c == Reflect.field(st, "confirmChrome")) {
       var bk = Reflect.field(m, "skillBookChrome"); var bn = "";
       if (bk != null) for (o in bk.optionList) if (bn == "" && Reflect.field(o, "highlighted") == true) bn = tba_trim(tba_lt(o));
-      r = tba_pvT(tba_skName(m) + " to level " + (tba_skLevel(m) + 1) + (bn == "" ? "" : ", using " + bn), "");
+      for (x in tba_pvT(tba_skName(m) + " to level " + (tba_skLevel(m) + 1) + (bn == "" ? "" : ", using " + bn), "")) r.push(x);
     }
-    else if (m != null && entering && Reflect.field(c, "parent") == m && c != Reflect.field(m, "skillBookChrome")) r = tba_skSummary(m);
+    else if (m != null && entering && Reflect.field(c, "parent") == m && c != Reflect.field(m, "skillBookChrome")) {
+      if (tba_skTrainable(m)) {
+        var l2 = Reflect.field(m, "level2BonusDescription"); var l3 = Reflect.field(m, "level3BonusDescription");
+        if (tba_has(l2)) for (x in tba_skLvLine(2, l2)) r.push(x);
+        if (tba_has(l3)) for (x in tba_skLvLine(3, l3)) r.push(x);
+      }
+      else for (x in tba_skSummary(m)) r.push(x);
+    }
   }
   r;
 };

@@ -18,7 +18,7 @@
 #include <vector>
 
 #define TBA_NAME "Chronophone"
-#define TBA_VERSION "0.9.5"
+#define TBA_VERSION "0.9.6"
 
 typedef void *value;
 typedef void *(*LoaderFn)(const char *);

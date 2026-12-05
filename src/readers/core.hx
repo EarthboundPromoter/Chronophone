@@ -834,6 +834,15 @@ tba_bldNext = function(st) {
   var up = nc == null ? null : Reflect.field(nc, "upgrade"); var ls = dc == null ? null : Reflect.field(dc, "upgradeLevels");
   if (nc != null && ls != null && ls.length > 0) {
     var inf = up != null && Reflect.field(up, "infinite") == true; var lv = nc.level == null ? 0 : nc.level;
+    // (2026-12-05, a player's report after 0.9.5: an upgrade's levels already bought were only in the panel review, so
+    // what they gave could not be heard on the row) each level owned, before the next: "Owned: Weight Bench, All heroes
+    // gain +5 base Power", in the shape of "Next:" without the cost
+    if (!inf) for (ok in 0...(lv < ls.length ? lv : ls.length)) {
+      var orow = ls[ok]; var osegs = [];
+      if (orow != null && tba_has(orow.name)) { var on = [tba_lt(orow.name), tba_li(orow.name)]; osegs.push(on); }
+      if (orow != null && tba_has(orow.desc)) { var od = [tba_bldNoStop(tba_lt(orow.desc)), tba_li(orow.desc)]; osegs.push(od); }
+      if (osegs.length > 0) { var oj = tba_joinIcons("Owned: ", osegs, ", "); var op = ["panel", oj[0], oj[1]]; r.push(op); }
+    }
     if (!inf && lv >= ls.length) { var fu = ["panel", "Fully upgraded.", ""]; r.push(fu); }
     else {
       var nx = inf ? ls[0] : ls[lv]; var segs = [];
@@ -1103,7 +1112,6 @@ tba_syncFocus = function(out, st) {
         var cur = tba_curWords(o);
         var pw = tba_uiOptionWord(st, c, o);      // Q7-UI: a picture-only option's word (the main menu's Discord button)
         rec.push("label"); rec.push(pw != "" ? pw : (tba_trim(text) == "" ? "empty" : tba_curText(cur, o, text))); rec.push(tba_li(o));   // a blank option is an empty slot
-        var skp = tba_skFocusPart(st, c, entering); if (skp != null) { rec.push(skp[0]); rec.push(skp[1]); rec.push(skp[2]); }      // (2026-12-04) the skill details box's Level Up and Confirm (panels.hx)
         tba_skAdopt = false;
         tba_confirmCover(rec, c);      // S36: whom a Confirm step's skill covers
         // a target's place in the formation, only with place_words on (owner ruling 3: the same as on the status screen)
@@ -1118,6 +1126,9 @@ tba_syncFocus = function(out, st) {
         if (umk != "") { rec.push("state"); rec.push(umk); rec.push(""); }
         if (td >= 1) for (rp in tba_rowPics(o)) { rec.push("state"); rec.push(rp); rec.push(""); }      // S34: the row's own marks
         var sow = tba_subOwner(c, text); if (sow != "") { rec.push("state"); rec.push(sow); rec.push(""); }      // S40: whose skill a sub-menu row is
+        // (2026-12-04) the skill details box's Level Up and Confirm (panels.hx); (2026-12-05) after the option's states,
+        // so a sub-skill's box says "Level Up, unavailable" before its level lines
+        for (skx in tba_skFocusPart(st, c, entering)) rec.push(skx);
         // a battle target: where the game shows no HP number, its name's colour is the health band
         var bs = Reg.getBattleState();
         if (td == 0 && tgt) { var h0 = tba_hitShort(tba_atSlot(c == bpl.enemyChrome ? bpl.team2 : bpl.team1, i)); if (h0 != "") { rec.push("state"); rec.push(tba_trim(h0)); rec.push(""); } }
