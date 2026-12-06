@@ -63,7 +63,7 @@ static void mode_begin()
     if (mode_on) return;
     if (!hold_ready()) { run_script("tba_brOn = false; 0"); return; }
     mode_on = true; walk_armed = false;
-    hold_begin(false); keys_branch_mode(true);
+    hold_begin(HOLD_BRANCH); keys_branch_mode(true);
     log_line("branch", "branch mode on");
 }
 static bool is_mode_key(int k) { return k == 'w' || k == '^' || k == '8' || k == '2' || k == '4' || k == '6' || k == '5' || k == '0'; }   // '^': the pad's left stick click, which is M on the map
@@ -105,6 +105,22 @@ static void walk_frame(const KeyDrain &kd)
     hold_keep_walk(); walk_armed = true;
 }
 static bool is_walk_key(int k) { return k == '8' || k == '2' || k == '4' || k == '6' || k == '5'; }
+// THE PANEL REVIEW ON CTRL AND THE ARROWS (owner, 2026-12-06, item 8; the setting panel_ctrl_arrows, off by default).
+// With the setting off nothing here runs: the panel lease is never taken, no arrow is ever marked, and input is as it
+// was. With it on, on every frame in which neither the pad's branch mode nor the map walk took the lease (so on the
+// mission map the walk keeps Ctrl and the arrows wherever it has them), the panel review's lease is begun or renewed,
+// after the walk's own check in the same frame. It lets go at once when a text field opens or the window loses the
+// keyboard, and if this update stops it runs out in a quarter of a second like the others. The lease itself answers
+// nothing: the hold answers only for an Up or Down arrow the listener marked as pressed with Ctrl (keys.cpp, at
+// keys_panel_kept), and the drain hands exactly those presses to the readers as "<" and ">", Home's and End's steps.
+static bool panel_armed;                              // the panel review's lease was taken this frame
+static void panel_frame(const KeyDrain &kd)
+{
+    if (!settings.panel_ctrl_arrows) return;
+    if (mode_on || walk_armed || !hold_ready()) { panel_armed = false; return; }   // another holder has the lease (it took it over), or there is no hold
+    if (kd.focus_lost || text_entry) { if (panel_armed) hold_drop_panel(); panel_armed = false; return; }
+    hold_keep_panel(); panel_armed = true;
+}
 
 static void handle_records(value arr)
 {
@@ -115,7 +131,7 @@ static void handle_records(value arr)
         std::string mode = hx_to_string(hx_array_i(rec, 0)), why = hx_to_string(hx_array_i(rec, 1));
         if (mode == "C") {                                  // a control record from the readers, not speech
             std::string a = m > 2 ? hx_to_string(hx_array_i(rec, 2)) : "", b = m > 3 ? hx_to_string(hx_array_i(rec, 3)) : "";
-            if (why == "textentry") text_entry = a == "1";
+            if (why == "textentry") { text_entry = a == "1"; if (text_entry && panel_armed) { hold_drop_panel(); panel_armed = false; } }   // (the panel review's lease lets go at once: a text field keeps every key)
             else if (why == "skillword") compose_set_skill_word(a, b);
             else if (why == "log") { log_line("readers", "%s", a.c_str()); if (mode_on && a.compare(0, 10, "sync error") == 0) mode_end("an error in the readers", true); }
             else if (why == "branch") { mode_ack = true; if (a == "1") mode_begin(); else if (a == "0") mode_end(b == "tail" ? "left by the player with select or cancel" : "left by the player with the mode's key", false, b == "tail"); }   // the readers' word on the branch mode: 1 entered, 0 left, ok still in it
@@ -123,7 +139,6 @@ static void handle_records(value arr)
             else if (why == "resync") pump_request_sync(atoi(a.c_str()));
             else if (why == "clip") { if (!keys_set_clipboard(a.c_str())) log_line("FAULT", "the clipboard could not be set"); }   // the seed key (Q7-KEYS): the text the game shows after "Seed:"
             else if (why == "marks") marks_write(a);       // the map's marks changed (map.hx, MARKS): the file beside the library, never the game's saves
-            else if (why == "battlespeed") speech_cap_on = atof(a.c_str()) > 1.01 ? 1 : 0;   // the backlog cap applies only above the game's normal battle speed
             else if (why == "burstnote") {   // a strike said, a number paired, a mismatch, an undrawn hit (readers, battle.hx STRIKES): noted in dev builds only
             }
             continue;
@@ -179,17 +194,20 @@ static bool load_readers(std::string &why, const std::string &only = std::string
     if (root_brok) *root_brok = fb; else root_brok = hx_root(fb);
     value fw = hx_eval_value("tba_brWhy");
     if (root_brwhy) *root_brwhy = fw; else root_brwhy = hx_root(fw);
-    { char cfg[400]; _snprintf(cfg, sizeof cfg, "tba_verbosity = %d; tba_hpOnHighlight = %s; tba_reportOrder = %d; tba_counterInReview = %s; tba_placeWords = %s; tba_sideWords = %s; tba_panelAuto = %s; tba_targetDetail = %d; tba_multiDetail = %d; 0", settings.combat_verbosity, settings.hp_on_highlight ? "true" : "false", settings.turn_order_reports, settings.class_counters ? "true" : "false", settings.place_words ? "true" : "false", settings.side_words ? "true" : "false", settings.panel_auto ? "true" : "false", settings.target_detail, settings.multi_target_detail); run_script(cfg); }   // the settings the readers follow
+    { char cfg[400]; _snprintf(cfg, sizeof cfg, "tba_verbosity = %d; tba_asDrawn = %s; tba_hpOnHighlight = %s; tba_reportOrder = %d; tba_counterInReview = %s; tba_placeWords = %s; tba_sideWords = %s; tba_panelAuto = %s; tba_targetDetail = %d; tba_multiDetail = %d; 0", settings.combat_verbosity, settings.combat_as_drawn && settings.combat_verbosity >= 2 ? "true" : "false", settings.hp_on_highlight ? "true" : "false", settings.turn_order_reports, settings.class_counters ? "true" : "false", settings.place_words ? "true" : "false", settings.side_words ? "true" : "false", settings.panel_auto ? "true" : "false", settings.target_detail, settings.multi_target_detail); run_script(cfg); }   // the settings the readers follow (combat_as_drawn: each number as the game draws it, at combat_verbosity 2 and 3 only)
     run_script(hold_ready() ? "tba_brAvail = true; 0" : "tba_brAvail = false; 0");   // the walk and the branch mode are offered only when the hold is fully placed
+    run_script(settings.map_walk_one_node ? "tba_mwOne = true; 0" : "tba_mwOne = false; 0");   // the walk's step: one node, or the run to the next fork (map.hx)
     // the map's points of interest (the settings file's kinds) and its marks (the marks file); both texts hold only
     // letters, digits, spaces, commas, minus, underscore and the "|" between lines (settings.cpp)
     run_script(std::string("tba_poiKinds = \"") + settings.map_points + "\"; tba_mkFile = \"" + marks_read() + "\"; tba_mkLoad(); 0");
     return true;
 }
 
+
 static void fail(const std::string &what)
 {
     g.failed = true;
+    hooks_roots_clear();      // (2026-12-06) the pump stops here for the session and hands nothing on, so nothing noted may stay held for the collector
     log_line("FAULT", "start-up failed: %s", what.c_str());
     speech_direct(std::string(TBA_NAME) + " cannot run on this version of the game: " + what + ". The mod will stay silent.", true);
 }
@@ -205,6 +223,7 @@ static void startup()
     if (!load_readers(why)) { fail("the readers script did not load (" + why + ")"); return; }
     // the self-check: every class and field name the readers need, checked by the readers themselves
     std::string missing = run_script("tba_selfcheck()");
+    hooks_roots_init();      // (2026-12-05) the collector's roots for the noted objects, made here on the game's thread before any hook can note
     std::string hooks_missing; bool hooks_ok = hooks_install(hooks_missing);
     bool keys_ok = keys_install();
     run_script(hold_ready() ? "tba_brAvail = true; 0" : "tba_brAvail = false; 0");
@@ -241,6 +260,7 @@ void pump_tick()
     bool walk_live = hold_armed();                    // the walk's lease as the game found it this frame: was a Ctrl and arrow press kept from the game?
     mode_frame(kd);                                   // the branch mode: its checks, then the hold's lease for this frame
     walk_frame(kd);                                   // the walk on Ctrl: its check, then its lease for the next frame
+    panel_frame(kd);                                  // the panel review on Ctrl and the arrows (setting panel_ctrl_arrows): its lease wherever the walk's is not
     if (kd.cancel) run_script("tba_cancelSeen = 3; 0");     // the next looks know a cancel was pressed (the battle status screen says "back to" its fighter)
     // EDGE REPEAT (owner ruling, 2026-12-03): the directions whose fresh press the game read this frame through a
     // just-pressed question (hooks.cpp, hold_query), for this frame's look (core.hx, tba_navRead). A question the hold
@@ -255,12 +275,21 @@ void pump_tick()
     long flags = hooks_take_flags();
     if (flags) pump_request_sync(2);
     static std::vector<ObjNote> s_objs; static std::vector<int> s_keys; static std::vector<ArgNote> s_args;
-    hooks_take_objects(s_objs); hooks_take_arg_notes(s_args); s_keys.clear();
+    hooks_take_notes(s_objs, s_args); s_keys.clear();
     for (int a : kd.actions) if (a >= ACT_READER_KEY) {
         int k = a - ACT_READER_KEY;
         if (!mode_on && is_walk_key(k) && !walk_live) continue;   // a walk key the hold did not keep from the game (off the map, a menu in front): the game had it, the walk does not move
         s_keys.push_back(k);
     }
+    // (2026-12-05) the roots that held this frame's noted objects for the collector (hooks.cpp, THE NOTES' ROOTS) are
+    // let go once the readers' list holds every object, before the readers run, so a note their own calls cause keeps
+    // its root; if the list is never made, they are let go after
+    static bool s_released; s_released = false;
+    auto release_notes = []() {
+        for (auto &o : s_objs) hooks_release_root(o.root);
+        for (auto &a : s_args) { hooks_release_root(a.root[0]); hooks_release_root(a.root[1]); }
+        s_released = true;
+    };
     if (!s_objs.empty() || !s_keys.empty() || !s_args.empty()) {
         // the objects the battle hooks noted this frame go to the readers first, in order; then the readers' own keys
         std::string ex2 = hx_guard([](void *) {
@@ -270,17 +299,21 @@ void pump_tick()
                 auto push_arg = [&](const ArgNote &a) {
                     value rec = hx_array_new();
                     hx_array_push(rec, hx_str(hooks_arg_tag(a.idx))); hx_array_push(rec, hx_str(a.text));
-                    hx_array_push(rec, (value)a.obj[0]); hx_array_push(rec, (value)a.obj[1]);
+                    hx_array_push(rec, hooks_note_value(a.obj[0], a.root[0])); hx_array_push(rec, hooks_note_value(a.obj[1], a.root[1]));
                     hx_array_push(arr, hx_int(HOOK_ARGS)); hx_array_push(arr, rec);
                 };
                 for (size_t oi = 0; oi < s_objs.size(); oi++) {
                     while (ai < s_args.size() && s_args[ai].seq <= (long)oi) push_arg(s_args[ai++]);
-                    hx_array_push(arr, hx_int(s_objs[oi].id)); hx_array_push(arr, (value)s_objs[oi].obj);
+                    hx_array_push(arr, hx_int(s_objs[oi].id)); hx_array_push(arr, hooks_note_value(s_objs[oi].obj, s_objs[oi].root));
                 }
                 while (ai < s_args.size()) push_arg(s_args[ai++]);
+                for (auto &o : s_objs) hooks_release_root(o.root);
+                for (auto &a : s_args) { hooks_release_root(a.root[0]); hooks_release_root(a.root[1]); }
+                s_released = true;
                 hx_call1(*root_events, arr);
             }
         }, 0);
+        if (!s_released) release_notes();
         if (!ex2.empty()) { static int n2; if (n2++ < 20) log_line("FAULT", "the readers raised an exception on a battle event at frame %ld: %s", g.frames, ex2.c_str()); mode_end("an error in the readers", true); }
         // each key on its own, so that one key's error cannot take another with it; a branch-mode key must be
         // acknowledged by the readers (a "branch" control record), or the mode ends

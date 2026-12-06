@@ -230,6 +230,10 @@ std::string compose(const std::vector<Part> &parts)
         if (u.empty()) u = t; else if (last_fragment && !ends_sentence(u)) u += ", " + t; else u += " " + t;
         last_fragment = true;
     };
+    // (2026-12-06) whether the utterance ends in the full stop the composer itself put after a "lead" part, which the
+    // state words right after it take back: "Leon's turn continues, no honor" (it had been "Leon's turn continues. no
+    // honor", heard). Any other part after a lead starts after the stop, as after a word: "Iana's turn. HP 596/596".
+    bool lead_stop = false;
     auto sentence = [&](const std::string &t) {
         if (t.empty()) return;
         if (!u.empty()) { if (!ends_sentence(u)) u += "."; u += " "; }
@@ -237,6 +241,15 @@ std::string compose(const std::vector<Part> &parts)
         last_fragment = false;
     };
     for (auto &p : parts) {
+        bool after_lead = lead_stop; lead_stop = false;
+        if (p.type == "lead") {                     // the mod's own sentence whose state words follow it after a comma (the turn line)
+            if (p.text.empty()) continue;
+            bool own = !p.text.empty() && ends_sentence(p.text);
+            sentence(p.text);
+            lead_stop = !own && !u.empty() && u.back() == '.';
+            continue;
+        }
+        if (after_lead && p.type == "state" && !p.text.empty()) { u.pop_back(); u += ", " + p.text; last_fragment = true; continue; }
         if (p.type == "pos") {                      // "n,m": always trails
             if (!settings.positions) continue;
             size_t c = p.text.find(','); if (c == std::string::npos) continue;

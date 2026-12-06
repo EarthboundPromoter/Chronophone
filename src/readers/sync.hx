@@ -7,12 +7,13 @@
 // "tba ok", so the library can tell that it ran to its end.
 
 // ---- the readers' own keys (Q7-KEYS, owner rulings of 2026-12-01: a key must earn its place). The library hands
-// each key's internal letter, whatever key the player bound: "i" instability; "t" the turn order; "A" to "F" the
+// each key's internal letter, whatever key the player bound: "i" instability; "t" and "T" the turn order's next entry
+// and the one before (T and Shift+T, 2026-12-06), "O" the whole turn order in one line (Ctrl+Shift+T); "A" to "F" the
 // quick check of places 1 to 6 (allies in battle, the hero faces on the map), "G" to "L" the enemies' places;
 // "e" Encyclopedias, "$" Particles; "s" the seed (Ctrl+C on the map); "p", "n", "m" the dialogue history; "8", "2",
 // "4", "6", "5" the map walk (Ctrl and up, down, left, right, Enter; in the pad's branch mode its d-pad and A, with
 // "0" its B); "<", ">", "{", "}" the panel review. The pad (owner's scheme, 2026-12-02) sends "<" and ">" for its
-// right stick and triggers, and "^" for its left stick click: the turn order in battle, the branch mode on and off
+// right stick and triggers, and "^" for its left stick click: the whole turn order in battle, the branch mode on and off
 // on the mission map, nothing elsewhere. (The keyboard's M toggle was taken out, 2026-12-02: Ctrl is the walk.)
 // The map's overview keys (owner design, 2026-12-04; map.hx): "r" the route summary (Ctrl+R), "," and "." the points
 // of interest (comma and period, and the pad's right stick left and right), "/" a mark (slash), "?" every mark
@@ -51,7 +52,8 @@ tba_key = function(k) {
   else if (k == "p" || k == "n" || k == "m") r = tba_dhKey(k);
   else if (k == "8" || k == "2" || k == "4" || k == "6" || k == "5" || k == "0") r = tba_brOn ? tba_brKey(k) : tba_mwKey(k);      // the map walk: the pad's branch mode, or Ctrl and the arrows
   else if (k == "<" || k == ">" || k == "{" || k == "}") r = tba_prKey(fst, k);
-  else if (k == "t" || (k == "^" && inBattle)) r = inBattle ? tba_orderLine(b) : [["I", "key", "word", "No turn order here", ""]];
+  else if (k == "t" || k == "T") r = inBattle ? tba_turnStep(b, k == "t") : [["I", "key", "word", "No turn order here", ""]];      // the turn order, a step at a time (review.hx)
+  else if (k == "O" || (k == "^" && inBattle)) r = inBattle ? tba_orderLine(b) : [["I", "key", "word", "No turn order here", ""]];   // the whole order in one line
   else if (k == "^" && onMap) r = tba_brKey("w");      // the pad's left stick click on the map: the branch mode on and off (elsewhere outside battle it says nothing)
   else if (k == "e" || k == "$") r = tba_counterKey(k == "e");
   else if (k == "s") r = onMap ? tba_seedKey(fst) : [["I", "key", "word", "No seed here", ""]];
@@ -60,7 +62,7 @@ tba_key = function(k) {
   else if (qe >= 0 && k.length == 1) r = inBattle ? tba_quickLine(b, 2, qe + 1) : [["I", "key", "word", "No enemies here", ""]];
   r;
 };
-tba_verbosity = 2; tba_hpOnHighlight = true; tba_speedSent = -1; tba_readPending = false; tba_panelAuto = true;
+tba_verbosity = 2; tba_asDrawn = false; tba_hpOnHighlight = true; tba_readPending = false; tba_panelAuto = true;      // (tba_asDrawn: the setting combat_as_drawn at combat_verbosity 2 and 3, each number as the game draws it; 2026-12-06)
 
 // Raw text tokens the game sometimes leaves in a skill's short text or effect text (TOKEN_INVENTORY.md): never
 // spoken as "OWNER dot NAME". The acting hero's name for OWNER.NAME; neutral words for the rest (default chosen

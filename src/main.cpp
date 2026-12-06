@@ -14,8 +14,8 @@ typedef void *(*PrimeFn)(const char *);
 static void load_real()
 {
     if (g.real) return;
-    std::string p = std::string(g.game_dir) + "lime.ndll";
-    g.real = LoadLibraryA(p.c_str());
+    std::wstring p = std::wstring(g.game_dirw) + L"lime.ndll";   // wide: a game folder outside the system code page works (review B10)
+    g.real = LoadLibraryW(p.c_str());
 }
 
 // ---- the Lime function list check (fail loudly on updates) ----
@@ -49,6 +49,7 @@ static void my_flip(value window)
     InterlockedIncrement(&g.frames);
     __try { pump_tick(); }
     __except (EXCEPTION_EXECUTE_HANDLER) { static int said; if (!said++) log_line("FAULT", "the pump faulted (code %lx) at frame %ld", GetExceptionCode(), g.frames); }
+    log_frame_end();                              // the frame's log lines go to the file in one write
     real_flip(window);
 }
 
@@ -121,11 +122,16 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID)
     if (why == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(h);
         g.self = h;
-        GetModuleFileNameA(h, g.own_dir, MAX_PATH);
-        char *s = strrchr(g.own_dir, '\\'); if (s) s[1] = 0;
-        GetModuleFileNameA(NULL, g.game_dir, MAX_PATH);
-        s = strrchr(g.game_dir, '\\'); if (s) s[1] = 0;
+        // the two folders by their wide names (review B10: an ANSI name breaks outside the system code page), and in UTF-8
+        GetModuleFileNameW(h, g.own_dirw, MAX_PATH);
+        wchar_t *s = wcsrchr(g.own_dirw, L'\\'); if (s) s[1] = 0;
+        GetModuleFileNameW(NULL, g.game_dirw, MAX_PATH);
+        s = wcsrchr(g.game_dirw, L'\\'); if (s) s[1] = 0;
+        WideCharToMultiByte(CP_UTF8, 0, g.own_dirw, -1, g.own_dir, sizeof g.own_dir, 0, 0);
+        WideCharToMultiByte(CP_UTF8, 0, g.game_dirw, -1, g.game_dir, sizeof g.game_dir, 0, 0);
         g.base = (unsigned char *)GetModuleHandleA(NULL);
+    } else if (why == DLL_PROCESS_DETACH) {
+        log_exit();                                    // the game is closing: the log's held lines, and its closing line
     }
     return TRUE;
 }

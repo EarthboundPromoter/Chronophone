@@ -8,7 +8,7 @@
 tba_bx_necroBase = function(d, t) {
   var ty = Std.string(d.type); var v = Std.string(Math.round(d.value)); var who = tba_name(t); var r = "";
   if (ty == "MP") r = who + " loses " + (StringTools.startsWith(v, "-") ? v.substr(1) : v) + " MP";
-  else r = who + " takes " + v + (ty == "Physical" ? "" : " " + ty) + (d.didCrit == true ? ", critical hit" : "");
+  else r = who + " takes " + v + (ty == "Physical" ? "" : " " + ty) + (d.didCrit == true ? ", crit" : "");      // ("crit": owner, 2026-12-06)
   r;
 };
 

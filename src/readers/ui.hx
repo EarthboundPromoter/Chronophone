@@ -89,6 +89,8 @@ tba_uiEmpty = function(d) {
 // _selectedReserveIndex is set, the face under the pointer is said by its hero: name and class (what the face shows),
 // "skill points to spend" when the face draws the mark (as All Heroes does), the word "reserve" (the row has no
 // title of its own; the word is the mod's, kept by the owner on 2026-12-03), and the face's place in the row.
+// (2026-12-06: the face's mark is a picture with no count drawn in it, FaceIcon.new L83 to L91, "skill_point_tiny.png",
+// unlike the badge on a hero card or in All Heroes, so it keeps its words and no number is said.)
 tba_uiReserveFace = function(st) {
   var r = null; var ri = Reflect.field(st, "_selectedReserveIndex"); var rc = Reflect.field(st, "reserveChromes");
   var f = (ri == null || rc == null) ? null : rc.get(ri);
@@ -114,9 +116,49 @@ tba_uiCardPlace = function(d, idx, cards) {
   if (d != null && d[0] != null && idx != null && n > 0 && d.length < 7) r = [d[0], d[1], idx, n, d[4]];
   r;
 };
+// FRONT AND BACK (owner, 2026-12-06, promised to a player): the formation's two columns are the front (places 1 to 3,
+// drawn on the left of the party menu) and the back (places 4 to 6, on the right): PartyMenuGroup.setDefaultPosition
+// L338 to L353 puts a place below 3 in the left column and the rest in the right one, top to bottom, the same places
+// the battle's place words call front and back. Said always, whatever place_words says (that setting is the battle's,
+// owner ruling 3), in two places only: the party menu's Formation step (here) and the map's 1 to 6 (map.hx
+// tba_faceWords). A hero's column from its place in the party; "" for a hero with no place there (a reserve hero).
+tba_frontBack = function(ch) {
+  var p = ch == null ? null : Reflect.field(ch, "partyPosition"); var mem = Reg.party == null ? null : Reflect.field(Reg.party, "members");
+  var r = (p == null || p < 0 || p > 5 || mem == null || mem.indexOf(ch) < 0) ? "" : (p < 3 ? "front" : "back");
+  r;
+};
+// the party menu's Formation step (_selectedMenuOption "formation": set when Formation is chosen, PartyMenuState
+// .update L316, cleared by _resetInterface L380 to L384), both "Select the hero you want to reposition." and "Select the
+// hero's new position.": a hero card says its column after the hero's name and class ("Wensho, Monk, front, HP ...,
+// 1 of 6"), an empty place after "empty" ("empty, back, 5 of 6"). The column is the card's place, so an empty one has
+// one too. Reserve faces stay "reserve".
+// (owner, in play, 2026-12-06: "Front and back don't show up in formation.") _selectedMenuOption is the chosen option
+// object, not its name: PartyMenuState.update (out\PartyMenuState.c, L316 region) compares a string field of it
+// (offset 0x78) with "formation". The field's name is not recovered, so an option is taken to be "formation" when any
+// of its fields holds that word (only looked at on the party menu, a handful of fields).
+tba_uiOptIs = function(o, id) {
+  var r = o == id;
+  if (!r && o != null) for (f in ["id", "name", "key", "value", "data", "type", "action", "tag"]) if (!r && Reflect.field(o, f) == id) r = true;
+  if (!r && o != null) { var fs = null; try { fs = Reflect.fields(o); } catch (e:Dynamic) { fs = null; } if (fs != null) for (f in fs) if (!r && Reflect.field(o, f) == id) r = true; }
+  r;
+};
+tba_uiFormation = function(st, d) {
+  var r = d; var i = Reflect.field(st, "_selectedCharacterIndex");
+  if (d != null && d[0] != null && tba_uiOptIs(Reflect.field(st, "_selectedMenuOption"), "formation") && i != null && i >= 0 && i < 6) {
+    var parts = []; var w = ["state", i < 3 ? "front" : "back", ""];
+    if (d.length > 6 && d[6] != null) { for (x in d[6]) parts.push(x); }
+    else tba_boxParts(parts, d[0]);
+    if (parts.length > 0) {
+      var at = parts.length > 6 ? 6 : parts.length;      // after the name and class, the card's first two lines
+      var out = parts.slice(0, at).concat(w).concat(parts.slice(at));
+      r = [d[0], d[1], d[2], d[3], d[4], d.length > 5 ? d[5] : null, out, null, out.join("|") + "|" + d[2] + "|" + d[3]];
+    }
+  }
+  r;
+};
 tba_screens.set("PartyMenuState", function(st) {
   var rf = tba_uiReserveFace(st);
-  rf != null ? rf : tba_uiEmpty(tba_uiCardPlace(tba_pointed(st), Reflect.field(st, "_selectedCharacterIndex"), Reflect.field(st, "characterChromes")));
+  rf != null ? rf : tba_uiFormation(st, tba_uiEmpty(tba_uiCardPlace(tba_pointed(st), Reflect.field(st, "_selectedCharacterIndex"), Reflect.field(st, "characterChromes"))));
 });
 // The party and reserve screens before a mission: the same cards, so the same number, and an empty place is said
 // "empty" as on the party menu (it said nothing: an earned reserve place with no hero, and the place the pointer goes

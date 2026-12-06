@@ -241,8 +241,13 @@ tba_mapFaces = function(st) {
   r.sort(function(p, q) { p.y < q.y - 4 ? -1 : (p.y > q.y + 4 ? 1 : (p.x < q.x ? -1 : (p.x > q.x ? 1 : 0))); });      // as drawn: top to bottom, then left to right
   r;
 };
-tba_faceWords = function(f) {
+// place: the hero's column in the formation after the name, "front" or "back" (ui.hx tba_frontBack; owner, 2026-12-06:
+// always on the map's 1 to 6, not in the panel's list of heroes). The skill point mark is a picture with no count drawn
+// in it (FaceIcon.new L83 to L91, "skill_point_tiny.png"), so no number is said for it.
+tba_faceWords = function(f) { tba_faceWordsP(f, false); };
+tba_faceWordsP = function(f, place) {
   var t = tba_name(f.character);
+  var fb = place ? tba_frontBack(f.character) : ""; if (fb != "") t += ", " + fb;
   if (f.bg != null && f.bg.animation != null && f.bg.animation.name != null) t += ", health " + Std.string(f.bg.animation.name);
   if (f.stbar != null && tba_shown(f.stbar)) { var pc = Math.round(f.stbar.percent); t += ", stamina " + (pc >= 100 ? "full" : (pc <= 0 ? "empty" : pc + " percent")); }
   if (f.skillPointIcon != null && tba_shown(f.skillPointIcon)) t += ", skill point";
@@ -250,10 +255,11 @@ tba_faceWords = function(f) {
 };
 tba_mapHeroes = function(st) { var w = []; for (f in tba_mapFaces(st)) w.push(tba_faceWords(f)); w; };
 // Q7-KEYS: 1 to 6 on the map, one face as a short composed glance (owner ruling, about 12:05): "Zeke, health green,
-// stamina full, skill point"; a place with no face is "empty"
+// stamina full, skill point"; a place with no face is "empty". Since 2026-12-06 with the hero's column after the name:
+// "Zeke, front, health green, stamina full, skill point".
 tba_mapFaceLine = function(st, n) {
   var fs = tba_mapFaces(st);
-  var out = [["I", "review", "label", n <= fs.length ? tba_faceWords(fs[n - 1]) : "empty", ""]]; out;
+  var out = [["I", "review", "label", n <= fs.length ? tba_faceWordsP(fs[n - 1], true) : "empty", ""]]; out;
 };
 // the text the map screen shows after "Seed:" (MapState.create makes that label on every map screen: "Seed: " and
 // the seed, or "null"), or "" when none is shown
@@ -310,10 +316,18 @@ tba_mapSorted = function(list) {
 //     the nearest parents the party can reach, to the first fork branch or the party's node.
 //   - Ctrl+Enter: the game's cursor onto the walk's node, by the game's own routines; the game's cursor line then
 //     says it. The walk keeps its history.
+//   - ONE NODE AT A TIME (the setting map_walk_one_node, owner, 2026-12-06, for a player's request; off by default, the
+//     run above): Ctrl+Right one node on, naming it ("Battle 2 4"; "Boss 22 4, exit, End of map" on the last one); at
+//     a fork onto the default branch, as the run does ("Fork, 3 ways: Battle 5 2, 1 of 3"); "End of map" where nothing
+//     leads on. Ctrl+Left one node back the way the walk came: a fork branch is said as one ("Fork, 3 ways: ..."), the
+//     walk's start as "Start, ...", any other node by its words; with nothing behind it, back to the nearest parent
+//     the party can reach, as the run does. Ctrl+Up, Ctrl+Down and Ctrl+Enter are the same either way. The pad's branch
+//     mode follows the same setting.
 // tba_mwPath holds the walk's nodes in order, the last being where it stands. tba_mwRooted says whether the first
 // is the walk's start (false: it is the fork before a branch found by stepping back past the start). tba_mwWalked
 // says whether the walk has moved since it last started (the route summary then counts from the walk's node).
 tba_mwPath = []; tba_mwRooted = true; tba_mwState = null; tba_mwParty = null; tba_mwPX = -999; tba_mwPY = -999; tba_mwStale = true; tba_mwMoved = false; tba_mwWalked = false;
+tba_mwOne = false;      // the setting map_walk_one_node; the library sets it after loading (Chronophone.ini)
 // every node the party can still reach, by its place ("x,y"): the party's node and every node its lines lead to
 tba_mwReach = function(em) {
   var seen = new haxe.ds.StringMap(); var cur = em.getCurrentEncounter(); var todo = [];
@@ -389,6 +403,22 @@ tba_mwForkWords = function(w, st, i) {
   w.push("Fork, " + kids.length + " ways:"); tba_mwWords(w, st, b, true); w.push((kids.indexOf(b) + 1) + " of " + kids.length);
   0;
 };
+// Ctrl+Left with map_walk_one_node: one node back the way the walk came; with nothing behind it, the nearest parent
+// the party can reach (tba_mwBack), as the run's step back does. The node it lands on is said as the run says it: the
+// walk's start "Start, Party is here 3 4", a fork branch "Fork, 3 ways: Battle 5 2, 1 of 3" (so Ctrl+Up and Ctrl+Down
+// work there), any other node by its words, "Battle 2 4". At the party's node it stays and says "Start" again.
+tba_mwOneBack = function(st, w) {
+  var em = st.encounterMap; var cur = em.getCurrentEncounter(); var last = tba_mwPath.length - 1; var n = tba_mwPath[last];
+  if (last > 0) tba_mwPath = tba_mwPath.slice(0, last);
+  else if (n != cur) { var y = tba_mwBack(n, tba_mwReach(em)); tba_mwPath = [y == null ? cur : y]; tba_mwRooted = false; }
+  var m = tba_mwPath.length - 1; var e = tba_mwPath[m];
+  // a node reached with nothing behind it that is one branch of a fork: the fork is put behind it
+  if (m == 0 && e != cur && !tba_mwRooted) { var z = tba_mwBack(e, tba_mwReach(em)); if (z != null && tba_mwKids(z).length >= 2) { tba_mwPath = [z, e]; m = 1; } }
+  if (m == 0 && (tba_mwRooted || e == cur)) { tba_mwRooted = true; w.push("Start"); tba_mwWords(w, st, e, true); }
+  else if (m >= 1 && tba_mwKids(tba_mwPath[m - 1]).length >= 2) tba_mwForkWords(w, st, m);
+  else tba_mwWords(w, st, e, true);
+  0;
+};
 // one walk key: "6" forward, "4" back, "8" the branch above, "2" the branch below, "5" the game's cursor onto the
 // walk's node. Moves the walk and gives the words to say (fragments: the composer joins them with commas).
 // tba_mwMoved says whether "5" moved the game's cursor.
@@ -398,6 +428,11 @@ tba_mwStep = function(st, k) {
   if (k == "6") {
     var kids = tba_mwKids(n);
     if (kids.length == 0) w.push("End of map");
+    else if (tba_mwOne) {
+      // one node on (map_walk_one_node): the one node the line leads to, or at a fork its default branch
+      if (kids.length == 1) { n = kids[0]; tba_mwPath.push(n); tba_mwWords(w, st, n, true); if (tba_mwKids(n).length == 0) w.push("End of map"); }
+      else { var b1 = tba_mwDefault(kids, n, tba_mwDy(st, last)); tba_mwPath.push(b1); tba_mwForkWords(w, st, tba_mwPath.length - 1); }
+    }
     else {
       while (kids.length == 1) { n = kids[0]; tba_mwPath.push(n); kids = tba_mwKids(n); tba_mwWords(w, st, n, kids.length == 0); }
       if (kids.length == 0) w.push("End of map");
@@ -407,6 +442,7 @@ tba_mwStep = function(st, k) {
       }
     }
   }
+  else if (k == "4" && tba_mwOne) tba_mwOneBack(st, w);
   else if (k == "8" || k == "2") {
     var sb = last > 0 ? tba_mwKids(tba_mwPath[last - 1]) : [];
     if (sb.length < 2 || sb.indexOf(n) < 0) w.push("No fork");

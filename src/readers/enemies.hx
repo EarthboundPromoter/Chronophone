@@ -46,7 +46,11 @@ tba_enRewordResist = function(out, b) {
     for (c in tba_fighters(b)) if (!done) {
       var nm = tba_name(c);
       if (t == nm + ": Resist") { done = true; var n = tba_enResistOf(c); if (n > 0) rec[3] = nm + ": " + tba_enResistWords(n); }
-      else if (t == nm + ": resisted") { done = true; var n2 = tba_enResistOf(c); rec[3] = t + tba_recentCause(c, true) + (n2 > 0 ? ", " + tba_enResistWords(n2) : ""); }
+      // (2026-12-06, review B4: the skill just announced is named only when this fighter was that action's target or one
+      // its records landed on, tba_actTouched; a resist elsewhere in that moment has no cause the mod is sure of, so
+      // none: "Leon: resisted, Split Arrow, Resist x3." in the middle of Iana's Split Arrow on the blobs is now "Leon:
+      // resisted, Resist x3.")
+      else if (t == nm + ": resisted") { done = true; var n2 = tba_enResistOf(c); rec[3] = t + (tba_actTouched(c) ? tba_recentCause(c, true) : "") + (n2 > 0 ? ", " + tba_enResistWords(n2) : ""); }
       if (done && tba_enTrace != null) tba_enTrace.push("S26 " + t + " -> " + Std.string(rec[3]));
     }
   }

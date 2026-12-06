@@ -365,7 +365,9 @@ tba_screens.set("QuestState", function(st) {
 });
 // All Heroes (the Inn): rows of hero figures with no words. A hero not yet rescued is drawn as a black
 // silhouette and is said as "locked hero"; a rescued one by name and class (what the figure shows), with the
-// skill point mark when the game draws it beside the figure and "all skills maxed" for the star.
+// skill point mark when the game draws it beside the figure and "all skills maxed" for the star. The mark is the
+// skill point badge with its count drawn inside it (CharacterList.new L477, a SkillPointIcon; L478 hides it at 0), so
+// the count is said: "3 skill points" (2026-12-06, a player's report; it said "skill points to spend").
 tba_screens.set("timegame.city.CharacterListState", function(st) {
   var t = st.selectedChrome; var r = null;
   if (t != null && t.characters != null && t.selectedOption != null && t.selectedOption >= 0 && t.selectedOption < t.characters.length) {
@@ -374,9 +376,9 @@ tba_screens.set("timegame.city.CharacterListState", function(st) {
     else {
       parts.push("label"); parts.push(Std.string(c.name)); parts.push("");
       var cdef = c.characterDefinition(); parts.push("label"); parts.push(cdef != null && Reflect.field(cdef, "className") != null ? Std.string(cdef.className) : c.getClassName()); parts.push("");
-      var mark = false;
-      if (t.skillPointIcons != null && s != null) for (sp in t.skillPointIcons) if (sp != null && sp.visible && sp.exists && Math.abs(sp.x - s.x) < 60 && Math.abs(sp.y - s.y) < 60) mark = true;
-      if (mark) { parts.push("state"); parts.push("skill points to spend"); parts.push(""); }
+      var mark = null;
+      if (t.skillPointIcons != null && s != null) for (sp in t.skillPointIcons) if (mark == null && sp != null && sp.visible && sp.exists && Math.abs(sp.x - s.x) < 60 && Math.abs(sp.y - s.y) < 60) mark = sp;
+      if (mark != null) { parts.push("state"); parts.push(tba_spWords(mark, false)); parts.push(""); }
       if (c.areSkillsMaxed() == true) { parts.push("state"); parts.push("all skills maxed"); parts.push(""); }
       var qw = tba_uiHeroQuests(t, s); if (qw != "") { parts.push("state"); parts.push(qw); parts.push(""); }      // Q7-UI: the quest circles beside the figure
     }
@@ -518,11 +520,19 @@ tba_dhKey = function(k) {
 // Battle Log. The game draws the whole list at once, so it is said with the message. The description belongs to
 // the highlighted item and is said after it, as its help line (tba_gainHelp), not as dialogue.
 tba_gainOf = function(c) { var p = Reflect.field(c, "parent"); (p != null && tba_cn(p) == "timegame.ui.ItemDialog") ? p : null; };
-// the vending machines (town and mission) are built the same way: a list, and a box describing the highlighted row
+// the vending machines (town and mission) are built the same way: a list, and a box describing the highlighted row.
+// So is a relic gain (RelicDialog.new L22 to L49: relicTextDialog "You receive the following relics.", the list
+// relicDialog, the box relicDescDialog that _onRelicDialogHighlight L63 to L65 fills for the highlighted relic, and
+// Continue): its description was said as dialogue before the relic's name ("Increases Focus and Toughness by +5 and
+// +15%." then "Hades Gem, 2 of 3", heard in play 2026-12-05); now the name comes first and the description after it,
+// as an item's (2026-12-06).
 tba_descOf = function(c) {
   var p = Reflect.field(c, "parent"); var n = p == null ? "" : tba_cn(p);
-  (n == "timegame.ui.ItemDialog" || n == "timegame.city.CityVendorDialog" || n == "timegame.encounters.states.VendorDialog") ? p : null;
+  (n == "timegame.ui.ItemDialog" || n == "timegame.city.CityVendorDialog" || n == "timegame.encounters.states.VendorDialog" || n == "timegame.ui.RelicDialog") ? p : null;
 };
+// of such a widget: the box describing the highlighted row, and the list
+tba_descBox = function(g) { var r = null; if (g != null) { r = Reflect.field(g, "itemDescDialog"); if (r == null) r = Reflect.field(g, "relicDescDialog"); } r; };
+tba_descList = function(g) { var r = null; if (g != null) { r = Reflect.field(g, "itemDialog"); if (r == null) r = Reflect.field(g, "relicDialog"); } r; };
 // A price or cost is drawn as a number with the currency's picture beside it ("60" and the particle picture; "Restock
 // 25" and the picture). The picture has no words, so its word follows the number it stands beside.
 tba_curWords = function(o) {
@@ -547,9 +557,18 @@ tba_curWords = function(o) {
 // a label's text with the currency word after it, when its picture stands beside it
 tba_curText = function(cur, l, t) { var k = cur[0].indexOf(l); var w = k >= 0 ? cur[1][k] : ""; if (w == "skill point" && tba_trim(t) != "1") w = "skill points"; k >= 0 ? StringTools.rtrim(t) + " " + w : t; };
 tba_gainHelp = function(rec, c) {
-  var g = tba_descOf(c);
-  if (g != null && c == g.itemDialog && g.itemDescDialog != null && tba_has(g.itemDescDialog.dialogText)) { rec.push("panel"); rec.push(tba_lt(g.itemDescDialog.dialogText)); rec.push(tba_li(g.itemDescDialog.dialogText)); }   // the item's description box: setting panel_auto
+  var g = tba_descOf(c); var dd = tba_descBox(g);
+  if (g != null && c == tba_descList(g) && dd != null && tba_has(dd.dialogText)) { rec.push("panel"); rec.push(tba_lt(dd.dialogText)); rec.push(tba_li(dd.dialogText)); }   // the item's description box: setting panel_auto
   0;
+};
+// the skill point badge (SkillPointIcon: the picture with the count drawn inside it, SkillPointIcon.updateCounter L27
+// to L35) as words, with the count it draws: "1 skill point", "3 skill points"; spend (the panel review's form) adds
+// "to spend". With no count drawn, "skill points to spend". (2026-12-06, a player's report: the count, wherever the
+// game draws the badge with its number.)
+tba_spWords = function(sp, spend) {
+  var g = tba_gather(sp, [], 0); var nn = g.length > 0 ? tba_trim(tba_lt(g[0])) : "";
+  var r = nn == "" ? "skill points to spend" : nn + (nn == "1" ? " skill point" : " skill points") + (spend ? " to spend" : "");
+  r;
 };
 tba_tutKeys = function(t) {
   // the game's speed tutorial names keys the game does not use ("L1 or L2", "+ or -"): owner ruling, the real bindings
@@ -561,7 +580,7 @@ tba_syncDialogs = function(out) {
     var page = tba_lt(c.dialogText);
     var at = tba_dlgObjs.indexOf(c);
     var gain = tba_gainOf(c); var dsc = tba_descOf(c);
-    var isDesc = dsc != null && c == dsc.itemDescDialog;      // said with the highlighted item (tba_gainHelp)
+    var isDesc = dsc != null && c == tba_descBox(dsc);      // said with the highlighted item (tba_gainHelp)
     if (!isDesc && tba_trim(page) != "" && (at < 0 || tba_dlgTexts[at] != page)) {
       var rec = ["Q", "dialog"];
       if (at < 0) {
@@ -606,13 +625,17 @@ tba_helpBoxes = function(st) {
 // A help box that only repeats words already in the line (the town's building name plate) is not said again.
 // (Q7-UI: the item-use prompt "Use Potion on whom?" is the hero choice's instruction)
 tba_isInstruction = function(t) { StringTools.startsWith(t, "Select") || StringTools.startsWith(t, "Choose") || StringTools.endsWith(t, " on whom?"); };
+// screens whose one-line box above the list is the screen's title, said once, first, on arriving, as an instruction is.
+// The distortion list (DistortionMenuState.create L47 to L52: "All active distortion effects." in a box of its own at
+// the top, the list below it) said it after the first distortion, as a panel (2026-12-06, a player's report).
+tba_helpTitleScreens = ["DistortionMenuState"];
 tba_helpParts = function(rec, st, arriving, refY) {
   var seen = tba_helpSeen.copy();
   for (hb in tba_helpBoxes(st)) {
     var h = tba_gather(hb, [], 0)[0]; var ht = tba_lt(h);
     if (tba_helpSeen.indexOf(ht) < 0 && rec.indexOf(ht) < 0) {
       // (a line that changed with the selection describes it: a panel beside it, read only with panel_auto on)
-      if (!arriving || (hb.y < refY && tba_isInstruction(tba_trim(ht)))) { if (arriving || tba_panelAuto) { rec.push(arriving ? "title" : "help"); rec.push(ht); rec.push(tba_li(h)); } seen.push(ht); }
+      if (!arriving || (hb.y < refY && (tba_isInstruction(tba_trim(ht)) || tba_helpTitleScreens.indexOf(tba_cn(st)) >= 0))) { if (arriving || tba_panelAuto) { rec.push(arriving ? "title" : "help"); rec.push(ht); rec.push(tba_li(h)); } seen.push(ht); }
     }
   }
   if (!arriving) { seen = []; for (hb2 in tba_helpBoxes(st)) seen.push(tba_lt(tba_gather(hb2, [], 0)[0])); }

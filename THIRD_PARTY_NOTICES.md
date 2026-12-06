@@ -17,6 +17,13 @@ Places the mod's note-only hooks at the entry of named game functions. Compiled 
 `third_party\minhook\src`. Licence: `third_party\minhook\LICENSE.txt`. It includes the Hacker Disassembler
 Engine 64 C, Copyright (c) 2008-2009 Vyacheslav Patkov, under the licence in the same file.
 
+## miniz
+
+miniz 3.1.2, Copyright 2013-2014 RAD Game Tools and Valve Software, Copyright 2010-2014 Rich Geldreich and Tenacious
+Software LLC. MIT License. https://github.com/richgel999/miniz
+The installer's zip reader. Compiled unmodified into ChronophoneInstaller.exe from `installer\third_party\miniz`.
+Licence: `installer\third_party\miniz\LICENSE`, also carried inside the exe. The mod itself does not use it.
+
 ## The game
 
 Time Break Chronicles is by Warrior General Games, LLC. This mod is not affiliated with or endorsed by the

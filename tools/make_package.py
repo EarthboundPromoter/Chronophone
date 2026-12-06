@@ -1,5 +1,5 @@
 # Assembles the release zip from build/release: package/Chronophone-<version>.zip. Its root holds lime.dll and
-# prism.dll, to sit beside TimeBreak.exe, and a Chronophone folder with the readme, the licence and the notices.
+# prism.dll, to sit beside TimeBreak.exe, and a Chronophone folder with the readme, the options guide, the licence and the notices.
 # Usage: python -I tools/make_package.py   (after build.cmd)
 import os, re, sys, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
@@ -9,7 +9,7 @@ if not os.path.exists(lib): sys.exit('build\\release\\lime.dll is missing: run b
 os.makedirs(os.path.join(ROOT, 'package'), exist_ok=True)
 out = os.path.join(ROOT, 'package', 'Chronophone-%s.zip' % ver)
 items = [(lib, 'lime.dll'), (os.path.join(ROOT, 'third_party', 'prism', 'windows-x64', 'prism.dll'), 'prism.dll')]
-for f in ('README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md'):
+for f in ('README.md', 'OPTIONS.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md'):
     if os.path.exists(os.path.join(ROOT, f)): items.append((os.path.join(ROOT, f), 'Chronophone/' + f))
 lic = os.path.join(ROOT, 'third_party', 'prism', 'LICENSES')
 for r, d, fs in os.walk(lic):

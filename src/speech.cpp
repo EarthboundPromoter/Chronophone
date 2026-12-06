@@ -43,9 +43,9 @@ static CRITICAL_SECTION hist_cs; static bool hist_ready;
 bool speech_open()
 {
     if (!hist_ready) { InitializeCriticalSection(&hist_cs); hist_ready = true; }
-    std::string path = std::string(g.own_dir) + "prism.dll";
-    P.lib = LoadLibraryExA(path.c_str(), 0, LOAD_WITH_ALTERED_SEARCH_PATH);
-    if (!P.lib) { log_line("speech", "prism.dll not loadable from %s (error %lu)", path.c_str(), GetLastError()); return false; }
+    std::wstring path = std::wstring(g.own_dirw) + L"prism.dll";   // wide: any folder name works (review B10)
+    P.lib = LoadLibraryExW(path.c_str(), 0, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (!P.lib) { DWORD e = GetLastError(); log_line("speech", "prism.dll not loadable from %sprism.dll (error %lu)", g.own_dir, e); return false; }
 #define S(field, name) P.field = (decltype(P.field))GetProcAddress(P.lib, name); if (!P.field) { log_line("speech", "prism.dll lacks %s", name); return false; }
     S(config_init, "prism_config_init") S(init, "prism_init") S(shutdown, "prism_shutdown") S(create_best, "prism_registry_create_best")
     S(backend_free, "prism_backend_free") S(backend_name, "prism_backend_name") S(speak, "prism_backend_speak") S(stop, "prism_backend_stop")
@@ -66,14 +66,10 @@ void speech_close()
     P.be = 0; P.ctx = 0;
 }
 
-// A rough clock of how long the screen reader still has to talk: each line adds its length at the assumed rate.
-// Used only to keep battle speech from piling up without end (see speech_flush).
-static double busy_until;
+// (2026-12-06, owner: the backlog cap is removed. Nothing is held back at any battle speed; the rough clock of how long
+// the screen reader still had to talk, which the cap read, is gone with it.)
 static void out(const std::string &text, bool interrupt)
 {
-    double now = (double)GetTickCount64();
-    if (interrupt || busy_until < now) busy_until = now;
-    busy_until += (double)text.size() * 1000.0 / (settings.speech_rate > 0 ? settings.speech_rate : 25);
     if (!P.be || speech_mute_out || text.empty()) return;
     InterlockedIncrement(&speech_out_calls);
     PrismError r = P.speak(P.be, text.c_str(), interrupt);
@@ -103,7 +99,6 @@ void speech_hold(const char *why, bool interrupt, const std::string &text)
 static bool defer_interrupts;
 void speech_defer_interrupts() { defer_interrupts = true; }
 
-volatile long speech_cap_on;
 void speech_flush()
 {
     if (held.empty()) return;
@@ -114,12 +109,9 @@ void speech_flush()
     for (size_t i = 0; i < held.size(); i++) {
         // A missile volley's lines the readers were holding for its last missile when the player pressed a key: they
         // were due before the key, which stops everything queued, so they go to the history only, as lines the key had
-        // cut off would.
+        // cut off would. (This is the only "combat-unspoken" line left: the backlog cap that also made them is gone.)
         if (held[i].why == "combat-unspoken") { record("combat-unspoken", false, held[i].text); continue; }
         bool first = !first_done && interrupt; first_done = true;
-        // Battle lines beyond the allowed backlog are kept in the history (marked "unspoken") and not sent to be
-        // spoken, until speech catches up. Nothing is lost; a fast battle cannot build an endless queue.
-        if (!first && speech_cap_on && held[i].why == "combat" && busy_until - (double)GetTickCount64() > settings.combat_backlog * 1000.0) { record("combat-unspoken", false, held[i].text); continue; }
         record(held[i].why.c_str(), first, held[i].text);
         out(held[i].text, first);
     }
@@ -134,7 +126,7 @@ void speech_direct(const std::string &text, bool interrupt)
 
 void speech_stop()
 {
-    defer_interrupts = false; busy_until = 0;
+    defer_interrupts = false;
     if (P.be && !speech_mute_out) P.stop(P.be);
 }
 

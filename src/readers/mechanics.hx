@@ -22,6 +22,11 @@
 //   silent       true: the skill line, or this effect's name in a gain, loss or renew line, is left out.
 //   add          words added after a comma at the end of this skill's own line ("automatic").
 //   outOfTurn    words said instead of "out of turn" when this skill's record comes in another fighter's turn.
+//   noOutOfTurn  (2026-12-06) true: nothing is said there instead (Counter, whose name says it: owner).
+//   floatWord    (2026-12-06, C3) the word of the picture the game floats over a fighter as this effect is gained,
+//                folded into the gain line after the name ("Wolf A gains Spiderling Bite, poisoned.") and into a rise
+//                of its stacks after the count ("Leon: Honor x2, attack up."); the picture's own line ("Wolf A:
+//                Poisoned.") is then left out as said (floating.hx: the picture's root found in the line).
 //   trigger      words said instead of "out of turn" for a record made in another fighter's turn by a fighter who
 //                HAS this skill, or whose summoner has it (a passive that makes it act: "Fire Team"; Pack Leader
 //                making Ghalib's beast act). triggerFor: a list of the record skills it applies to (["Pulse Rifle"]);
@@ -300,11 +305,16 @@ tba_mechNames = function(names, point, who) {
     // record on the ally and one on the Medic, tied to the ally, and the Medic's line had said "Harry gains Support,
     // from Wensho"; now "Harry gains Support, to Wensho", while Wensho's stays "from Harry". Protect the same.)
     if (w != "" && point == "gain" && tba_mf(e, "link") != null) { var lp = tba_linkPartner(who, n); if (lp != null) { var lw = Std.string(e.link); if (lw == "from" && tba_linkGiven == true) lw = "to"; w += ", " + lw + " " + tba_name(lp); } }
-    if (w != "" && (tba_mf(e, "fn") != null || tba_mechAll.get(point) != null)) w = tba_mechRun(point, e, {who: who, name: n}, w);
+    // (2026-12-06, review B5: copies, the number of this name in this one line, so that a handler counting the fighter's
+    // records of the name can tell two stacks gained at once from a rise: guru.hx's Pacifist)
+    if (w != "" && (tba_mf(e, "fn") != null || tba_mechAll.get(point) != null)) w = tba_mechRun(point, e, {who: who, name: n, copies: tba_countOf(names, n)}, w);
+    if (w != "" && point == "gain") w += tba_floatFold(n);      // (C3: the floating picture's word, last)
     if (w != "") r.push(w);
   }
   r;
 };
+// (2026-12-06, C3) the floating picture's word an effect's gain is said with, as ", <word>", or ""
+tba_floatFold = function(n) { var fw = tba_mechGet(n, "floatWord", null); fw == null || Std.string(fw) == "" ? "" : ", " + Std.string(fw); };
 // S31 (Q7-6): the turns the aspect effect named n on fighter c runs (its record's durationTurns), or 0 when it is no
 // aspect or carries no turns
 tba_Aspect = Type.resolveClass("timegame.skills.templates.Aspect");
@@ -552,7 +562,7 @@ tba_redirOf = function(c) {
 tba_redirBase = function(d, t) {
   var ty = Std.string(d.type); var v = Std.string(Math.round(d.value)); var who = tba_name(t); var r = "";
   if (ty == "MP") r = who + " loses " + (StringTools.startsWith(v, "-") ? v.substr(1) : v) + " MP";
-  else r = who + " takes " + v + (ty == "Physical" ? "" : " " + ty) + (d.didCrit == true ? ", critical hit" : "");
+  else r = who + " takes " + v + (ty == "Physical" ? "" : " " + ty) + (d.didCrit == true ? ", crit" : "");      // ("crit": owner, 2026-12-06)
   r;
 };
 tba_mechOn("number", function(point, ctx, line) {
@@ -585,5 +595,15 @@ tba_mechOn("number", function(point, ctx, line) {
 // (owner, 2026-12-03) the two skills that write each missile's hit in its own timer, 0.15 s apart (RECORD_CENSUS.md, class 5): their strike waits for the last missile (battle.hx, VOLLEYS)
 tba_mechAdd("Missile Barrage", {volley: true});
 tba_mechAdd("Missile Pod", {volley: true});
+
+// (owner, 2026-12-06) "out of turn" is not said after Counter: the skill's name says it ("Wensho: Counter on Wolf B.")
+tba_mechAdd("Counter", {noOutOfTurn: true});
+// C3 (owner, 2026-12-05 night): the floating picture an effect's gain brings, folded into the gain line. Only the pairs
+// seen in the play logs of 2026-12-05 (battle_speech_review.md, C3); any other gain and picture are said as before.
+tba_mechAdd("Spiderling Bite", {floatWord: "poisoned"});
+tba_mechAdd("Snake Bite Coating", {floatWord: "poisoned"});
+tba_mechAdd("Rend", {floatWord: "bleeding"});
+tba_mechAdd("Honor", {floatWord: "attack up"});
+tba_mechAdd("Zen Trance", {floatWord: "attack up"});
 
 "tba ok"

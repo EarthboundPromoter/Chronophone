@@ -52,10 +52,13 @@ static const Target targets[] = {
 // THE HOLD (owner ruling 4; the map walk, 2026-12-02): the one kind of hook in this mod that can change what the
 // game sees. It sits on the game's own input questions ("is up pressed?") and, only under a fresh lease, answers
 // "not pressed" in the game's place. It never answers "pressed", so it cannot send the game a key. With no lease
-// the question goes straight on to the game's own function, unchanged. Two holders take the lease: the pad's
-// branch mode (every question answered while the mode is on), and the map walk on Ctrl and the arrows (the
-// questions answered only while a Ctrl key is held down: keys_ctrl_down, read at the moment of the question, so a
-// Ctrl and an arrow that arrive in the same frame are both seen before the game asks). topMenu (the game menu on
+// the question goes straight on to the game's own function, unchanged. Three holders take the lease, one at a time
+// (hold_kind): the pad's branch mode (every question answered while the mode is on), the map walk on Ctrl and the
+// arrows (the questions answered only while a Ctrl key is held down: keys_ctrl_down, read at the moment of the
+// question, so a Ctrl and an arrow that arrive in the same frame are both seen before the game asks), and the panel
+// review on Ctrl and the arrows (2026-12-06, the setting panel_ctrl_arrows: wherever the walk's lease is not taken;
+// only the up and down questions and their repeating forms, and only for an Up or Down arrow the listener marked as
+// pressed with Ctrl, from that press until that arrow is let go: keys_panel_kept, keys.cpp). topMenu (the game menu on
 // Escape) is held too (owner ruling, Q7-KEYS), so Escape only leaves the mode. menu, help and the page questions
 // are not in this list: they always reach the game.
 static const Target holds[] = {
@@ -82,14 +85,16 @@ static const Target holds[] = {
 // game must not see that same key press a frame later (it would open the node's menu). So the hold stays for
 // HOLD_TAIL_MS more, with a fixed end time that nothing renews, whether or not Ctrl is still down, and then
 // switches itself off here. An error never gets a tail: it lets go at once.
+// The panel review's lease is renewed the same way, on every frame in which the setting is on and neither the branch
+// mode nor the walk has the lease (and no text field is open); it answers nothing until an arrow is marked.
 #define HOLD_LEASE_MS 250
 #define HOLD_TAIL_MS 150
 static volatile long hold_on;                 // 0 off, 1 on under the lease, 2 the tail
-static volatile long hold_ctrl_only;          // under the lease: 1 answers only while a Ctrl key is held (the map walk), 0 always (the pad's branch mode)
+static volatile long hold_kind;               // under the lease: HOLD_BRANCH answers always (the pad's branch mode), HOLD_WALK only while a Ctrl key is held (the map walk), HOLD_PANEL only up and down for a marked arrow (the panel review)
 static volatile unsigned long long hold_renewed_ms, hold_tail_until;
 static bool hold_placed;
 volatile long hold_answers, hold_expiries;
-static int hold_answer()
+static int hold_answer(int idx)
 {
     long on = hold_on;
     if (!on) return 0;                                        // no lease: pure pass-through
@@ -102,7 +107,12 @@ static int hold_answer()
         InterlockedExchange(&hold_on, 0); InterlockedIncrement(&hold_expiries);
         return 0;
     }
-    if (hold_ctrl_only && !keys_ctrl_down()) return 0;        // the walk's lease, and no Ctrl held: pass-through
+    long kind = hold_kind;
+    if (kind == HOLD_WALK && !keys_ctrl_down()) return 0;     // the walk's lease, and no Ctrl held: pass-through
+    if (kind == HOLD_PANEL) {                                 // the panel review's lease: up and down (plain and repeating) for a marked arrow only
+        int d = (idx == 0 || idx == 7) ? 0 : ((idx == 1 || idx == 8) ? 1 : -1);
+        if (d < 0 || !keys_panel_kept(d)) return 0;           // every other question, and an arrow not pressed with Ctrl: pass-through
+    }
     InterlockedIncrement(&hold_answers);
     return 1;                                                 // the game's question is answered "not pressed"
 }
@@ -116,7 +126,11 @@ static int hold_answer()
 // fresh when one of its keys or pad inputs is pressed and clears it when let go (hooks_dir_key); the game's first
 // question about that direction takes the mark, and when the question was a just-pressed one that the hold let
 // through, the game has read that press (dir_read, handed to the readers by the pump at the frame's end). A held key's
-// own repeats never mark anything, so a held key is read once, at its press.
+// own repeats never mark anything, so a held key is read once, at its press. A question takes the mark only once the
+// press has reached the game (the doubled line, B2 of the 2026-12-05 review): while the press still waits in SDL's
+// queue behind the frame the game is running (keys_dir_pending), the game cannot hold it and answers no, so the mark
+// waits for a later question, in this frame or the next, and nothing is read. A press at a list's end then still says
+// its line once, in the frame the game really reads it.
 static volatile long dir_fresh, dir_read;     // bits 1 up, 2 down, 4 left, 8 right
 void hooks_dir_key(int d, bool down) { long bit = 1L << d; if (down) InterlockedOr(&dir_fresh, bit); else InterlockedAnd(&dir_fresh, ~bit); }
 long hooks_take_dir_reads() { return InterlockedExchange(&dir_read, 0); }
@@ -130,9 +144,9 @@ static int just_pressed_arg(const unsigned char *a)
 // question's first argument); the answer is the hold's, unchanged, and the edge repeat's note is taken beside it
 static int hold_query(int idx, const unsigned char *arg)
 {
-    int held = hold_answer();
+    int held = hold_answer(idx);
     int d = idx < 4 ? idx : (idx >= 7 && idx <= 10 ? idx - 7 : -1);   // up, down, left, right; their repeating forms
-    if (d >= 0 && (dir_fresh & (1L << d))) {
+    if (d >= 0 && (dir_fresh & (1L << d)) && !keys_dir_pending(d)) {
         long bit = 1L << d;
         bool fresh = (InterlockedAnd(&dir_fresh, ~bit) & bit) != 0;
         if (fresh && !held && idx < 4 && just_pressed_arg(arg)) InterlockedOr(&dir_read, bit);
@@ -141,15 +155,26 @@ static int hold_query(int idx, const unsigned char *arg)
 }
 bool hold_ready() { return hold_placed; }
 bool hold_active() { return hold_on == 1 && GetTickCount64() - hold_renewed_ms <= HOLD_LEASE_MS; }
-bool hold_armed() { return hold_on == 2 ? GetTickCount64() < hold_tail_until : hold_active() && hold_ctrl_only; }
-bool hold_answering() { long on = hold_on; return on == 1 ? GetTickCount64() - hold_renewed_ms <= HOLD_LEASE_MS && (!hold_ctrl_only || keys_ctrl_down()) : on == 2 ? GetTickCount64() < hold_tail_until : false; }
-void hold_tail() { if (hold_on != 1) return; hold_tail_until = GetTickCount64() + HOLD_TAIL_MS; InterlockedExchange(&hold_on, 2); }
+bool hold_armed() { return hold_on == 2 ? GetTickCount64() < hold_tail_until : hold_active() && hold_kind == HOLD_WALK; }
+bool hold_panel_live() { return hold_active() && hold_kind == HOLD_PANEL; }
+bool hold_answering()
+{
+    long on = hold_on, kind = hold_kind;
+    if (on == 2) return GetTickCount64() < hold_tail_until;
+    if (on != 1 || GetTickCount64() - hold_renewed_ms > HOLD_LEASE_MS) return false;
+    return kind == HOLD_BRANCH || (kind == HOLD_WALK && keys_ctrl_down()) || (kind == HOLD_PANEL && (keys_panel_kept(0) || keys_panel_kept(1)));
+}
+void hold_tail() { if (hold_on != 1 || hold_kind == HOLD_PANEL) return; hold_tail_until = GetTickCount64() + HOLD_TAIL_MS; InterlockedExchange(&hold_on, 2); }   // (the panel review's lease has no tail: it never holds select)
 void hold_renew() { hold_renewed_ms = GetTickCount64(); }
-void hold_begin(bool ctrl_only) { if (!hold_placed) return; hold_ctrl_only = ctrl_only ? 1 : 0; hold_renewed_ms = GetTickCount64(); InterlockedExchange(&hold_on, 1); }
+// a lease begun, or taken over by another holder: an arrow marked under an earlier panel lease is forgotten
+void hold_begin(int kind) { if (!hold_placed) return; if (hold_on != 1 || hold_kind != kind) keys_panel_forget(); hold_kind = kind; hold_renewed_ms = GetTickCount64(); InterlockedExchange(&hold_on, 1); }
 // the walk's per-frame renewal: begins the lease or renews it, and leaves a running tail alone (it ends by itself)
-void hold_keep_walk() { if (!hold_placed) return; if (hold_on == 2 && GetTickCount64() < hold_tail_until) return; hold_begin(true); }
+void hold_keep_walk() { if (!hold_placed) return; if (hold_on == 2 && GetTickCount64() < hold_tail_until) return; hold_begin(HOLD_WALK); }
+// the panel review's per-frame renewal: the same; a lease that ran out (the mod's update had stopped) begins again and forgets its marks
+void hold_keep_panel() { if (!hold_placed) return; if (hold_on == 2 && GetTickCount64() < hold_tail_until) return; if (hold_panel_live()) hold_renew(); else hold_begin(HOLD_PANEL); }
 void hold_drop() { InterlockedExchange(&hold_on, 0); }
-void hold_drop_walk() { if (hold_on == 1 && hold_ctrl_only) InterlockedExchange(&hold_on, 0); }   // the walk's lease only: the pad's mode and a running tail are left alone
+void hold_drop_walk() { if (hold_on == 1 && hold_kind == HOLD_WALK) InterlockedExchange(&hold_on, 0); }   // the walk's lease only: the pad's mode and a running tail are left alone
+void hold_drop_panel() { if (hold_on == 1 && hold_kind == HOLD_PANEL) InterlockedExchange(&hold_on, 0); keys_panel_forget(); }   // the panel review's lease only; its marks go with it
 
 volatile long hook_counts[HOOK_COUNT];
 static volatile long hook_flags;
@@ -195,12 +220,61 @@ static const ArgTarget arg_targets[] = {
 static ArgNote arg_ring[128]; static volatile long arg_n;
 static unsigned char *image_lo, *image_hi;
 volatile long argnote_taken, argnote_dropped, argnote_faults;
+
+// THE NOTES' ROOTS (2026-12-05; the crash of 2026-12-04). A noted object waits in the rings until
+// the pump hands it to the readers at the frame's end. A bare address in this library's memory is invisible to the
+// game's collector, so a collection in between (the game's own work after its update, or the pump's own script runs
+// before the hand-off) could free or move the object and leave the readers a reference to nothing. So each object
+// noted is also written, at the note, into one of the collector's roots kept for its place in the ring (made once,
+// at start, by the game's own alloc_root): the collector keeps it alive, and if it moves it the root follows. The pump
+// hands the readers the root's value and clears the root as soon as the readers' list holds it. Writing a root is one
+// store; nothing is allocated in a hook. Only a reference of an object's shape is rooted (outside the game's image,
+// its first word inside it, read inside a guard); any other note goes on bare, as before.
+// (2026-12-06) Two banks of these roots, used on alternate frames: the pump's take (hooks_take_notes) changes the bank,
+// so a note made after the take and before the taken notes' roots are let go is held in the other bank, and letting
+// go of the taken notes' roots can never clear it. And if the mod's start-up fails after the hooks are placed, the
+// pump stops for the session and nothing noted is handed on, so every root is cleared then (hooks_roots_clear).
+static value *obj_roots[2][512]; static value *arg_roots[2][128][2]; static bool roots_ready; static int root_bank;
+volatile long note_rooted, note_unrooted;
+void hooks_roots_init()
+{
+    if (roots_ready) return;
+    for (int b = 0; b < 2; b++) {
+        for (int i = 0; i < 512; i++) obj_roots[b][i] = hx_root(0);
+        for (int i = 0; i < 128; i++) { arg_roots[b][i][0] = hx_root(0); arg_roots[b][i][1] = hx_root(0); }
+    }
+    roots_ready = true;
+}
+void hooks_roots_clear()
+{
+    if (!roots_ready) return;
+    for (int b = 0; b < 2; b++) {
+        for (int i = 0; i < 512; i++) *obj_roots[b][i] = 0;
+        for (int i = 0; i < 128; i++) { *arg_roots[b][i][0] = 0; *arg_roots[b][i][1] = 0; }
+    }
+}
+static bool obj_shaped(void *o)
+{
+    __try {
+        if (!o || ((unsigned char *)o >= image_lo && (unsigned char *)o < image_hi)) return false;
+        unsigned char *vt = *(unsigned char **)o;
+        return vt >= image_lo && vt < image_hi;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static value *root_take(value *r, void *o)
+{
+    if (!roots_ready || g.failed || !r || !obj_shaped(o)) { if (o) InterlockedIncrement(&note_unrooted); return 0; }
+    *r = (value)o; InterlockedIncrement(&note_rooted);
+    return r;
+}
+value hooks_note_value(void *obj, value *root) { return root ? *root : (value)obj; }
+void hooks_release_root(value *root) { if (root) *root = 0; }
 static void note_args(int idx, void **saved)   // saved: the registers as the game's routine received them: [3] first argument, [2] second, [1] third, [0] fourth
 {
     __try {
         if (idx < 0 || idx >= ARG_TARGETS) return;
         const ArgTarget &t = arg_targets[idx];
-        ArgNote n; n.idx = idx; n.seq = obj_n; n.obj[0] = n.obj[1] = 0; n.text[0] = 0;
+        ArgNote n; n.idx = idx; n.seq = obj_n; n.obj[0] = n.obj[1] = 0; n.root[0] = n.root[1] = 0; n.text[0] = 0;
         int no = 0, tl = 0; bool ok = true;
         for (int i = 0; ok && i < 4 && t.spec[i]; i++) {
             void *p = saved[3 - i];
@@ -230,29 +304,31 @@ static void note_args(int idx, void **saved)   // saved: the registers as the ga
         }
         long at = arg_n;
         if (!ok || at >= 128) { InterlockedIncrement(&argnote_dropped); return; }
+        for (int k = 0; k < 2; k++) if (n.obj[k]) n.root[k] = root_take(arg_roots[root_bank][at][k], n.obj[k]);   // (2026-12-05) held for the collector until the hand-off
         arg_ring[at] = n; arg_n = at + 1;
         InterlockedIncrement(&argnote_taken);
         InterlockedOr(&hook_flags, 1L << HOOK_ARGS);
         InterlockedIncrement(&hook_counts[HOOK_ARGS]);
     } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&argnote_faults); }
 }
-void hooks_take_arg_notes(std::vector<ArgNote> &out)
-{
-    long n = arg_n; out.assign(arg_ring, arg_ring + n); arg_n = 0;
-}
 const char *hooks_arg_tag(int idx) { return idx >= 0 && idx < ARG_TARGETS ? arg_targets[idx].tag : ""; }
 
 // For the hooks whose object matters, the object the game's function was called on is kept until the frame's end,
-// in order. Only the address is kept here; nothing is read from it until the pump runs.
+// in order, and held for the collector in its place's root (THE NOTES' ROOTS above). Nothing is read from it until
+// the pump runs but its first word, the shape check.
 static void note(int id, void *self, void *)
 {
     InterlockedOr(&hook_flags, 1L << id);
     InterlockedIncrement(&hook_counts[id]);
-    if (id >= HOOK_DAMAGE && self) { long n = obj_n; if (n < 512) { obj_ring[n].id = id; obj_ring[n].obj = self; obj_n = n + 1; } }
+    if (id >= HOOK_DAMAGE && self) { long n = obj_n; if (n < 512) { obj_ring[n].id = id; obj_ring[n].obj = self; obj_ring[n].root = root_take(obj_roots[root_bank][n], self); obj_n = n + 1; } }
 }
-void hooks_take_objects(std::vector<ObjNote> &out)
+// the pump's take, once per frame: this frame's object notes and argument notes, each in order, and both rings emptied;
+// the roots' bank changes here, so the notes made from now on are held apart from the ones taken (THE NOTES' ROOTS)
+void hooks_take_notes(std::vector<ObjNote> &objs, std::vector<ArgNote> &args)
 {
-    long n = obj_n; out.assign(obj_ring, obj_ring + n); obj_n = 0;
+    long n = obj_n; objs.assign(obj_ring, obj_ring + n); obj_n = 0;
+    long m = arg_n; args.assign(arg_ring, arg_ring + m); arg_n = 0;
+    root_bank ^= 1;
 }
 
 long hooks_take_flags() { return InterlockedExchange(&hook_flags, 0); }
@@ -410,7 +486,7 @@ bool hooks_install(std::string &missing)
             else { *slot = orig; if ((st = MH_EnableHook(target)) != MH_OK) why = MH_StatusToString(st); else placed[np++] = target; }
         }
         if (why) { hold_all = false; log_line("FAULT", "hook on %s not placed: %s", t.name, why); }
-        else log_line("hooks", "hook on %s placed at rva %llx (%s: passes straight through unless the map walk holds Ctrl on the mission map or the pad's branch mode is on)", t.name, rva, t.what);
+        else log_line("hooks", "hook on %s placed at rva %llx (%s: passes straight through unless the map walk holds Ctrl on the mission map, the pad's branch mode is on, or the panel review keeps an arrow pressed with Ctrl)", t.name, rva, t.what);
     }
     if (!hold_all) {
         for (int i = 0; i < np; i++) MH_DisableHook(placed[i]);

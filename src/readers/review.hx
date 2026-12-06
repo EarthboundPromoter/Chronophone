@@ -543,11 +543,49 @@ tba_quickLine = function(b, side, n) {
   }
   var out = [rec]; out;
 };
-// T: the turn order as the strip draws it, top to bottom, the names only (owner ruling, about 11:40)
+// Ctrl+Shift+T (and the pad's left stick click): the whole turn order as the strip draws it, top to bottom, the names
+// only (owner ruling, about 11:40; until 2026-12-06 this was T)
 tba_orderLine = function(b) {
   var s = tba_strip(b); var names = [];
   for (e in s) names.push(tba_name(e[0]));
   names.length == 0 ? [["I", "key", "word", "No turn order shown", ""]] : [["I", "review", "text", names.join(", "), ""]];
+};
+// ---- THE TURN ORDER AS A LIST TO STEP THROUGH (owner, 2026-12-06, items 7 and 9 of the batch). T says the next entry
+// of the turn strip, Shift+T the entry before. Each step says what the strip draws for that entry: the fighter's name,
+// which of its turns the entry is when it is not its first, the turn bar's percent (tba_strip's second field, never
+// spoken before), and the entry's place among those drawn. The words are made in one place, tba_tsParts.
+// Where it starts: the first press after a turn starts says the top entry, whichever key it is. The step starts again
+// when the game records a new turn (BattleState.addTurn, as Character.handleTurnStart begins it: the last entry of the
+// battle's turn list is another one), so it is tied to that event, never to a time; a new battle starts it again too.
+// The ends: no wrapping; at the top or the bottom a press says the same entry again (the edge repeat ruling,
+// 2026-12-03). The step keeps its place, not its fighter: if a skill moves the order within the turn, the same place
+// says whoever the strip now draws there.
+tba_tsAt = -1; tba_tsB = null; tba_tsMark = null; tba_tsLen = -1;
+// THE STEP'S WORDS: "Iana, 91 percent, 2 of 8"; a fighter's second entry "Iana, second turn, 40 percent, 5 of 8"; an
+// entry drawn with no bar leaves the percent out
+tba_tsParts = function(rec, c, nth, pct, at, n) {
+  rec.push("label"); rec.push(tba_name(c)); rec.push("");
+  if (nth > 1) { rec.push("state"); rec.push(nth < tba_ordWords.length ? tba_ordWords[nth] + " turn" : "turn " + nth); rec.push(""); }
+  if (pct != null && pct >= 0) { rec.push("state"); rec.push(Std.string(pct) + " percent"); rec.push(""); }
+  rec.push("state"); rec.push(Std.string(at) + " of " + Std.string(n)); rec.push("");
+  rec;
+};
+tba_turnStep = function(b, forward) {
+  var s = tba_strip(b); var n = s.length; var r = [];
+  var len = b.battleTurns == null ? 0 : b.battleTurns.length;
+  var mark = len > 0 ? b.battleTurns[len - 1] : null;
+  if (b != tba_tsB || mark != tba_tsMark || len != tba_tsLen) { tba_tsB = b; tba_tsMark = mark; tba_tsLen = len; tba_tsAt = -1; }
+  if (n == 0) r.push(["I", "key", "word", "No turn order shown", ""]);
+  else {
+    var at = tba_tsAt < 0 ? 0 : (forward ? tba_tsAt + 1 : tba_tsAt - 1);
+    if (at >= n) at = n - 1;
+    if (at < 0) at = 0;
+    tba_tsAt = at;
+    var chars = []; for (e in s) chars.push(e[0]);
+    var ords = tba_ordinals(chars); var ent = s[at];
+    r.push(tba_tsParts(["I", "review"], ent[0], ords[at], ent[1], at + 1, n));
+  }
+  r;
 };
 
 // ---- live report: the turn order really changing. Looked at only while a fighter's turn is under way (the strip

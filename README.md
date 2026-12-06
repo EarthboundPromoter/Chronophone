@@ -1,6 +1,6 @@
 # Chronophone
 
-**Version 0.9.5 — beta**
+**Version 0.9.7 — beta**
 
 A screen-reader mod for **Time Break Chronicles**. It speaks the menus,
 dialogue, scenes, mission map and battles through your screen reader (via
@@ -31,14 +31,35 @@ From the [Steam store page](https://store.steampowered.com/app/1393500/Time_Brea
 
 ## Installing
 
-Extract the [latest release](https://github.com/EarthboundPromoter/Chronophone/releases/latest)
-into the game folder, the one containing `TimeBreak.exe`. That adds
-`lime.dll`, `prism.dll` and a `Chronophone` folder. No game files are changed,
-and no loader is needed: the game picks up `lime.dll` by itself. The mod
-announces "Chronophone 0.9.5" when the game starts.
+**With the installer.** Download `ChronophoneInstaller.exe` from the
+[latest release](https://github.com/EarthboundPromoter/Chronophone/releases/latest)
+and run it, with the game closed. It finds the game through Steam, or you can
+choose the game folder yourself, and shows what's new before you go ahead.
+Run it again later to update Chronophone to a new version, or to uninstall
+it. Your `Chronophone.ini`, map marks and logs are kept.
 
-To uninstall, delete those three, plus `Chronophone.ini`,
-`Chronophone_marks.txt` and the `Chronophone` log files.
+The installer is not code-signed, so Windows may show "Windows protected your
+PC" when you run it. Choose More info, then Run anyway.
+
+**By hand.** Extract `Chronophone-0.9.7.zip` from the same release into the
+game folder, the one containing `TimeBreak.exe`. That adds `lime.dll`,
+`prism.dll` and a `Chronophone` folder. No game files are changed, and no
+loader is needed: the game picks up `lime.dll` by itself.
+
+Either way, the mod announces "Chronophone 0.9.7" when the game starts.
+
+**Uninstalling.** Run the installer and choose Uninstall. It asks whether to
+remove your settings, map marks and logs as well. To uninstall by hand,
+delete these from the game folder:
+
+- `lime.dll` and `prism.dll`;
+- the `Chronophone` folder;
+- `Chronophone.ini` and `Chronophone_marks.txt`;
+- `Chronophone.log`, `Chronophone.1.log`, `Chronophone.2.log`,
+  `Chronophone.3.log` and `Chronophone.4.log`.
+
+If the logs went to `%LOCALAPPDATA%\Chronophone` instead (see Reporting
+issues), delete that folder too.
 
 ## How it works
 
@@ -50,7 +71,10 @@ and comma.
   selection: descriptions, skill levels and targets, upgrades, relics,
   status sheets, map nodes.
   Ctrl+Home and Ctrl+End jump to its top and bottom. Most of the detail is
-  here.
+  here. With `panel_ctrl_arrows` on in `Chronophone.ini` (it is off by
+  default), Ctrl+Up and Ctrl+Down step through the panel too, and the
+  selection stays where it is. On the mission map they still walk the
+  routes.
 - **Battles** are narrated as they happen: turns, skills, hits, heals and
   misses with their causes, effects, and fighters joining, leaving or falling.
   Tab opens the battle status screen. The battle log reads line by line with
@@ -68,7 +92,9 @@ and comma.
 - **Walking the routes.** Hold Ctrl and use the arrows to follow the routes
   ahead without moving the cursor. Ctrl+Right goes to the next fork and
   steps onto a branch. Ctrl+Up and Ctrl+Down switch branches. Ctrl+Left goes
-  back. Ctrl+Enter moves the cursor to where the walk stands.
+  back. Ctrl+Enter moves the cursor to where the walk stands. With
+  `map_walk_one_node` set to 1, Ctrl+Right and Ctrl+Left move one node at a
+  time instead.
 - **Route summary.** Ctrl+R counts what lies ahead of the node you are on:
   for each kind of node, the fewest and the most you can meet on any route
   to the end of the map, for example "Elite 1 to 2, Vendor 0 to 1, Camp 1".
@@ -91,19 +117,25 @@ Everywhere:
 - **Left bracket, right bracket**: speech history, back and forward.
   **Backslash**: the newest line.
 - **F2, F3, F4**: dialogue history, back, forward and newest.
-- **Home, End, Ctrl+Home, Ctrl+End**: the panel beside the selection.
+- **Home, End**: the panel beside the selection, line by line.
+  **Ctrl+Home, Ctrl+End**: its top and bottom.
+- **Ctrl+Up, Ctrl+Down**: the panel, as Home and End, when
+  `panel_ctrl_arrows` is on.
 - **E, P**: Encyclopedias and Particles, where the game shows them.
 
 In battle:
 
 - **1 to 6**: a party member at a glance.
 - **Ctrl+1 to Ctrl+6**: an enemy unit at a glance.
-- **T**: the turn order.
+- **T, Shift+T**: step through the turn order, forward and back, one entry
+  at a time: the fighter, its turn bar and its place, "Iana, 91 percent, 2 of
+  8". Each new turn starts again at the top.
+- **Ctrl+Shift+T**: the whole turn order.
 - **I**: the instability.
 
 On the mission map:
 
-- **1 to 6**: one of your heroes at a glance.
+- **1 to 6**: one of your heroes at a glance, with front or back.
 - **Ctrl and the arrows**: walk the routes ahead. **Ctrl+Enter**: move the
   cursor to the walk's node.
 - **Ctrl+R**: the route summary.
@@ -116,15 +148,17 @@ Gamepad:
 - **Right stick up and down, or the triggers**: the panel beside the
   selection.
 - **Right stick click**: repeat the last line.
-- **Left stick click**: the turn order in battle. On the map it turns branch
-  mode on and off: the d-pad walks the routes like Ctrl and the arrows, A
-  moves the cursor there and leaves, B leaves.
+- **Left stick click**: the whole turn order in battle. On the map it turns
+  branch mode on and off: the d-pad walks the routes like Ctrl and the
+  arrows, A moves the cursor there and leaves, B leaves.
 - **Right stick left and right**: on the map, the previous and next point of
   interest.
 
 Any key or button stops speech. Keys can be changed in `Chronophone.ini`,
 which appears beside `lime.dll` after the first launch and explains every
-setting. `combat_verbosity` (1 to 3) sets how much battle speech there is.
+setting. [OPTIONS.md](OPTIONS.md), beside this readme, describes them all and
+how to change a key. `combat_verbosity` (1 to 3) sets how much battle speech
+there is.
 
 ## What's tested and what isn't
 
@@ -132,9 +166,10 @@ Every screen and every class's battle mechanics have been worked through in
 the live game by scripted runs, and the early game has been played with the
 mod. A full campaign hasn't.
 
-Battle speech is exhaustive for now, and will get a condensing pass to
-streamline it. Raising the battle speed can quickly outrun the speech; lines
-that fall too far behind go to speech history instead of being spoken.
+Battle speech is detailed. Each strike is one sentence, heals are totalled,
+and nothing is held back at faster battle speeds: every line is spoken.
+`combat_as_drawn` says the numbers as the game draws them instead of one by
+one.
 
 A few rare mechanics are only partly covered.
 
@@ -144,8 +179,19 @@ goes.
 
 ## Reporting issues
 
-Include what you were doing, what you heard (or didn't), and
-`Chronophone.log` from the game folder. Reach the author on Discord, or open an
+Include what you were doing, what you heard (or didn't), and the mod's logs
+from the game folder:
+
+- `Chronophone.log` is this run of the game, and `Chronophone.1.log` to
+  `Chronophone.4.log` are the four runs before it, newest first.
+- After a crash, the crashed run is `Chronophone.1.log` once the game is
+  started again. Its last line says where the crash struck. The newest file
+  in the game's `log\errors` folder helps too.
+- If you changed any settings, send `Chronophone.ini` as well.
+- If the mod can't write to the game folder, the logs are in
+  `%LOCALAPPDATA%\Chronophone` instead.
+
+Reach the author on Discord, or open an
 [issue](https://github.com/EarthboundPromoter/Chronophone/issues).
 
 ## License and credits
@@ -160,5 +206,7 @@ content, and isn't affiliated with or endorsed by the developer.
   Controller Client by NV Access (LGPL-2.1).
 - [MinHook](https://github.com/TsudaKageyu/minhook) by Tsuda Kageyu
   (BSD 2-Clause).
+- [miniz](https://github.com/richgel999/miniz) by Rich Geldreich and
+  contributors (MIT), in the installer.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

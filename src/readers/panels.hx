@@ -117,6 +117,10 @@ tba_pvLinesM = function(bx, merge) {
     // labels' order, as the battle status screen reads the same box (tba_csLines), never by where its labels are drawn
     var csl = []; if (tba_cn(b[0]) == "timegame.ui.CompactStatusChrome") for (x in b[2]) if (tba_pvIsText(x)) csl.push(x);
     var cs = csl.length >= 27 ? tba_csLines(csl) : null;
+    // (2026-12-06, a player's report) the hero's skill point badge, drawn beside the hero's figure with its count
+    // (CompactStatusChrome.new L215 to L219, a SkillPointIcon added outside the box's labels; SkillsMenuState
+    // ._handleConfirmSelect L849 updates it when a point is spent): said after the name, "3 skill points to spend"
+    if (cs != null) { var csp = tba_findClass(b[0], "timegame.ui.SkillPointIcon", 0); if (csp != null && tba_shown(csp) && tba_pvChainShown(csp)) { var spl = ["label", tba_spWords(csp, true), ""]; cs.insert(1, spl); } }
     if (cs != null) { for (cp in cs) { var cl = [b[0], cp]; lines.push(cl); } }
     // a relic loadout draws its relics as pictures only: its line names them as the loadout reader does (ui.hx)
     else if (tba_cn(b[0]) == "LoadoutChrome") { var lp = [b[0], tba_pvLoadout(b[0])]; lines.push(lp); }
@@ -148,7 +152,9 @@ tba_lvDim = function(box) { var r = false; for (l in tba_gather(box, [], 0)) if 
 tba_battleLevels = function(rec, st, c) {
   var b = Reg.getBattleState();
   if (b != null && st == b && c != null && (c == b.skillChrome || tba_isSubMenu(b, c))) for (ib in [b.infoChromeLv2, b.infoChromeLv3]) if (ib != null && ib.exists && ib.alive && ib.visible) {
-    var t = tba_titleLabel(Reflect.field(ib, "smallTitle")); var g = []; for (l in tba_gather(ib, [], 0)) if (t == null || l != t) g.push(tba_trim(tba_lt(l)));
+    // (a level's own text may end in a full stop, Powerfist's "Deals 25% more damage in front row.": it is taken off
+    // before the join adds one, which said "row.." and "row., not reached"; review 2026-12-05, B6)
+    var t = tba_titleLabel(Reflect.field(ib, "smallTitle")); var g = []; for (l in tba_gather(ib, [], 0)) if (t == null || l != t) g.push(tba_bldNoStop(tba_trim(tba_lt(l))));
     if (t != null && g.length > 0) { rec.push("panel"); rec.push(tba_trim(tba_lt(t)) + ", " + g.join(", ") + (tba_lvDim(ib) ? ", not reached" : "") + "."); rec.push(""); }
   }
   0;
@@ -1035,7 +1041,8 @@ tba_logInSpan = function(spans, at) {
 // Physical damage! (Flurry 165)", "Zeke blocked 40 damage. (Block)") are said the way the battle stream says a
 // cause, after a comma, in the mechanics table's cause words: "Acolyte A took 165 Physical damage, Flurry." A
 // cause's amount is said only where it is not the line's own number (a number with several causes). An amount drawn
-// in the critical-hit colour is "critical hit".
+// in the critical-hit colour is "crit" (the mod's own word for a critical hit, owner 2026-12-06; "critical" alone is
+// the kneel).
 tba_logLine = function(l) {
   var raw = tba_lt(l); var t = tba_trim(raw); var lead = raw.length - StringTools.ltrim(raw).length; var r = t;
   var op = t.lastIndexOf(" ("); var head = op > 0 ? t.substr(0, op) : ""; var hl = head.charAt(head.length - 1);
@@ -1050,7 +1057,7 @@ tba_logLine = function(l) {
       ws.push(cw); at += s.length + 2;
     }
     var one = ws.length == 1 && (ws[0][1] == "" || ws[0][1] == total); var said = [];
-    for (w2 in ws) said.push(w2[0] + (one || w2[1] == "" ? "" : " " + w2[1]) + (w2[2] == true ? (one ? ", critical hit" : " critical hit") : ""));
+    for (w2 in ws) said.push(w2[0] + (one || w2[1] == "" ? "" : " " + w2[1]) + (w2[2] == true ? (one ? ", crit" : " crit") : ""));
     r = body + ", " + said.join(", ") + ".";
   }
   r;
