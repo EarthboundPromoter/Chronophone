@@ -86,7 +86,12 @@ __declspec(dllexport) void hx_set_loader(LoaderFn loader)
     }
     (void)spoke;
     hooks_register_names();
-    CreateThread(0, 0, [](LPVOID) -> DWORD { names_scan(); return 0; }, 0, 0, 0);
+    // The name scan runs here, on the game's own thread, before the game has made its window (2026-12-06, a player's
+    // start-up deadlock: on its own thread the scan ran during the very stretch in which the game makes its window and
+    // loads the graphics driver, and the game hung there, the driver's loader and the heap waiting on each other across
+    // the two threads). About 130 ms more at start; the release build now starts no thread of its own. The private test
+    // builds start their own threads at the first frame instead (pump_tick), after the window exists.
+    names_scan();
 }
 
 #define FWD(n) __declspec(dllexport) void *n(const char *sig) { \

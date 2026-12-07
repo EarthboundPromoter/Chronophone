@@ -7,7 +7,7 @@
 // Q7-7 (live agent; drafts 6 asked it of drafts 5's S55, which held it back). Read by the drafts 6 drafter
 // (DRAFTS.md, batch 6, "For the coordinator"): the barrier's drawn number is round(min(absorbPct, 1) x 100) of the
 // trait's field absorbPct, which starts at 1.05 and falls as husks are summoned; the "nullify" icon goes at 0 and
-// SummonHusks disables the barrier's figure. Seen live (b162_husk_mind, Q7-7's first run): absorbPct 0.95 at the
+// SummonHusks disables the barrier's figure. Seen live (Q7-7's first run): absorbPct 0.95 at the
 // first turn, 0.85 after Summon Husks. Said when the drawn number changes, not at first sight: "Husk Mind: Mind
 // Barrier 85%." Default wording: the barrier's name and the percent as drawn.
 tba_bossWatch("HuskMindShield", function(c, s, b, memo) {

@@ -18,7 +18,9 @@
 // when it opens, is read as it is, its title included. Nothing is kept but the player's marks: every line is read
 // when the cursor moves or a key is pressed.
 // The map walk (Ctrl and the arrows; the pad's branch mode) follows the lines between nodes (each node's own list
-// of the nodes it leads to and comes from) without moving the game's cursor.
+// of the nodes it leads to and comes from) without moving the game's cursor. The plain arrows move the game's own
+// cursor; the settings map_cursor and map_no_wrap can keep it to the nodes that still matter, make it follow the lines,
+// or stop it wrapping (THE GAME'S CURSOR ON THE PLAIN ARROWS, 2026-12-06).
 // =====================================================================================================
 tba_mapKinds = new haxe.ds.StringMap();
 tba_mapKinds.set("map_battle", "Battle"); tba_mapKinds.set("map_elite", "Elite"); tba_mapKinds.set("map_boss", "Boss");
@@ -95,7 +97,7 @@ tba_mapOwnTitle = function(e) {
   }
   r;
 };
-// the title the node's menu shows, whole (the harness's snapshots read it). Never said whole: its noun and what
+// the title the node's menu shows, whole (the dev tools' snapshots read it). Never said whole: its noun and what
 // only it carries are (tba_mapMenuNoun, tba_mapSpecific).
 tba_mapTitle = function(em, e) { var o = tba_mapOwnTitle(e); o != "" ? o : tba_mapGenTitle(em, e); };
 // the picture's word for a node (tba_mapKinds); a node drawn with its own picture is "Boss" (MapNode.new gives one
@@ -152,7 +154,9 @@ tba_mapSections = function(em) { var n = 0; for (e in em.getAllEncounters()) if 
 
 // a node's words. Style "c" (the cursor) and "r" (the panel's first line): the node's name words, "can enter" for
 // one of the party's next steps, "mission exit", the place, extra (a word put after the place: a point of
-// interest's place in its list, "2 of 4"), then while there are marks "marked" and the course (MARKS, below).
+// interest's place in its list, "2 of 4"), on the cursor line only "fork, 3 ways" for a node with more than one way on
+// (tba_mapForkWord, 2026-12-06; the panel says "3 ways on" on a line of its own), then while there are marks "marked"
+// and the course (MARKS, below).
 // Style "s" (inside a list): the name or state only, no marks; tba_mapShort adds the place. (Owner rulings of
 // 2026-12-02: the place is two bare numbers; a node the party cannot enter now gets no word for that, so "can
 // enter" alone marks the party's next steps. Of 2026-12-04: one set of nouns everywhere.)
@@ -173,6 +177,7 @@ tba_mapNodeParts = function(rec, st, e, style, extra) {
   if (style != "s") {
     rec.push("state"); rec.push(tba_mapPlace(e)); rec.push("");
     if (extra != null && extra != "") { rec.push("state"); rec.push(extra); rec.push(""); }
+    var fk = style == "c" ? tba_mapForkWord(st, e) : ""; if (fk != "") { rec.push("state"); rec.push(fk); rec.push(""); }      // (the panel has its own "3 ways on" line)
     for (g in tba_mkNodeWords(st, e, true)) { rec.push("state"); rec.push(g); rec.push(""); }
   }
   0;
@@ -198,7 +203,9 @@ tba_mapCounter = function(c) {
   if (c != null && tba_shown(c)) {
     var ls = tba_gather(c, [], 0); var t = tba_titleLabel(Reflect.field(c, "smallTitle")); var w = [];
     for (l in ls) if (l != t) w.push(tba_trim(tba_lt(l)));
-    if (tba_has(t)) w.push(tba_trim(tba_lt(t)));
+    // (2026-12-07, batch 3, the log review's finding 15) the box's title after a count of 1 is said in the singular, "1
+    // Encyclopedia" (it said "1 Encyclopedias")
+    if (tba_has(t)) w.push(tba_countNoun(w.length == 1 ? w[0] : "", tba_trim(tba_lt(t))));
     r = w.join(" ");
   }
   r;
@@ -218,13 +225,17 @@ tba_mapScreen = function(st) {
   if (st != tba_mapSeqState) { tba_mapSeqState = st; tba_mapSeq++; tba_mapSecSaid = -1; tba_mkArrive(st); }
   0;
 };
-// said once on arriving at the map (and again when a counter changes): the screen's name, its size, the counters;
-// on the first saying for this map screen only, the marks the party's move has left out of reach ("Off course: Camp
-// 7 2"), which are then dropped
+// a map with no fork anywhere: no node has two or more lines on (the count the cursor's fork word uses). The prologue's
+// map is one line of seven nodes; with no word for that, Ctrl+Up's "No fork" read as something broken (R1, item 35).
+tba_mapLinear = function(em) { var r = true; for (e in em.getAllEncounters()) if (e.children != null && e.children.length >= 2) r = false; r; };
+// said once on arriving at the map (and again when a counter changes): the screen's name, its size, "one path, no
+// forks" on a map with no fork (2026-12-06, item 35: from the map's own graph, so the same map always says it), the
+// counters; on the first saying for this map screen only, the marks the party's move has left out of reach ("Off
+// course: Camp 7 2"), which are then dropped
 tba_mapArrival = function(st) {
   tba_mapScreen(st);
   var em = st.encounterMap; var b = em.getBounds(); var secs = tba_mapSections(em);
-  var line = "Mission map, " + (b[2] - b[0] + 1) + " columns" + (secs > 1 ? ", " + secs + " sections" : "");
+  var line = "Mission map, " + (b[2] - b[0] + 1) + " columns" + (secs > 1 ? ", " + secs + " sections" : "") + (tba_mapLinear(em) ? ", one path, no forks" : "");
   var cs = tba_mapCounters(st, false);
   var parts = ["title", line, ""];
   if (cs.length > 0) { parts.push("title"); parts.push(cs.join(", ")); parts.push(""); }
@@ -241,25 +252,38 @@ tba_mapFaces = function(st) {
   r.sort(function(p, q) { p.y < q.y - 4 ? -1 : (p.y > q.y + 4 ? 1 : (p.x < q.x ? -1 : (p.x > q.x ? 1 : 0))); });      // as drawn: top to bottom, then left to right
   r;
 };
-// place: the hero's column in the formation after the name, "front" or "back" (ui.hx tba_frontBack; owner, 2026-12-06:
-// always on the map's 1 to 6, not in the panel's list of heroes). The skill point mark is a picture with no count drawn
-// in it (FaceIcon.new L83 to L91, "skill_point_tiny.png"), so no number is said for it.
-tba_faceWords = function(f) { tba_faceWordsP(f, false); };
-tba_faceWordsP = function(f, place) {
+// fb: the row word said right after the name, "front" or "back", or "" for none. The map's 1 to 6 pass their place's
+// row (2026-12-07, tba_mapFaceLine); the panel's list of heroes passes none. The skill point mark is a picture with no
+// count drawn in it (FaceIcon.new L83 to L91, "skill_point_tiny.png"), so no number is said for it.
+tba_faceWords = function(f) { tba_faceWordsP(f, ""); };
+tba_faceWordsP = function(f, fb) {
   var t = tba_name(f.character);
-  var fb = place ? tba_frontBack(f.character) : ""; if (fb != "") t += ", " + fb;
+  if (fb != null && fb != "") t += ", " + fb;
   if (f.bg != null && f.bg.animation != null && f.bg.animation.name != null) t += ", health " + Std.string(f.bg.animation.name);
   if (f.stbar != null && tba_shown(f.stbar)) { var pc = Math.round(f.stbar.percent); t += ", stamina " + (pc >= 100 ? "full" : (pc <= 0 ? "empty" : pc + " percent")); }
-  if (f.skillPointIcon != null && tba_shown(f.skillPointIcon)) t += ", skill point";
+  if (tba_spBadgeOn(f.skillPointIcon)) t += ", skill point";      // (batch 3 item 46: core.hx tba_spBadgeOn)
   t;
 };
 tba_mapHeroes = function(st) { var w = []; for (f in tba_mapFaces(st)) w.push(tba_faceWords(f)); w; };
 // Q7-KEYS: 1 to 6 on the map, one face as a short composed glance (owner ruling, about 12:05): "Zeke, health green,
-// stamina full, skill point"; a place with no face is "empty". Since 2026-12-06 with the hero's column after the name:
-// "Zeke, front, health green, stamina full, skill point".
+// stamina full, skill point"; a place with no face is "empty".
+// BY PLACE (owner, 2026-12-06, batch item 16): the number is the hero's place in the formation, as in battle, not the
+// face's drawn order: 1 to 3 the front row and 4 to 6 the back row, each top to bottom (partyPosition 0 to 5), so a
+// number means the same hero on the map and in battle. THE ROW (owner, 2026-12-07, as in battle's quick checks): right
+// after the name, a bare "front" or "back", always, and no number: "Zeke, front, health green, stamina full, skill
+// point"; a place with no hero "empty, back". (Until then the row came last, "..., front row", by batch item 16.)
+// ONLY THE PARTY (2026-12-07, owner, in play: 1 said "Ishikawa, front, ..." where Formation had Wensho in place 1):
+// the map also draws the reserve's faces, and a reserve hero keeps a partyPosition from an earlier place, so a face
+// counts only when its hero is one of Party.members (as L's tba_spParty reads them); if the members cannot be read,
+// every face counts, as before.
 tba_mapFaceLine = function(st, n) {
-  var fs = tba_mapFaces(st);
-  var out = [["I", "review", "label", n <= fs.length ? tba_faceWordsP(fs[n - 1], true) : "empty", ""]]; out;
+  var f = null; var pm = Reg.party; var ms = pm == null ? null : Reflect.field(pm, "members");
+  for (x in tba_mapFaces(st)) {
+    var inP = ms == null; if (ms != null) for (m in ms) if (m == x.character) inP = true;
+    var pp = Reflect.field(x.character, "partyPosition"); if (inP && pp != null && pp == n - 1) f = x;
+  }
+  var fb = tba_fbWord(n - 1);
+  var out = [f == null ? ["I", "review", "label", "empty", "", "state", fb, ""] : ["I", "review", "label", tba_faceWordsP(f, fb), ""]]; out;
 };
 // the text the map screen shows after "Seed:" (MapState.create makes that label on every map screen: "Seed: " and
 // the seed, or "null"), or "" when none is shown
@@ -503,6 +527,203 @@ tba_mwKey = function(k) {
   r;
 };
 
+// ---- THE GAME'S CURSOR ON THE PLAIN ARROWS: THE HEM, FOLLOWING THE LINES, NO WRAPPING (owner rulings of 2026-12-06,
+// items 14 and 28; the settings map_cursor and map_no_wrap, both 0 by default, the game's own movement as before).
+//   - THE HEM: the nodes the focus may reach under map_cursor 1 and 2. The party's node, every node the party can still
+//     reach (tba_mwReach), and the party's previous stops (tba_mcStops). A node on a branch the party left, which it
+//     neither visited nor can reach, is out; a branch that rejoins is in from where the party can reach it. Worked out
+//     at each press from the party's node and the game's own done marks, so it changes only when the party moves.
+//     (Owner: "once a node ceases to be relevant to the player, their focus should likewise fail to reach it.")
+//   - map_cursor 0, the game's own movement: the plain arrows are the game's, as before. With map_no_wrap, Up at a
+//     column's top and Down at its bottom are kept from the game and the node is said again.
+//   - map_cursor 1, the game's movement inside the hem. The library keeps the plain arrow from the game (keys.cpp,
+//     THE MAP CURSOR; hooks.cpp, the hold, which answers the map's own question "not pressed"), and the readers work out
+//     where the game would have gone by its own rule (MapState.update L732 to L792: Left the parent nearest in row,
+//     Right the child nearest in row, at the same distance the upper; Up and Down the next node in the column, round
+//     past its ends). When that node is outside the hem the cursor goes on in the same direction to the next node
+//     inside it: in the column, the next node of the hem; to the left or right, the first of the game's own choices
+//     there that is in the hem, else on from the game's own choice. The game's cursor is then moved by the game's own
+//     routines (tba_mapMoveCursor) and the game's own cursor sound is played: before the game could move it, never as
+//     a correction after.
+//   - map_cursor 2, following the lines. Up and Down move among the branches (in the hem) of the node the cursor came
+//     from, top to bottom; Right goes on along a line, onto the default branch at a fork (tba_mwDefault, the walk's
+//     trajectory rule); Left goes back the way the cursor came, and past the party's node back through its previous
+//     stops. The cursor's own way (tba_mcPath) starts again whenever the game's cursor was moved by anything else (the
+//     mouse, the points of interest, Ctrl+Enter), the party moved or the map screen was made again; with nothing
+//     behind it, the node it came from is the first of the game's own choices for Left that is in the hem. From a node
+//     outside the hem (only the mouse can put the cursor there) a press goes as under map_cursor 1.
+//   - map_no_wrap: at an end (a column's top or bottom; under map_cursor 2 the top or bottom branch) the press is kept
+//     from the game and the node is said again. Left and Right never wrap, in the game or here.
+//   - Wherever no node of the hem lies that way, the cursor stays and the node is said again, through the edge repeat
+//     (tba_navJp, core.hx): the press is never dead.
+//   - Ctrl and the arrows are still the map walk's, unchanged. W A S D and the pad's d-pad are the game's at every level.
+// The library hands the readers each plain arrow it kept as a letter (sync.hx): "k" up, "j" down, "h" left, "l" right.
+tba_mapCursor = 0; tba_mapNoWrap = false;      // the settings map_cursor and map_no_wrap; the library sets them after loading (Chronophone.ini)
+tba_mcLetters = "kjhl";
+tba_SoundMgr = Type.resolveClass("timegame.SoundManager");
+tba_mcPath = []; tba_mcState = null; tba_mcParty = null; tba_mcPX = -999; tba_mcPY = -999;
+// the settings as they are in force: only when the library's hold is placed (tba_brAvail) can it keep an arrow from the game
+tba_mcLevel = function() { tba_brAvail == true ? tba_mapCursor : 0; };
+tba_mcNoWrap = function() { tba_brAvail == true && tba_mapNoWrap == true; };
+// the party's previous stops, the nearest first: back from the party's node through its done parents. The game marks a
+// node done when the party's stop there ends (Unlocks.setVisitedMapNode, from EncounterState.saveMapState through
+// returnToMapState, and from BattleState.endBattle; a reinforcement or rescue node the same way, through
+// RescueEncounterState.returnToMapState; the teleport event moves no one on the map), and the party only ever moves from
+// its node to one its node leads to (MapState.onNodeMenuSelect, Encounter.isChildOf), so the done parents are its way.
+// The map's start node counts as a stop whether or not the game marks it done.
+tba_mcStops = function(em) {
+  var r = []; var n = em.getCurrentEncounter(); var go = n != null;
+  while (go) {
+    var ps = []; var roots = [];
+    if (n.parents != null) for (p in n.parents) { if (p.complete == true) ps.push(p); if (p.parents == null || p.parents.length == 0) roots.push(p); }
+    if (ps.length == 0 && roots.length == 1) ps.push(roots[0]);
+    if (ps.length == 0 || r.length > 64) go = false;
+    else { n = tba_byRow(ps, n.y)[0]; if (r.indexOf(n) >= 0) go = false; else r.push(n); }
+  }
+  r;
+};
+// the hem, by place ("x,y"): every node the party can still reach (its own node among them), and its previous stops
+tba_mcHem = function(em) { var h = tba_mwReach(em); for (s in tba_mcStops(em)) h.set(s.x + "," + s.y, s); h; };
+// is a node allowed: in the hem, or any node when hem is null (the game's own movement)
+tba_mcIn = function(hem, n) { n != null && (hem == null || hem.get(n.x + "," + n.y) == n); };
+// the next node in column x from row y, a row at a time (step -1 up, 1 down), that is allowed; round past the column's
+// ends when wrap is true, as the game's own Up and Down go (MapState.update L770 to L792, from getBounds' top and bottom
+// rows); null when there is none but the node itself
+tba_mcCol = function(em, x, y, step, wrap, hem) {
+  var b = em.getBounds(); var lo = b[1]; var hi = b[3]; var r = null; var yy = y; var n = 0; var go = true;
+  while (go && n <= hi - lo + 2) {
+    yy += step; n++;
+    if (yy < lo || yy > hi) { if (wrap) yy = step < 0 ? hi : lo; else go = false; }
+    if (go && yy == y) go = false;
+    if (go) { var c = em.getEncounter(x, yy); if (c != null && tba_mcIn(hem, c)) { r = c; go = false; } }
+  }
+  r;
+};
+// map_cursor 0 and 1: where a press goes from node e (d: 0 up, 1 down, 2 left, 3 right), by the game's own rule, kept to
+// the hem when there is one; null when nothing allowed lies that way
+tba_mcStep = function(em, e, d, hem, wrap) {
+  var t = null;
+  if (d < 2) t = tba_mcCol(em, e.x, e.y, d == 0 ? -1 : 1, wrap, hem);
+  else {
+    var n = e; var guard = 0;
+    while (t == null && n != null && guard < 64) {
+      var opts = tba_byRow(d == 2 ? (n.parents == null ? [] : n.parents) : (n.children == null ? [] : n.children), n.y);
+      for (o in opts) if (t == null && tba_mcIn(hem, o)) t = o;
+      n = opts.length > 0 ? opts[0] : null; guard++;
+    }
+  }
+  t;
+};
+// the nodes a node leads to that are in the hem, top to bottom; and the first of the game's own choices for Left in it
+tba_mcKids = function(n, hem) { var a = []; for (k in tba_mwKids(n)) if (tba_mcIn(hem, k)) a.push(k); a; };
+tba_mcBack = function(n, hem) { var r = null; if (n.parents != null) for (p in tba_byRow(n.parents, n.y)) if (r == null && tba_mcIn(hem, p)) r = p; r; };
+// map_cursor 2: where a press goes from node e along the lines, and the cursor's own way kept up to date
+tba_mcFollow = function(st, em, e, d, hem, wrap) {
+  var cur = em.getCurrentEncounter();
+  if (st != tba_mcState || cur != tba_mcParty || st.pointerX != tba_mcPX || st.pointerY != tba_mcPY || tba_mcPath.length == 0 || tba_mcPath[tba_mcPath.length - 1] != e) { tba_mcState = st; tba_mcParty = cur; tba_mcPath = [e]; }
+  var t = null; var last = tba_mcPath.length - 1;
+  if (!tba_mcIn(hem, e)) { t = tba_mcStep(em, e, d, hem, wrap); if (t != null) tba_mcPath = [t]; }
+  else if (d < 2) {
+    // the branches of the node the cursor came from
+    var pred = last > 0 ? tba_mcPath[last - 1] : tba_mcBack(e, hem);
+    var sb = pred == null ? [] : tba_mcKids(pred, hem); var i = sb.indexOf(e);
+    if (i >= 0 && sb.length >= 2) {
+      var j = i + (d == 0 ? -1 : 1);
+      if (j < 0 || j >= sb.length) j = wrap ? (j + sb.length) % sb.length : -1;
+      if (j >= 0 && sb[j] != e) { t = sb[j]; if (last > 0) tba_mcPath[last] = t; else tba_mcPath = [pred, t]; }
+    }
+  }
+  else if (d == 2) {
+    // back the way the cursor came; with nothing behind it, the first of the game's own choices for Left in the hem
+    // (from the party's node, its last stop)
+    if (last > 0) { t = tba_mcPath[last - 1]; tba_mcPath = tba_mcPath.slice(0, last); }
+    else { t = tba_mcBack(e, hem); if (t != null) tba_mcPath = [t]; }
+  }
+  else {
+    // on along the line; at a fork the branch that keeps the trajectory of the step into it (the cursor's own step, or
+    // at the party's node the party's own last move), else the top branch
+    var kids = tba_mcKids(e, hem);
+    if (kids.length == 1) t = kids[0];
+    else if (kids.length >= 2) {
+      var dy = null;
+      if (last > 0) dy = e.y - tba_mcPath[last - 1].y;
+      else if (e == cur) { var ss = tba_mcStops(em); if (ss.length > 0) dy = e.y - ss[0].y; }
+      t = tba_mwDefault(kids, e, dy);
+    }
+    if (t != null) tba_mcPath.push(t);
+  }
+  t;
+};
+// the game's own cursor sound, as its arrows play it (MapState.update L792: SoundManager.playSound("cursor.ogg"))
+tba_mcSound = function() { if (tba_SoundMgr != null) tba_SoundMgr.playSound("cursor.ogg"); 0; };
+// a plain arrow the library kept from the game ("k", "j", "h", "l"): the game's cursor moved by the game's own routines,
+// or at an end said again. The library hands it over only when its hold kept that press from the map's own question, so
+// a press handed over here is never also the game's.
+tba_mcKey = function(k) {
+  var out = []; var d = tba_mcLetters.indexOf(k); var st = Reg.getBottomLevelState(); var why = tba_brWhy();
+  if (why != "") out.push(["C", "log", "map cursor: an arrow kept from the game came when the map no longer had the input (" + why + "); the cursor was not moved"]);
+  else {
+    tba_mapScreen(st);
+    var em = st.encounterMap; var e = em.getEncounter(st.pointerX, st.pointerY); var t = null; var lv = tba_mcLevel(); var wrap = !tba_mcNoWrap();
+    if (e != null) {
+      var hem = lv >= 1 ? tba_mcHem(em) : null;
+      t = lv == 2 ? tba_mcFollow(st, em, e, d, hem, wrap) : tba_mcStep(em, e, d, hem, wrap);
+    }
+    if (t != null && t != e) { tba_mapMoveCursor(st, t); tba_mcSound(); }
+    else { var bits = [1, 2, 4, 8]; tba_navJp = bits[d]; }      // EDGE REPEAT (core.hx): the look that follows says the node again
+    tba_mcPX = st.pointerX; tba_mcPY = st.pointerY;
+  }
+  out;
+};
+// the directions of plain arrow the library is to keep from the game this frame (1 up, 2 down, 4 left, 8 right), asked
+// by the library on every frame in which the mission map has the input (pump.cpp, walk_frame): none at the defaults; all
+// four under map_cursor 1 and 2; with map_no_wrap alone, Up at the top of the cursor's column and Down at its bottom.
+// Given as text ("0" to "15"), as the library reads tba_brWhy's answer.
+tba_mcDirs = function() {
+  var m = 0; var lv = tba_mcLevel();
+  if (lv >= 1) m = 15;
+  else if (tba_mcNoWrap()) {
+    var st = Reg.getBottomLevelState(); var em = st == null ? null : st.encounterMap; var e = em == null ? null : em.getEncounter(st.pointerX, st.pointerY);
+    if (e != null) { if (tba_mcCol(em, e.x, e.y, -1, false, null) == null) m += 1; if (tba_mcCol(em, e.x, e.y, 1, false, null) == null) m += 2; }
+  }
+  "" + m;
+};
+// "FORK" ON THE CURSOR LINE (item 28, a player's request, 2026-12-06: "consider announcing forks"): a node with
+// more than one way on says "fork, 3 ways" after its place, as the walk names its forks; with map_no_wrap just "fork"
+// (the ends tell the count). The ways on are its lines to the next column; under map_cursor 1 and 2 only the lines into
+// the hem (a previous stop of the party's has one).
+tba_mapForkWord = function(st, e) {
+  var n = 0;
+  if (e.children != null) {
+    if (tba_mcLevel() >= 1) { var hem = tba_mcHem(st.encounterMap); for (c in e.children) if (tba_mcIn(hem, c)) n++; }
+    else n = e.children.length;
+  }
+  n < 2 ? "" : (tba_mcNoWrap() ? "fork" : "fork, " + n + " ways");
+};
+// ---- THE NEXT STEPS (T on the mission map; owner, 2026-12-06: "T doesn't do anything on the map does it? For
+// trajectory?"). The party's next steps, top to bottom, each in the walk's words with its course while there are marks:
+// "Next: Battle 1 3, on course; Elite 1 5, away from Camp"; with no marks the nodes alone, "Next: Battle 1 3; Elite 1
+// 5"; "End of map" where nothing leads on. A read only, so it also works with a menu over the map, as the route summary
+// does. (Shift+T and Ctrl+Shift+T keep "No turn order here" on the map.)
+tba_nextKey = function(st) {
+  tba_mapScreen(st);
+  var em = st.encounterMap; var cur = em == null ? null : em.getCurrentEncounter(); var rec = ["I", "key"];
+  if (cur == null) { rec.push("word"); rec.push("No map here"); rec.push(""); }
+  else {
+    var kids = tba_mwKids(cur);
+    if (kids.length == 0) { rec.push("state"); rec.push("End of map"); rec.push(""); }
+    else {
+      rec.push("state"); rec.push("Next:"); rec.push("");
+      for (i in 0...kids.length) {
+        var w = []; tba_mwWords(w, st, kids[i], true);
+        if (i < kids.length - 1) w[w.length - 1] = w[w.length - 1] + ";";
+        for (x in w) { rec.push("state"); rec.push(x); rec.push(""); }
+      }
+    }
+  }
+  var out = [rec]; out;
+};
+
 // ---- BRANCH MODE, the pad's form of the walk (owner ruling 4; since 2026-12-02 the pad's only, the keyboard has Ctrl).
 // The left stick click turns it on and off on the mission map. While it is on, the d-pad is the walk's Ctrl and
 // arrows, A is Ctrl+Enter and leaves the mode, B or the click leaves without moving. The library holds the game's
@@ -680,9 +901,13 @@ tba_poiKey = function(st, k) {
 // route takes in every mark." follows. "All marks cleared"; with none, "No marks". The party's node and a node
 // already done cannot be marked ("Cannot mark, Visited 2 4").
 //   - Guidance: while there are marks, the cursor line (and the panel's first line) and the walk's node add "marked"
-//     for a marked node, and its course: "on course" when a route from the party through this node can still take in
-//     every mark; otherwise the marks a route through it can still take in and the marks none can: "on course for
-//     Vendor, away from Camp" (either part left out when empty). A node the party can no longer reach (behind it,
+//     for a marked node, and its course. THE COURSE HAS A DIRECTION (owner, 2026-12-06, item 14; a player
+//     heard "on course" on every node past his last mark): a mark counts for a node only when it lies ahead of it on a
+//     route (tba_mkDesc). "on course" when every other mark lies ahead of this node on one route (or there is none);
+//     "after Rescue" when every other mark lies behind it on one route ("after the marks" when there are several);
+//     otherwise each part that applies, in this order: "on course for <the marks ahead of it>", "after <the marks behind
+//     it>", "away from <the marks no route through it takes in>": "on course for Vendor, after Rescue, away from Camp".
+//     The node's own mark is "marked" and is not named in its course. A node the party can no longer reach (behind it,
 //     on a path it left) gets no course words, as it gets no word for being out of reach (owner ruling, 2026-12-02).
 //     The walk says the course of the node it comes to rest on only. Not in the panel's Comes from and Leads to lists.
 //   - A mark's name is its kind (tba_mapKind), with its place only when two marks share a kind.
@@ -803,21 +1028,31 @@ tba_mkNames = function(st, nodes) {
   for (n in tba_mapSorted(nodes)) { var kn = tba_mapKind(st, n); w.push(count.exists(kn) && count.get(kn) > 1 ? kn + " " + tba_mapPlace(n) : kn); }
   w.length <= 1 ? w.join("") : w.slice(0, w.length - 1).join(", ") + " and " + w[w.length - 1];
 };
-// a node's course: [] with no marks or for a node the party can no longer reach; ["on course"]; or ["on course for
-// ...", "away from ..."] (either left out when empty)
+// a node's course: [] with no marks or for a node the party can no longer reach; ["on course"]; ["after Rescue"] or
+// ["after the marks"]; or ["on course for ...", "after ...", "away from ..."] (each left out when empty). Each mark but
+// the node's own: ahead when the node leads to it (tba_mkDesc), behind when it leads to the node from where the party can
+// reach (tba_mkAnc), else away. Before 2026-12-06 a mark behind counted as one ahead does, so every node past the last
+// mark said "on course".
 tba_mkCourse = function(st, e) {
   var w = [];
   if (tba_mkList.length > 0) {
     var em = st.encounterMap; var reach = tba_mwReach(em);
     if (reach.get(e.x + "," + e.y) == e) {
-      var down = tba_mkDesc(e); var up = tba_mkAnc(e, reach); var kept = []; var lost = [];
+      var down = tba_mkDesc(e); var up = tba_mkAnc(e, reach); var ahead = []; var behind = []; var lost = []; var others = 0;
       for (k in tba_mkList) {
         var m = tba_mkNode(em, k);
-        if (m != null) { if (reach.get(k) == m && (m == e || down.exists(k) || up.exists(k))) kept.push(m); else lost.push(m); }
+        if (m != null && m != e) {
+          others++;
+          if (reach.get(k) == m && down.exists(k)) ahead.push(m);
+          else if (reach.get(k) == m && up.exists(k)) behind.push(m);
+          else lost.push(m);
+        }
       }
-      if (lost.length == 0 && tba_mkChain(kept.concat([e]))) w.push("on course");
+      if (others == 0 || (lost.length == 0 && behind.length == 0 && tba_mkChain(ahead.concat([e])))) w.push("on course");
+      else if (lost.length == 0 && ahead.length == 0 && tba_mkChain(behind.concat([e]))) w.push(behind.length == 1 ? "after " + tba_mkNames(st, behind) : "after the marks");
       else {
-        if (kept.length > 0) w.push("on course for " + tba_mkNames(st, kept));
+        if (ahead.length > 0) w.push("on course for " + tba_mkNames(st, ahead));
+        if (behind.length > 0) w.push("after " + tba_mkNames(st, behind));
         if (lost.length > 0) w.push("away from " + tba_mkNames(st, lost));
       }
     }

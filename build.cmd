@@ -10,7 +10,7 @@ python -I tools\gen_exports.py || exit /b 1
 python -I tools\embed_readers.py || exit /b 1
 if not exist build\release\obj mkdir build\release\obj
 cl /nologo /O1 /EHa /MT /LD /W3 /D_CRT_SECURE_NO_WARNINGS /Ithird_party\prism\include /Ithird_party\minhook\include ^
-  src\main.cpp src\log.cpp src\settings.cpp src\speech.cpp src\hx.cpp src\names.cpp src\hooks.cpp src\keys.cpp src\compose.cpp src\pump.cpp build\readers_inc.cpp ^
+  src\main.cpp src\log.cpp src\settings.cpp src\speech.cpp src\hx.cpp src\names.cpp src\hooks.cpp src\keys.cpp src\compose.cpp src\pump.cpp src\update.cpp src\settings_menu.cpp build\readers_inc.cpp ^
   third_party\minhook\src\buffer.c third_party\minhook\src\hook.c third_party\minhook\src\trampoline.c third_party\minhook\src\hde\hde64.c ^
   /Fo:build\release\obj\ /Fe:build\release\lime.dll /link kernel32.lib || exit /b 1
 copy /y third_party\prism\windows-x64\prism.dll build\release\prism.dll >nul

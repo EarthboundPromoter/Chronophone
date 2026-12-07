@@ -304,7 +304,9 @@ tba_mechNames = function(names, point, who) {
     // (2026-12-02, owner: a "from" link read on the record the giver holds is said "to". The Medic's Support puts one
     // record on the ally and one on the Medic, tied to the ally, and the Medic's line had said "Harry gains Support,
     // from Wensho"; now "Harry gains Support, to Wensho", while Wensho's stays "from Harry". Protect the same.)
-    if (w != "" && point == "gain" && tba_mf(e, "link") != null) { var lp = tba_linkPartner(who, n); if (lp != null) { var lw = Std.string(e.link); if (lw == "from" && tba_linkGiven == true) lw = "to"; w += ", " + lw + " " + tba_name(lp); } }
+    // (2026-12-07, item 49 (4)) every partner the fighter's records of this name tie it to, not only the first: "Leon:
+    // Protect x3, to Lydia, Wensho, Claire" (it had been "Leon: Protect, to Lydia x3" after he protected three allies)
+    if (w != "" && point == "gain" && tba_mf(e, "link") != null) w += tba_linkWords(who, n, Std.string(e.link));
     // (2026-12-06, review B5: copies, the number of this name in this one line, so that a handler counting the fighter's
     // records of the name can tell two stacks gained at once from a rise: guru.hx's Pacifist)
     if (w != "" && (tba_mf(e, "fn") != null || tba_mechAll.get(point) != null)) w = tba_mechRun(point, e, {who: who, name: n, copies: tba_countOf(names, n)}, w);
@@ -387,6 +389,28 @@ tba_linkPartner = function(c, n) {
     else if (sc != null && sc != c && Reflect.field(sc, "battleEffects") != null) r = sc;
   }
   r;
+};
+// (2026-12-07, item 49 (4)) the link words for every record named n on fighter c, as ", <word> <partner>, <partner>":
+// each record's partner as tba_linkPartner finds it (its targetCharacter, else its skill's user), each named once, in the
+// order of the records, with "from" said "to" on a record the holder gave (lw0: the entry's link word). Partners under
+// different words are grouped by word, in order: "to Lydia, Claire, from Wensho" (a Knight protecting two allies and
+// protected by a third). "" when no record names another fighter.
+tba_linkWords = function(c, n, lw0) {
+  var words = []; var groups = []; var seen = [];
+  var lrecs = []; if (c != null && c.battleEffects != null) { if (c.battleEffects.effects != null) for (x in c.battleEffects.effects) lrecs.push(x); var lie = Reflect.field(c.battleEffects, "iconEffects"); if (lie != null) for (x2 in lie) lrecs.push(x2); }
+  for (e in lrecs) if (e != null && e.skill != null && Std.string(e.skill.get_name()) == n) {
+    var tc = Reflect.field(e, "targetCharacter"); var sc = Reflect.field(e.skill, "character"); var lp = null; var given = false;
+    if (tc != null && tc != c && Reflect.field(tc, "battleEffects") != null) { lp = tc; given = sc == c; }
+    else if (sc != null && sc != c && Reflect.field(sc, "battleEffects") != null) lp = sc;
+    if (lp != null && seen.indexOf(lp) < 0) {
+      seen.push(lp);
+      var lw = lw0; if (lw == "from" && given) lw = "to";
+      var gi = words.indexOf(lw); if (gi < 0) { words.push(lw); groups.push([]); gi = words.length - 1; }
+      groups[gi].push(tba_name(lp));
+    }
+  }
+  var ws = []; var i = 0; while (i < words.length) { ws.push(words[i] + " " + groups[i].join(", ")); i++; }
+  ws.length == 0 ? "" : ", " + ws.join(", ");
 };
 // the words a point adds for a fighter (turn: the turn line; state: target row, review line, status screen): the
 // field of that name on each effect the fighter carries, and what each handler for the point gives ("" nothing)
@@ -491,7 +515,7 @@ tba_mechOn("turn", function(point, ctx, line) {
 // states): an enabled row is never untargetable, the game itself lets the hero aim there; a dimmed one asks with the
 // skill the hero chose (BattleState.selectedSkill). Everywhere else (review lines, the status screen, 1 to 6): only
 // when no skill of any living fighter of the other side can single it out, counting the skills aimed at that side
-// (Skill.targetsEnemy) that are not passives: a first try that counted every skill lost Ambush (q7_5_s28).
+// (Skill.targetsEnemy) that are not passives: a first try that counted every skill lost Ambush (seen in testing, Q7-5).
 tba_untFor = null; tba_untSkill = null; tba_untRowOn = false;
 tba_untargetable = function(c) {
   var r = false; var b = Reg.getBattleState();
@@ -605,5 +629,10 @@ tba_mechAdd("Snake Bite Coating", {floatWord: "poisoned"});
 tba_mechAdd("Rend", {floatWord: "bleeding"});
 tba_mechAdd("Honor", {floatWord: "attack up"});
 tba_mechAdd("Zen Trance", {floatWord: "attack up"});
+// (owner, 2026-12-06 evening, item 36: an exception to C5, "Sure. Seems fine.") the Combust proc's damage keeps
+// "Combust" as its cause although "Zane: Combust, automatic." (or "out of turn") was just said: Combust also leaves a
+// burn whose later ticks say "Combust", so a proc line without the word read as something else
+// ("Brute A takes 634 Fire, crit, Combust; Brute B 250 Fire, Combust.")
+tba_mechAdd("Combust", {alwaysCause: true});
 
 "tba ok"

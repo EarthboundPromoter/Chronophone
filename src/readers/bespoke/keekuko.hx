@@ -2,7 +2,7 @@
 //
 // A hero's or an enemy's bespoke entries and handlers live in a file of its own here (see bespoke/space_marine.hx).
 // The HOUSE RULES at the top of core.hx bind it, and it ends with "tba ok". (Keekuko's earlier items, B74, B75 and
-// B77, needed no entries; their scenarios are keekuko.json and keekuko_2.json.)
+// B77, needed no entries.)
 
 // B76, Deja Vu (drafts-4, 2026-12-01, not yet run): "Target ally repeats their last Attack skill without expending
 // turn progress, if possible." Read: DejaVu._handleTarget (ShinyMagic.hx line 342) puts an effect on the ally and

@@ -10,12 +10,23 @@
 // The battle status screen while choosing a fighter: the unit review (owner rulings 2, 3, 3a-1, 3b, 3d). The
 // cursor is the game's own, over both sides of the field. Each move says: "Allies" or "Enemies" when the cursor
 // crosses to the other side (setting side_words); the fighter's name (Q5a's names: "enemy Cana", "Viper's image");
-// its place only with place_words on; HP and MP as the screen's box shows them ("???" as shown; setting
+// its column, front or back; HP and MP as the screen's box shows them ("???" as shown; setting
 // hp_on_highlight); the states its figure shows (downed with the drawn bleed-out count, asleep, stunned); the
-// summon standing beside it, or the drone it launched; its class counter; and the names of the effects the
-// screen lists for it. An empty place is "empty slot". The rest of the box (class, attributes, defences) and each
-// effect's turns are the panel review's (Home and End). After the game's own first cancel, which takes the cursor
-// back to the acting fighter, the line starts "back to".
+// summon standing beside it, or the drone it launched; its class counter; the names of the effects the
+// screen lists for it; and last its place, "N of 6". An empty place is "empty" with its column and place. The rest of
+// the box (class, attributes, defences) and each effect's turns are the panel review's (Home and End). After the
+// game's own first cancel, which takes the cursor back to the acting fighter, the line starts "back to".
+// THE PLACE, AS A TARGET SAYS IT (owner ruling, 2026-12-07: "bring the status screen in line with targeting"). Until
+// then (R8, a player's request: "Quin, slot 1, front row"; batch item 32) the slot and row came right after the name: "Wensho,
+// slot 1, front row, HP ...", "empty, slot 5, back row". Now the words and their order are a single target's (core.hx,
+// the target line): the column after the name, "front" or "back" (with place_words on, its place word instead, "front
+// top", as a target says it: tba_spotWord), and the place's number as the line's last part, "1 of 6", the same "pos"
+// part the target list ends with (so the setting positions governs both alike): "Wensho, front, HP 924/924, MP
+// 329/377, effects: ..., 1 of 6"; an empty place "empty, back, 5 of 6", as an empty target place and Formation say
+// it. The number is unchanged: N of 6 is the place 1 to 6 and Ctrl+1 to Ctrl+6 read, each row top to bottom, on both
+// sides (the screen's index is the place: validateSelection asks Party.getPosition with it, BattleStatusState L404).
+// A summon has no place of its own: "Cana, beside Iana, back", its host's column, and no number. (The quick checks say
+// the bare row after the name too, but never a place word and never a number: "Iana, front, HP ...", THE QUICK CHECKS.)
 tba_sideWords = true;     // setting side_words
 tba_cancelSeen = 0;       // looks left in which a cancel counts as just pressed (set by the library on Escape or the pad's B)
 tba_stFor = null; tba_stSide = 1; tba_stLast = null; tba_stKey = ""; tba_stPre = []; tba_stBack = false;
@@ -37,11 +48,18 @@ tba_screens.set("BattleStatusState", function(st) {
       tba_stLast = ch; tba_stKey = key; tba_stPre = pre;
     }
     if (ch.isDummy == true) {
-      parts.push("label"); parts.push("empty slot"); parts.push("");
-      if (tba_placeWords && idx != null && idx >= 0 && idx < 6) { parts.push("state"); parts.push(tba_slotWord(idx)); parts.push(""); }
+      parts.push("label"); parts.push("empty"); parts.push("");
+      tba_stSlotParts(parts, tba_placeOf(idx));
+      tba_stPosPart(parts, tba_placeOf(idx));
     } else {
       parts.push("label"); parts.push(tba_name(ch)); parts.push("");
-      if (tba_placeWords && ch.partyPosition != null && ch.partyPosition >= 0 && ch.partyPosition < 6) { parts.push("state"); parts.push(tba_slotWord(ch.partyPosition)); parts.push(""); }
+      var spl = tba_placeOf(ch.partyPosition); if (spl < 0) spl = tba_placeOf(idx);
+      // (2026-12-07, the batch 2 review's nit) a summon (places 6 to 11) stands beside its host and has no place of its
+      // own: "Cana, beside Iana, back", its host's column (with place_words on, its host's place word), and no number,
+      // not the host's place said for both
+      var spp = ch.partyPosition; var smn = spp != null && spp >= 6 && spp < 12;
+      if (smn) { parts.push("state"); parts.push(tba_posWord(b, ch)); parts.push(""); parts.push("state"); parts.push(tba_spotWord(spp)); parts.push(""); }
+      else tba_stSlotParts(parts, spl);
       if (tba_hpOnHighlight) { parts.push("value"); parts.push(tba_lt(ls[1]) + " " + tba_lt(ls[2])); parts.push(""); parts.push("value"); parts.push(tba_lt(ls[3]) + " " + tba_lt(ls[4])); parts.push(""); }
       tba_stateParts(parts, ch);
       for (sw in tba_summonWords(b, ch)) { parts.push("state"); parts.push(sw); parts.push(""); }
@@ -52,6 +70,7 @@ tba_screens.set("BattleStatusState", function(st) {
       for (cw in cws) { parts.push("state"); parts.push(cw); parts.push(""); }
       var names = tba_stEffectRows(st, false);
       parts.push("state"); parts.push(names.length == 0 ? "no effects" : "effects: " + names.join(", ")); parts.push("");
+      if (!smn) tba_stPosPart(parts, spl);
     }
     var bk = parts.join("|") + "|" + key;
     if (tba_stBack && ch.isDummy != true) parts[1] = "back to " + parts[1];
@@ -60,15 +79,30 @@ tba_screens.set("BattleStatusState", function(st) {
   }
   r;
 });
+// a status line's column after the name, as a target says it (2026-12-07): "front" or "back", with place_words on the
+// place word ("front top"); nothing for a place outside 0 to 5
+tba_stSlotParts = function(parts, p) {
+  if (p >= 0 && p < 6) { parts.push("state"); parts.push(tba_spotWord(p)); parts.push(""); }
+  0;
+};
+// a status line's place number, its last part as on a target line: "1 of 6" (a "pos" part, which the composer puts
+// last and the setting positions governs); nothing for a place outside 0 to 5
+tba_stPosPart = function(parts, p) {
+  if (p >= 0 && p < 6) { parts.push("pos"); parts.push((p + 1) + ",6"); parts.push(""); }
+  0;
+};
 // the Active Effects list's rows as the screen draws them: the name ("Demon Shield x2"), or with full true the name,
 // its turn text ("1 turn", "Party effect", an infinity sign as "infinite turns") and " - not dispellable"
+// (2026-12-07, item 49 (15) and (1)) a row's name is said in full where the screen shortened it to fit ("Rallying
+// Pres." is "Rallying Presence"), so Tab, the quick checks and the targets name an effect alike (tba_fxFull)
 tba_stEffectRows = function(st, full) {
-  var fx = st._effectChrome; var r = [];
+  var fx = st._effectChrome; var r = []; var who = Reflect.field(st, "_selectedCharacter");
   if (fx != null && fx.exists && fx.optionList != null) for (o in fx.optionList) {
     var nm = tba_trim(tba_lt(o));
     if (nm != "") {
-      if (full) { var t = nm; for (k in tba_gather(o, [], 1)) if (k != o) { var kt = tba_trim(tba_ltx(k)); if (kt != "" && kt != nm) t += ", " + (kt == "infinite" ? "infinite turns" : StringTools.replace(kt, " - ", ", ")); } r.push(t); }
-      else r.push(nm);
+      var fnm = tba_fxFull(who, nm);
+      if (full) { var t = fnm; for (k in tba_gather(o, [], 1)) if (k != o) { var kt = tba_trim(tba_ltx(k)); if (kt != "" && kt != nm) t += ", " + (kt == "infinite" ? "infinite turns" : StringTools.replace(kt, " - ", ", ")); } r.push(t); }
+      else r.push(fnm);
     }
   }
   r;
@@ -182,20 +216,36 @@ tba_riseCheck = function(out, b) {
       if (c.isDowned == true && c.isDead != true && fs.indexOf(c) >= 0) keep.push(c);
       else if (c.isDead != true && c.isDowned != true && fs.indexOf(c) >= 0) tba_risePend.push([c, now]);
     }
-    for (c in fs) if (c.isDowned == true && c.isDead != true && keep.indexOf(c) < 0) keep.push(c);
+    // (batch 3 merge, item 47) a fighter holding a `replaces` entry (battle.hx tba_replHas) stays on the list while dead
+    // too, so its standing again is seen whichever way the game gets there: Replacement keeps the same fighter object
+    // (Faceless.onDeathPassive, which Replacement.new builds on, calls no constructor and no Party.addMember: it puts the
+    // figure back with initBattlePosition, fades it in and gives the free turn at level 3, by the decompile's calls; the
+    // Q7-6 run saw the same object). A death seen at a look (heard in play, 2026-12-06) had dropped it from the list, so
+    // "Javed replaced, Replacement" came only when no look saw the death, and at levels 1 and 2 his return went unsaid.
+    // (Only while the battle runs: after the game's own end, nothing the game restores is a replacement.) Since the
+    // batch 3 review (finding 4) the replacement is said by its own use count where that can be read (battle.hx, THE
+    // REPLACEMENT BY ITS OWN COUNT), and this rule then stays silent for that stand (tba_replRisen); it speaks for a
+    // replacement only where the count cannot be read.
+    for (c in fs) if (keep.indexOf(c) < 0 && ((c.isDowned == true && c.isDead != true) || (c.isDead == true && b.postBattle != true && tba_replHas.indexOf(c) >= 0))) keep.push(c);
     tba_downSeen = keep;
     // (held 0.6 s: a revive record that comes a frame late says it instead)
     var pk = [];
     for (rp in tba_risePend) {
       var c2 = rp[0]; var said = false; for (rs in tba_riseSaid) if (rs[1] == c2 && rs[0] >= rp[1] - 1000) said = true;
-      if (said || c2.isDead == true || c2.isDowned == true) { }
+      if (said || c2.isDead == true || c2.isDowned == true) { if (said && tba_replRisen.indexOf(c2) >= 0) tba_replRisen.splice(tba_replRisen.indexOf(c2), 1); }
       else if (now - rp[1] < 600) pk.push(rp);
+      else if (tba_replRisen.indexOf(c2) >= 0) tba_replRisen.splice(tba_replRisen.indexOf(c2), 1);      // (review finding 4) its replacement was said by its count: this stand says nothing more
       else {
         var rc = ""; for (lr in tba_lostRing) if (lr[1] == c2 && rp[1] - lr[0] < 3000) rc = ", " + tba_mechCause(tba_mech(lr[2]), lr[2]);
         // S39 (Q7-6): the Immortal's Replacement and the Secret Service's Faceless put the same fighter back at full HP
         // after a death (no death, revive or join record; seen live): "Javed replaced, Replacement"
         var rpw = tba_entryOn(c2, "replaces", false);
+        // (2026-12-07, item 47) the death it replaced is said first, as for anyone: "Javed dies." then "Javed replaced,
+        // Replacement." (battle.hx, REPLACED DEATHS: once per death, whichever way finds it first)
+        if (rpw != "") tba_replDeath(out, c2, false);
         tba_riseSaid.push([now, c2]); tba_cline(out, tba_mechRecord("revived", c2, null, rpw != "" ? tba_name(c2) + " replaced, " + rpw : tba_name(c2) + " revived" + rc));
+        // (batch 3 merge) replaced and standing: a later death of this fighter is a new one, said again however it comes
+        if (rpw != "") { var rdn = tba_replDone.indexOf(tba_name(c2)); if (rdn >= 0) tba_replDone.splice(rdn, 1); }
       }
     }
     tba_risePend = pk;
@@ -213,8 +263,38 @@ tba_bleedCheck = function(out, b) {
   0;
 };
 tba_teamOf = function(b, c) { b.team1.indexOf(c) >= 0 ? 1 : (b.team2.indexOf(c) >= 0 ? 2 : 0); };
-tba_atSlot = function(team, slot) { var r = null; for (c in team) if (r == null && c != null && c.isDummy != true && c.partyPosition == slot) r = c; r; };
+// the fighter standing at a place of a side (0 to 5, a summon's 6 to 11), or null.
+// (2026-12-07, item 48, owner: "Immortal is showing as empty.") The battle after the Immortal's Replacement,
+// 2 said "empty, front row" while Tab, the targets and the map's 1 to 6 all found Javed there. The lookup took the first
+// fighter of the side's list at that place, and the quick line says "empty" only for none or one not on the field: so
+// either a fighter off the field (the one that died, or one with no figure) stood first at his place, or none had his
+// place (read from the code; which of the two was not seen). One on the field is now taken first. Failing any, the game's
+// own lookup, the one the battle status screen moves by (Party.getPosition, BattleStatusState.validateSelection L404:
+// it matches partyPosition or realPartyPosition), when it gives a fighter on the field whose place is this one or none.
+// Only then a fighter that is not on the field (so an empty place still reads "empty").
+tba_atSlot = function(team, slot) {
+  var r = null; var any = null;
+  if (team != null) for (c in team) if (c != null && c.isDummy != true && c.partyPosition == slot) { if (any == null) any = c; if (r == null && tba_onField(c)) r = c; }
+  if (r == null && team != null && slot != null && slot >= 0 && slot < 6) {
+    var pp = null; for (c in team) if (pp == null && c != null && c.isDummy != true) pp = Reflect.field(c, "party");
+    var g = pp == null || Reflect.field(pp, "getPosition") == null ? null : pp.getPosition(slot);
+    if (g != null && g.isDummy != true && tba_onField(g) && (g.partyPosition == slot || tba_placeOf(g.partyPosition) < 0)) r = g;
+  }
+  if (r == null) r = any;
+  r;
+};
 tba_slotWord = function(p) { (p < 3 ? "front " : "back ") + tba_rowWords[p % 3]; };
+// FRONT AND BACK (owner, 2026-12-06, batch items 16, 18 and 32): a place's column in the mod's two short forms, said
+// whatever place_words says. Places 0 to 2 are the front row and 3 to 5 the back row, each top to bottom (the same
+// numbers on both sides: the front row is the column nearest the middle). A summon's place, 6 to 11, takes its host's
+// column (its place minus 6). tba_fbWord is "front" or "back" (target lines, the battle status screen, and since
+// 2026-12-07 the quick checks and the map's 1 to 6, which had said "front row" or "back row" last); "" for anything else.
+tba_placeOf = function(p) { var r = -1; if (p != null && p >= 0 && p < 6) r = p; else if (p != null && p >= 6 && p < 12) r = p - 6; r; };
+tba_fbWord = function(p) { var q = tba_placeOf(p); q < 0 ? "" : (q < 3 ? "front" : "back"); };
+// (2026-12-07) a place as every target line says it after the name, one rule for the single target, a multi-target
+// unit and the battle status screen: its column, "front" or "back", or with place_words on its place word, "front top",
+// which holds the column (a summon's, its host's); "" for anything else
+tba_spotWord = function(p) { var q = tba_placeOf(p); q < 0 ? "" : (tba_placeWords ? tba_slotWord(q) : tba_fbWord(q)); };
 // where a fighter stands, in the words of the screen's layout: slots 0 to 2 are the front row from the top,
 // 3 to 5 the back row from the top; a summon in 6 to 11 stands beside the fighter in its slot minus 6
 tba_posWord = function(b, c) {
@@ -320,6 +400,7 @@ tba_critCheck = function(out, b) {
 // stars for a longer stun (seen live: one star at a stun count of 15, two at 40, three at 90). The stars are the
 // only meter there is; nothing is drawn for sleep building up. Said when the stars appear or their number rises
 // ("Leon stunned, 2 stars"), and when they are gone ("Leon no longer stunned"); a falling number is not said.
+// (2026-12-07, item 54) Several units at once are one line, by star count (battle.hx, HELD AND GROUPED).
 tba_stunStars = function(c) {
   var n = 0; var sp = c == null ? null : Reflect.field(c, "_sprite"); var ss = sp == null ? null : Reflect.field(sp, "stunStars");
   if (ss != null && tba_shown(ss) && c.isDead != true) for (f in ["star1", "star2", "star3"]) { var st = Reflect.field(ss, f); if (st != null && st.exists == true && st.visible == true) n++; }
@@ -337,9 +418,11 @@ tba_stunCheck = function(out, b) {
       if (n == tba_stunN[at]) { if (due >= 0) tba_stunDue.splice(due, 1); }
       else if (due < 0) tba_stunDue.push([c, now]);
       else if (now - tba_stunDue[due][1] >= 250) {
+        // (2026-12-07, item 54) held, and said grouped by star count before the next battle line: "Raider A, Raider B
+        // stunned, 2 stars; Raider C stunned, 1 star.", "All enemies no longer stunned." (battle.hx, HELD AND GROUPED)
         if (tba_verbosity >= 2) {
-          if (n > tba_stunN[at]) tba_cline(out, tba_name(c) + " stunned, " + n + (n == 1 ? " star" : " stars"));
-          else if (n == 0 && c.isDead != true && c.isDowned != true) tba_cline(out, tba_name(c) + " no longer stunned");
+          if (n > tba_stunN[at]) tba_stunHold(out, c, n);
+          else if (n == 0 && c.isDead != true && c.isDowned != true) tba_stunHold(out, c, 0);
         }
         tba_stunN[at] = n; tba_stunDue.splice(due, 1);
       }
@@ -392,6 +475,100 @@ tba_effectNames = function(sets) {
   var ni = 0; while (ni < names.length) { var dn = Std.parseInt(tba_iconNum(icons[ni])); if (dn != null && dn > 0) counts[ni] = dn; ni++; }
   var r = []; var i = 0;
   while (i < names.length) { r.push(counts[i] > 1 ? names[i] + " x" + counts[i] : names[i]); i++; }
+  r;
+};
+// ---- A FIGHTER'S EFFECTS AS THE GAME LISTS THEM (2026-12-07, item 49 (1), the log review's first finding).
+// The quick checks (1 to 6, Ctrl+1 to 6), a target's effects, the battle panels' fighter lines and item 29's effect
+// lines read the fighter's own effect records, no longer the icon row. The row is a strip of pictures that holds part of
+// them at a time: reading it left most effects out and changed with nothing happening (heard: Wensho's ten effects on
+// one press of 1, "Zen Trance, Counter" on the next, no event between; and every poison left out of a hero being
+// poisoned). It is also why a stack count could land on the wrong effect (the "to check" note on Lydia: "Lydia's Ankh
+// x24, Piety x5", then "Piety x5, Lydia's Ankh, Piety x24"): the count read was the number drawn on a picture, which
+// counts every record behind it, and a picture standing for two skills gave its whole count to the two names joined.
+// The list is built as the battle status screen's Active Effects list builds it (BattleStatusState.handleEffects, read
+// in out_s10\BattleStatusState.c and out_s9\condensed), so the quick check, Tab and the targets agree:
+// - first "Resist x2" when the fighter holds resist charges (BattleEffects.resists);
+// - then every record on the fighter's list of pictures (BattleEffects.iconEffects) that has pictures and is not hidden
+//   from it (hiddenCharacters), sorted by the skill's name; records of one skill with the same flag are one row with
+//   their count, "Plague x5" (the game compares skill, flag and pictures; the pictures are not compared here);
+// - the rows go by kind, each kind in name order (the game's EffectIcons._parseEffectType: a town skill, a party
+//   effect, a passive that cannot be dispelled, else a debuff or a buff): for an ally debuffs, buffs, party debuffs,
+//   party buffs, town effects, passives; for an enemy (Character.isEnemy) buffs, debuffs, party buffs, party debuffs,
+//   town effects, passives. The decompile shows the two orders swapping pairs by isEnemy; which pair is which was read
+//   off Tab lines heard (Wensho's for an ally, a Knight's for an enemy). No line heard has a town effect, so its place
+//   before the passives is a guess.
+// Only that list is read, as both the status screen and the icon row read it (EffectIcons.updateIcons, the same offset
+// 0x20, iconEffects by the by-name read): a party effect the screen lists ("Party effect") is on the fighter's own
+// list too, so the party's own list (where Command and Bunker have been seen) is not read again, which could count it
+// twice. The name is the skill's full name; the status screen shortens a name too long for its row ("Rallying
+// Pres."), the mod does not.
+// Each row: [the name with its count, the first record's turns left (0 for none), the game's sentence for the effect
+// (from the icon its pictures carry, tba_fxDescs, "" when the row shows none of its pictures), the first record].
+tba_fxKinds1 = ["debuff", "buff", "party_debuff", "party_buff", "town_debuff", "passive"];
+tba_fxKinds2 = ["buff", "debuff", "party_buff", "party_debuff", "town_debuff", "passive"];
+// a skill of the Passive type (Skill.isType, which looks through skillTypes)
+tba_skPassive = function(sk) {
+  var r = Reflect.field(sk, "isPassive") == true; var ts = Reflect.field(sk, "skillTypes");
+  if (!r && ts != null) for (t in ts) if (t != null && Std.string(t) == "Passive") r = true;
+  r;
+};
+tba_fxKind = function(e) {
+  var sk = e.skill; var r = "";
+  if (Reflect.field(sk, "isCity") == true) r = "town_debuff";
+  else if (Reflect.field(e, "character") == null) r = Reflect.field(e, "debuff") == true ? "party_debuff" : "party_buff";
+  else if (Reflect.field(e, "dispellable") != true && tba_skPassive(sk)) r = "passive";
+  else r = Reflect.field(e, "debuff") == true ? "debuff" : "buff";
+  r;
+};
+tba_fxRecs = function(c) {
+  var r = []; var fx = c == null ? null : Reflect.field(c, "battleEffects"); var l = fx == null ? null : Reflect.field(fx, "iconEffects");
+  if (l != null) for (e in l) if (e != null && e.skill != null && tba_cn(e.skill) != "String" && Reflect.field(e, "icons") != null && r.indexOf(e) < 0) {
+    var hc = Reflect.field(e, "hiddenCharacters");
+    if (hc == null || hc.indexOf(c) < 0) r.push(e);
+  }
+  r;
+};
+// the sentence each skill name's picture carries in the icon row (the row's description sets, the words the game shows
+// for the effect under the mouse, with its owner and target filled in): [names, sentences]
+tba_fxDescs = function(c) {
+  var ns = []; var ds = []; var fx = c == null ? null : Reflect.field(c, "battleEffects"); var ic = fx == null ? null : fx.icons;
+  if (ic != null && ic.iconSprites != null) for (sp in ic.iconSprites) if (sp != null && sp.descriptionSets != null) for (d in sp.descriptionSets) if (d != null && d.skillNames != null && d.description != null) {
+    var t = tba_trim(Std.string(d.description));
+    if (t != "" && t != "null") for (sn in d.skillNames) if (sn != null && ns.indexOf(Std.string(sn)) < 0) { ns.push(Std.string(sn)); ds.push(t); }
+  }
+  var r = [ns, ds]; r;
+};
+tba_fxRows = function(c) {
+  var rows = []; var fx = c == null ? null : Reflect.field(c, "battleEffects");
+  var rs = fx == null ? null : Reflect.field(fx, "resists");
+  if (rs != null && rs > 0) { var rr = ["Resist x" + Std.string(rs), 0, "Block one incoming resistable SkillType.Debuff.", null]; rows.push(rr); }
+  var recs = tba_fxRecs(c);
+  recs.sort(function(ea, eb) { var na = Std.string(ea.skill.get_name()); var nb = Std.string(eb.skill.get_name()); na < nb ? -1 : (na > nb ? 1 : 0); });
+  var keys = []; var groups = [];
+  for (e in recs) { var k = Std.string(e.skill.get_name()) + "|" + Std.string(Reflect.field(e, "flag")); var at = keys.indexOf(k); if (at < 0) { keys.push(k); var g = [e]; groups.push(g); } else groups[at].push(e); }
+  var order = c != null && Reflect.field(c, "isEnemy") == true ? tba_fxKinds2 : tba_fxKinds1;
+  var descs = tba_fxDescs(c);
+  for (kd in order) for (g2 in groups) if (tba_fxKind(g2[0]) == kd) {
+    var nm = Std.string(g2[0].skill.get_name()); var dt = Reflect.field(g2[0], "durationTurns"); var di = descs[0].indexOf(nm);
+    var row = [g2.length > 1 ? nm + " x" + g2.length : nm, dt == null ? 0 : dt, di < 0 ? "" : descs[1][di], g2[0]];
+    rows.push(row);
+  }
+  rows;
+};
+// the names alone, as the short lines say them: "Plague x5, Rallying Presence, Counter". (Live run of batch 3, bug 1:
+// this was tba_fxNames, the name battle.hx has long given its effect tracker's lists, `tba_fxNames = []` at load and at
+// every battle's start; battle.hx loads first and reset it at each battle, so from the first battle on every quick
+// check, a target's effects and the panels' fighter line had no effects. A name of its own now, checked unique across
+// every reader file.)
+tba_fxRowNames = function(c) { var r = []; for (w in tba_fxRows(c)) r.push(w[0]); r; };
+// a name as the status screen's Active Effects list draws it ("Rallying Pres.", "Rallying Pres. x2"), with the skill's
+// full name in place of the short one it was given to fit the row (the same words as tba_fxRows); anything else as it is
+tba_fxFull = function(c, t) {
+  var r = t;
+  for (e in tba_fxRecs(c)) if (r == t) {
+    var sn = Std.string(e.skill.get_shortName()); var fn = Std.string(e.skill.get_name());
+    if (sn != fn && sn != "" && sn != "null" && fn != "" && fn != "null" && (t == sn || StringTools.startsWith(t, sn + " x"))) r = fn + t.substr(sn.length);
+  }
   r;
 };
 // ---- class counters: the small picture and number some heroes show beside the figure while it is highlighted
@@ -490,13 +667,14 @@ tba_fighterParts = function(rec, b, c, full) {
   tba_healthParts(rec, b, c);
   tba_stateParts(rec, c);
   for (cw in tba_counterWords(b, c)) { rec.push("state"); rec.push(cw); rec.push(""); }
-  var sets = tba_iconSets(c);
-  if (!full) { var en = tba_effectNames(sets); if (en.length > 0) { rec.push("state"); rec.push("effects: " + en.join(", ")); rec.push(""); } }
-  else if (sets.length == 0) { rec.push("state"); rec.push("no effects"); rec.push(""); }
-  else for (s in sets) {
+  // (2026-12-07, item 49 (1)) the fighter's effect records as the game lists them, not the icon row (tba_fxRows)
+  var rows = tba_fxRows(c);
+  if (!full) { var en = []; for (w0 in rows) en.push(w0[0]); if (en.length > 0) { rec.push("state"); rec.push("effects: " + en.join(", ")); rec.push(""); } }
+  else if (rows.length == 0) { rec.push("state"); rec.push("no effects"); rec.push(""); }
+  else for (s in rows) {
     var t = s[0]; if (s[1] != null && s[1] > 0) t += ", " + s[1] + (s[1] == 1 ? " turn" : " turns");
     rec.push("word"); rec.push(""); rec.push("");
-    rec.push("text"); rec.push(t + ": " + s[2]); rec.push("");
+    rec.push("text"); rec.push(s[2] == "" ? t : t + ": " + s[2]); rec.push("");
   }
   0;
 };
@@ -504,12 +682,20 @@ tba_fighterParts = function(rec, b, c, full) {
 // ---- THE QUICK CHECKS (Q7-KEYS, owner rulings of 2026-12-01). In battle, 1 to 6 read the allies' places and
 // Ctrl+1 to Ctrl+6 the enemies', from wherever focus sits, without moving it: one composed line per place, the
 // name, HP and MP as drawn, the states the figure shows (critical among them), the summon beside it, the class
-// counter and the effect names; an empty place is "empty". The places are numbered in the status grid's visual
-// order (coordinator default): left to right across the screen, each column top to bottom. The allies stand on
-// the right with their front row (places 0 to 2) nearest the middle, so 1 to 3 are the front row and 4 to 6 the
-// back row; the enemies stand on the left with their back row (3 to 5) at the edge, so 1 to 3 are the enemy back
-// row and 4 to 6 the enemy front row.
-tba_qcSlots = [[0, 1, 2, 3, 4, 5], [3, 4, 5, 0, 1, 2]];
+// counter and the effect names; an empty place is "empty".
+// BY ROW (owner, 2026-12-06, batch item 16: "1-3 should be front row top to bottom. Ctrl+1-3 should be enemy front
+// row ... top to bottom. Back rows working same way on 4-6."): on both sides 1 to 3 are the front row (places 0 to 2,
+// the column nearest the middle) and 4 to 6 the back row (places 3 to 5), each top to bottom. The allies were already
+// so; the enemies had been numbered in the status grid's visual order, left to right across the screen, so Ctrl+1 to
+// 3 had been their back row at the screen's left edge ([3, 4, 5, 0, 1, 2] until 2026-12-06). The numbers now match the
+// target list's "N of 6" and the battle status screen's slots.
+// THE ROW (owner, 2026-12-07, approved for batch3/status: "Front and back suffice I think for now"): every quick line
+// gives its row right after the name as a bare "front" or "back", an empty place too, whatever place_words says, and
+// no number (the key is the number): "Iana, front, HP 681/681, MP 325/325, with Cana, effects: Scout's Flag", "empty,
+// back", a downed unit "Javed, front, HP 0/780, MP 321/321, downed, bleed out 0". Until then (batch item 16) the row
+// came last, "..., front row". A summon is never a quick line's own unit (the keys read places 0 to 5); it is named on
+// its host's line ("with Cana"), unchanged.
+tba_qcSlots = [[0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5]];
 // HP and MP as drawn: a hero's own panel (the numbers it shows, settled); an enemy's as the battle status screen's
 // box draws them, the numbers where the game lets the party see them (BattleAI.canViewStatus: Scan, Targeting
 // Systems) and "???" where it does not
@@ -528,10 +714,10 @@ tba_qcHealth = function(rec, b, c) {
 tba_quickLine = function(b, side, n) {
   var slot = tba_qcSlots[side == 2 ? 1 : 0][n - 1]; var team = side == 2 ? b.team2 : b.team1;
   var c = tba_atSlot(team, slot); var rec = ["I", "review"];
-  if (c == null || !tba_onField(c)) { rec.push("label"); rec.push("empty"); rec.push(""); }
-  else {
-    rec.push("label"); rec.push(tba_name(c)); rec.push("");
-    if (tba_placeWords) { var pw = tba_posWord(b, c); if (pw != "") { rec.push("state"); rec.push(pw); rec.push(""); } }      // setting place_words
+  var none = c == null || !tba_onField(c);
+  rec.push("label"); rec.push(none ? "empty" : tba_name(c)); rec.push("");
+  rec.push("state"); rec.push(tba_fbWord(slot)); rec.push("");      // the row, right after the name, always (2026-12-07)
+  if (!none) {
     tba_qcHealth(rec, b, c);
     tba_stateParts(rec, c);
     for (sw in tba_summonWords(b, c)) { rec.push("state"); rec.push(sw); rec.push(""); }
@@ -539,7 +725,9 @@ tba_quickLine = function(b, side, n) {
     var cws = side == 1 ? tba_counterWords(b, c) : [];
     if (side == 2) for (w2 in tba_counterWidgets(c)) if (tba_groupHas(b, w2, 3)) for (x in tba_widgetWords(w2)) cws.push(x);
     for (cw in cws) { rec.push("state"); rec.push(cw); rec.push(""); }
-    var en = tba_effectNames(tba_iconSets(c)); if (en.length > 0) { rec.push("state"); rec.push("effects: " + en.join(", ")); rec.push(""); }
+    // (2026-12-07, item 49 (1)) the effects as the battle status screen lists them, from the records (tba_fxRows), not
+    // the pictures the icon row happens to hold: the same names and counts as Tab says for the fighter
+    var en = tba_fxRowNames(c); if (en.length > 0) { rec.push("state"); rec.push("effects: " + en.join(", ")); rec.push(""); }
   }
   var out = [rec]; out;
 };
@@ -600,6 +788,51 @@ tba_orderKeys = function(chars, ids) {
   r;
 };
 tba_without = function(keys, id) { var r = []; for (k in keys) if (k.substr(0, k.indexOf("#")) != "" + id) r.push(k); r; };
+// how many of a fighter's entries a key list holds
+tba_keyCount = function(keys, id) { var n = 0; for (k in keys) if (k.substr(0, k.indexOf("#")) == "" + id) n++; n; };
+// which way a fighter moved between the two lists: 1 later, -1 earlier, 0 not moved (its first entry whose place among
+// the entries both lists hold changed, as the report itself measures it)
+tba_moveDir = function(ek, ck, ec, cc, id) {
+  var mk = ""; for (k in cc) if (mk == "" && k.substr(0, k.indexOf("#")) == "" + id && cc.indexOf(k) != ec.indexOf(k)) mk = k;
+  var d = mk == "" ? 0 : ck.indexOf(mk) - ek.indexOf(mk); d > 0 ? 1 : (d < 0 ? -1 : 0);
+};
+tba_stunShown = function(c) { var sp = c == null ? null : Reflect.field(c, "_sprite"); c != null && ((sp != null && tba_shown(sp.stunStars)) || (c.battleAI != null && c.battleAI.stunCounter > 0)); };
+// WHO MOVED (2026-12-07, item 49 (2): 11 of the night's 46 reports named a fighter who held its place). When
+// a fighter moves one place, past one other, taking either of the two away makes the orders agree, and the old rule
+// took the one earlier in the old order: the one passed, always said "back" ("Claire back to 2" when Iana's pet Cana
+// took a turn ahead of her; "Lydia back to 3" when Wensho, made faster, came ahead of her and into the strip twice).
+// Among the fighters that each explain the change alone, in order: one with a known cause (a turn-progress word said
+// over it, PROGRESS+ or PROGRESS-, battle.hx tba_wordLine); one with more entries in the strip than before (made
+// faster); the one who just acted; one moving back that the game draws stunned; one moving forward; then the old order.
+// Only a move of one place can be explained two ways, so a longer move is named as before.
+tba_pickMover = function(valid, causeIds, prevId, ids, ek, ck, ec, cc) {
+  var r = -1;
+  for (id in valid) if (r < 0 && causeIds.indexOf(id) >= 0) r = id;
+  if (r < 0 && valid.length > 1) {
+    for (id in valid) if (r < 0 && tba_keyCount(ck, id) > tba_keyCount(ek, id)) r = id;
+    if (r < 0 && prevId >= 0 && valid.indexOf(prevId) >= 0) r = prevId;
+    for (id in valid) if (r < 0 && tba_moveDir(ek, ck, ec, cc, id) > 0 && tba_stunShown(ids[id])) r = id;
+    for (id in valid) if (r < 0 && tba_moveDir(ek, ck, ec, cc, id) < 0) r = id;
+  }
+  if (r < 0 && valid.length > 0) r = valid[0];
+  r;
+};
+// THE REPORT AT A HERO'S TURN (2026-12-07, item 49 (7), owner rule: same event, same lines). A report made as
+// a turn starts in which the player will choose (a hero of the party, not a summon, not on auto battle, under the
+// player's control: the turn's line comes with its menu) waits for that turn's line and is said inside it, whatever
+// the game does first: "Claire heals 17, Life Support System." then "Claire's turn. HP 1102/1251, MP 209/217, Armor
+// form. Wensho forward to 2." Until now any record flushed it as a line of its own, so a hero with a heal or an
+// automatic skill at its turn's start heard it alone before the heal ("Lydia back to 3." "Claire heals 17, ...") and
+// everyone else heard it in the turn line. Every other report is said at once. A held report whose turn passes with no
+// menu after all (a hero downed by a tick at its turn's start) is said alone as the turn passes (battle.hx
+// tba_syncBattle); at the battle's end it is dropped, its turn never coming (the end is the battle decided, item 49 (12):
+// a side with nobody standing, battle.hx tba_battleDecided).
+tba_menuDue = function(b, sel) {
+  var r = sel != null && tba_teamOf(b, sel) == 1 && sel.isSummoned != true && Reflect.field(sel, "isCPU") != true;
+  var ai = r ? Reflect.field(sel, "battleAI") : null;
+  if (ai != null) { var ctl = true; try { ctl = ai.canControl(); } catch (e:Dynamic) { ctl = true; } if (ctl == false) r = false; }
+  r;
+};
 tba_orderCheck = function(out, b) {
   var sel = b.selectedCharacter;
   if (sel != null && b.postBattle != true) {
@@ -628,10 +861,13 @@ tba_orderCheck = function(out, b) {
           // who moved: the one fighter without whom both orders agree; fighters with a known cause are tried first, then the one who just acted
           var cand = [];
           for (cz in tba_toCauseChars) if (ids.indexOf(cz) >= 0 && cand.indexOf(ids.indexOf(cz)) < 0) cand.push(ids.indexOf(cz));
+          var causeIds = cand.copy();
           if (ids.indexOf(prev) >= 0 && cand.indexOf(ids.indexOf(prev)) < 0) cand.push(ids.indexOf(prev));
           var n = 0; while (n < ids.length) { if (cand.indexOf(n) < 0) cand.push(n); n++; }
-          var mover = -1;
-          for (id in cand) if (mover < 0 && tba_without(ec, id).join(",") == tba_without(cc, id).join(",")) mover = id;
+          // (2026-12-07, item 49 (2)) every fighter whose taking away alone makes the orders agree, then the likeliest
+          // of them (tba_pickMover); until now the first of them in this order was taken
+          var valid = []; for (id in cand) if (tba_without(ec, id).join(",") == tba_without(cc, id).join(",")) valid.push(id);
+          var mover = tba_pickMover(valid, causeIds, ids.indexOf(prev), ids, ek, ck, ec, cc);
           if (mover < 0) line = "Turn order changed";
           else {
             var mk = ""; for (k in cc) if (mk == "" && k.substr(0, k.indexOf("#")) == "" + mover && cc.indexOf(k) != ec.indexOf(k)) mk = k;
@@ -644,8 +880,11 @@ tba_orderCheck = function(out, b) {
                 var ci = tba_toCauseChars.indexOf(mc); if (ci >= 0) cause = tba_toCauseWords[ci];
                 var msp = mc._sprite;
                 if (cause == "" && later && ((msp != null && tba_shown(msp.stunStars)) || (mc.battleAI != null && mc.battleAI.stunCounter > 0))) cause = "stunned";
-                line = tba_name(mc) + (cause == "" ? "" : " " + cause + ",") + (later ? " pushed" : " pulled");
-                if (tba_reportOrder == 2) line += (later ? " back " : " forward ") + Std.string(Math.abs(now - was)) + (Math.abs(now - was) == 1 ? " place" : " places");
+                // (2026-12-06, item 33, R12: "forward" and "back", as a player's testers preferred them) level 1 the new
+                // place, "Knight back to 7", "Knight forward to 3"; level 2 how far, "Knight back 3", "Knight forward 2".
+                // Level 1 keeps "to", so a place is never heard as a distance. (Before: "pushed to 7", "pushed back 3 places".)
+                line = tba_name(mc) + (cause == "" ? "" : " " + cause + ",") + (later ? " back" : " forward");
+                if (tba_reportOrder == 2) line += " " + Std.string(Math.abs(now - was));
                 else line += " to " + (now + 1);
               }
             }
@@ -653,11 +892,15 @@ tba_orderCheck = function(out, b) {
         }
       }
       if (newTurn || line != "") { tba_toCauseChars = []; tba_toCauseWords = []; }
+      // (2026-12-07, item 49 (12)) no report once the battle is decided ("Zane back to 7." after the last Red Blob died,
+      // "Claire back to 3." after the Broodmother's brood: battle.hx, THE BATTLE DECIDED); the strip is still remembered
+      if (line != "" && tba_battleDecided(b)) { out.push(["C", "log", "turn order report [" + line + "] not said: the battle is decided"]); line = ""; }
       if (line != "") {
         var wn = []; for (wc in tba_toSnap) wn.push(tba_name(wc)); var nn = []; for (wc in cur) nn.push(tba_name(wc));
         out.push(["C", "log", "turn order report [" + line + "] new turn " + newTurn + "; was " + wn.join(", ") + "; now " + nn.join(", ")]);
-        // before a hero's menu opens the report waits a moment, so that it is said with the turn and not cut by it
-        if (newTurn && tba_teamOf(b, sel) == 1 && sel.isSummoned != true) tba_toPending = line; else tba_cline(out, line);
+        // a report as a turn the player chooses in starts waits for that turn's line and is said in it (item 49 (7),
+        // tba_menuDue above); any other is said at once
+        if (newTurn && tba_menuDue(b, sel)) tba_toPending = line; else tba_cline(out, line);
       }
       var jh = tba_toJoined.indexOf(cur[0]); if (newTurn && jh >= 0) tba_toJoined.splice(jh, 1);
       tba_toSnap = cur; tba_toMark = mark;

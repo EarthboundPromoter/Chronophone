@@ -196,6 +196,7 @@ tba_item = null;          // the option object last spoken
 tba_itemKey = "";         // its text and state as spoken
 tba_front = null;         // the front screen at the last sync
 tba_preKey = "";         // the key of the arrival lines last said by a screen reader
+tba_preKeys = new haxe.ds.StringMap();   // (2026-12-07) the same for arrival lines that name a slot of their own (ARRIVAL LINES, tba_syncFocus)
 tba_settle = 0;           // frames left to keep looking after an event that found nothing selected
 tba_cancelDefer = false;  // a cancel's first look found the selection it leaves still in place: the next look compares with nothing (2026-12-04)
 
@@ -368,6 +369,22 @@ tba_screens.set("QuestState", function(st) {
 // skill point mark when the game draws it beside the figure and "all skills maxed" for the star. The mark is the
 // skill point badge with its count drawn inside it (CharacterList.new L477, a SkillPointIcon; L478 hides it at 0), so
 // the count is said: "3 skill points" (2026-12-06, a player's report; it said "skill points to spend").
+// (2026-12-07, batch 3 item 46) The row's badge is the one made for the row's hero (tba_spRowBadge), no longer any badge
+// within 60 pixels of the figure: CharacterList.new makes a badge only for a hero whose count is above 0 (L477 to L481,
+// read: a badge whose count is 0 is never added, the star is shown instead when the skills are maxed), and the figures
+// stand 80 pixels apart (L441 to L446), so a hero with no badge took his neighbour's ("Darius, Marine, 1 skill point",
+// Javed's and every other Act One row with none, heard 2026-12-06).
+tba_spRowBadge = function(t, i) {
+  var c = t.characters[i]; var s = t.characterSprites[i]; var r = null; var byHero = false;
+  var sps = t.skillPointIcons == null ? [] : t.skillPointIcons;
+  for (sp in sps) if (sp != null && Reflect.field(sp, "character") != null) byHero = true;
+  // (the badge's own hero, SkillPointIcon.character; only if no badge can say whose it is, the old nearness)
+  for (sp2 in sps) if (r == null && sp2 != null && tba_spBadgeOn(sp2)) {
+    if (byHero) { if (Reflect.field(sp2, "character") == c) r = sp2; }
+    else if (s != null && Math.abs(sp2.x - s.x) < 60 && Math.abs(sp2.y - s.y) < 60) r = sp2;
+  }
+  r;
+};
 tba_screens.set("timegame.city.CharacterListState", function(st) {
   var t = st.selectedChrome; var r = null;
   if (t != null && t.characters != null && t.selectedOption != null && t.selectedOption >= 0 && t.selectedOption < t.characters.length) {
@@ -376,8 +393,7 @@ tba_screens.set("timegame.city.CharacterListState", function(st) {
     else {
       parts.push("label"); parts.push(Std.string(c.name)); parts.push("");
       var cdef = c.characterDefinition(); parts.push("label"); parts.push(cdef != null && Reflect.field(cdef, "className") != null ? Std.string(cdef.className) : c.getClassName()); parts.push("");
-      var mark = null;
-      if (t.skillPointIcons != null && s != null) for (sp in t.skillPointIcons) if (mark == null && sp != null && sp.visible && sp.exists && Math.abs(sp.x - s.x) < 60 && Math.abs(sp.y - s.y) < 60) mark = sp;
+      var mark = tba_spRowBadge(t, i);
       if (mark != null) { parts.push("state"); parts.push(tba_spWords(mark, false)); parts.push(""); }
       if (c.areSkillsMaxed() == true) { parts.push("state"); parts.push("all skills maxed"); parts.push(""); }
       var qw = tba_uiHeroQuests(t, s); if (qw != "") { parts.push("state"); parts.push(qw); parts.push(""); }      // Q7-UI: the quest circles beside the figure
@@ -546,7 +562,7 @@ tba_curWords = function(o) {
       var w = fr == "particle_icon.png" ? "Particles" : (fr == "soul_gem.png" ? "Soul Gems" : "");
       if (w != "" && last != null && marks.indexOf(last) < 0) { marks.push(last); words.push(w); }
       // the unspent skill point mark on a hero row: a picture with the count drawn inside it
-      if (tba_cn(x) == "timegame.ui.SkillPointIcon" && x.exists != false) for (sl in tba_gather(x, [], 0)) if (marks.indexOf(sl) < 0) { marks.push(sl); words.push("skill point"); }
+      if (tba_cn(x) == "timegame.ui.SkillPointIcon" && x.exists != false && tba_spBadgeOn(x)) for (sl in tba_gather(x, [], 0)) if (marks.indexOf(sl) < 0) { marks.push(sl); words.push("skill point"); }
       var m = Reflect.field(x, "members"); if (m != null) for (y in m) walk(y, d + 1);
     }
     0;
@@ -555,7 +571,11 @@ tba_curWords = function(o) {
   var r = [marks, words]; r;
 };
 // a label's text with the currency word after it, when its picture stands beside it
-tba_curText = function(cur, l, t) { var k = cur[0].indexOf(l); var w = k >= 0 ? cur[1][k] : ""; if (w == "skill point" && tba_trim(t) != "1") w = "skill points"; k >= 0 ? StringTools.rtrim(t) + " " + w : t; };
+tba_curText = function(cur, l, t) { var k = cur[0].indexOf(l); var w = k >= 0 ? cur[1][k] : ""; if (w == "skill point" && tba_trim(t) != "1") w = "skill points"; if (w != "skill point") w = tba_countNoun(tba_trim(t), w); k >= 0 ? StringTools.rtrim(t) + " " + w : t; };
+// (2026-12-07, batch 3, the log review's finding 15: "1 Encyclopedias") a counted thing's word in the singular after a
+// count of exactly 1: the plural's last "s" dropped ("1 Encyclopedia", "1 Particle", "1 Soul Gem"); any other count, or a
+// word not ending in "s", as it is
+tba_countNoun = function(n, w) { var r = w; if (n == "1" && w != null && w.length > 1 && StringTools.endsWith(w, "s")) r = w.substr(0, w.length - 1); r; };
 tba_gainHelp = function(rec, c) {
   var g = tba_descOf(c); var dd = tba_descBox(g);
   if (g != null && c == tba_descList(g) && dd != null && tba_has(dd.dialogText)) { rec.push("panel"); rec.push(tba_lt(dd.dialogText)); rec.push(tba_li(dd.dialogText)); }   // the item's description box: setting panel_auto
@@ -570,6 +590,34 @@ tba_spWords = function(sp, spend) {
   var r = nn == "" ? "skill points to spend" : nn + (nn == "1" ? " skill point" : " skill points") + (spend ? " to spend" : "");
   r;
 };
+// SKILL POINTS, ONE RULE (2026-12-07, batch 3 item 46; owner: "Skill data is inaccurate though"). A hero counts only as
+// the game counts him for its badges: his points (Character.skillPoints, earned less spent) above 0, and not every skill
+// maxed unless he has forms (SkillPointIcon.updateCounter L29 to L35: the count is forced to 0 when areSkillsMaxed and
+// multiForms is null, and the badge hides at 0; FaceIcon.new L90 to L91 and updateBars L118 to L121 hide the map's and
+// the reserve row's mark on the same test, with the base form's points). Every badge the readers say goes through
+// tba_spBadgeOn: drawn (UIElement.hide sets the badge's own visible false and each of its children's, L204 to L215,
+// read; PARITY.md), inside a box that is drawn, and with a count above 0 where a count is drawn (a box that draws "0"
+// is a hero with none). L asks tba_spCount, the same test made on the hero.
+tba_spBadgeOn = function(sp) {
+  var r = sp != null && tba_shown(sp) && tba_pvChainShown(sp);
+  if (r) { var g = tba_gather(sp, [], 0); var nn = g.length > 0 ? tba_trim(tba_lt(g[0])) : ""; var n = Std.parseInt(nn); if (nn != "" && (n == null || n <= 0)) r = false; }
+  r;
+};
+// (Batch 3 review, finding 6: checked, kept.) The forms test is on the hero object as held, not on its base form, as the
+// game's own marks make it: FaceIcon.new L90 and updateBars L118 take the points from baseForm(c) but read multiForms
+// (+0x1e8) and areSkillsMaxed on c itself; SkillPointIcon.updateCounter L29 to L30 reads all three on its character. L
+// reads the same objects the marks hold (on a mission the party's members, the map's faces; in town the All Heroes
+// list's heroes), so a hero held in a form is counted exactly as his mark shows him. Reading multiForms on the base
+// form instead would part L from the mark.
+tba_spCount = function(c) {
+  var n = 0;
+  if (c != null) {
+    var bf = c.baseForm(); var k = (bf != null ? bf : c).skillPoints();
+    if (k != null && k > 0) n = k;
+    if (n > 0 && Reflect.field(c, "multiForms") == null && c.areSkillsMaxed() == true) n = 0;
+  }
+  n;
+};
 tba_tutKeys = function(t) {
   // the game's speed tutorial names keys the game does not use ("L1 or L2", "+ or -"): owner ruling, the real bindings
   StringTools.replace(t, "press L1 or L2 on your controller, or + or - on your keyboard", "press the left or right shoulder button on your controller, or minus or equals, or Page Up or Page Down, on your keyboard");
@@ -580,7 +628,7 @@ tba_syncDialogs = function(out) {
     var page = tba_lt(c.dialogText);
     var at = tba_dlgObjs.indexOf(c);
     var gain = tba_gainOf(c); var dsc = tba_descOf(c);
-    var isDesc = dsc != null && c == tba_descBox(dsc);      // said with the highlighted item (tba_gainHelp)
+    var isDesc = (dsc != null && c == tba_descBox(dsc)) || tba_gsIsBox(c);      // said with the highlighted item (tba_gainHelp; a granted skill's box, ui.hx tba_gsPart)
     if (!isDesc && tba_trim(page) != "" && (at < 0 || tba_dlgTexts[at] != page)) {
       var rec = ["Q", "dialog"];
       if (at < 0) {
@@ -595,6 +643,7 @@ tba_syncDialogs = function(out) {
       out.push(rec);
       var hsp = tba_titleLabel(c.smallTitle);
       tba_dhAdd(tba_has(hsp) ? tba_lt(hsp) : tba_bubbleWho(c), tba_has(hsp) ? tba_li(hsp) : "", page, tba_li(c.dialogText));
+      tba_tutShown(c);      // a tutorial's page said as its box shows it (TUTORIALS below)
     }
     objs.push(c); texts.push(page);
   }
@@ -602,10 +651,143 @@ tba_syncDialogs = function(out) {
   0;
 };
 
+// ---- TUTORIALS, NEVER LOST (2026-12-06, batch item 12; R16, a player's report: "an elite fight showed its rewards, even
+// though there seemed to be a tutorial message beneath it. When I hit continue to acknowledge rewards, the screen closed,
+// so I never saw what that tutorial message was"). The game makes a tutorial with DialogState.fromTutorial (or
+// fromCharacterTutorial), which marks it seen (Unlocks.markTutorialViewed, DialogState.hx L37) before anything is shown,
+// and opens it as a sub-screen; it never offers a tutorial twice. Read from the decompile (not run): mid-battle tutorials
+// come from what an action does (a hero downed, a resist, a taunt, sleep, instability, a hero's first turn); a battle
+// does not update under an open tutorial, so the rewards normally wait for it; but a tutorial opened after the victory's
+// sequence has begun sits over the rewards box, which takes the focus beneath it; a second tutorial asked for in the same
+// frame replaces the first's request (FlxState.openSubState keeps one), so the first, already marked seen, never opens;
+// and a tutorial still open when the battle's screen is switched away is destroyed with it (FlxState.destroy).
+// So every tutorial made is followed from the moment it is made (its name from the argument note on fromTutorial, its
+// words from the DialogState noted as it is made, hooks.cpp): its pages are said as its box shows them, as before
+// (tba_syncDialogs, which counts them here). At the first look in a later frame that finds it neither open nor waiting to
+// open on any screen, the pages its box never showed are said then, queued, the first with the tutorial's small title
+// ("Tutorial") and title, and each goes into the dialogue history (F2 to F4), so a tutorial whose screen closed or never
+// opened is still heard, after whatever was said before (the rewards, if they came first), and can be read again later.
+// A tutorial read to its end says nothing more. Its words are the game's own: the tutorial's entries as parsed into the
+// screen's dialogs (DialogState.new L54) and, once its box is built, the box's own pages (Dialog.text: the page shown and
+// those after it, Dialog.nextText L175 to L185).
+// HOW FAR IT GOT (2026-12-07, the batch 2 review's finding 4). The pages shown are known by where the game's own screen
+// stands, not by counting the pages said: at every look while the tutorial is open, the pages it has not yet shown are
+// those after the page its box shows and every page of the entries still waiting in its dialogs (tba_tutLeft), so the
+// pages shown are all the others. Counting the lines said fell one behind whenever the box moved two pages between two
+// looks (two presses landing in one frame) or showed two pages alike, and the late part then said the last page again
+// and lost its place. The count is still kept, and the further of the two is believed, so a screen whose fields cannot be
+// read behaves as before. A page passed over by two presses at once is shown and gone, as in any dialogue, and is not
+// said late.
+tba_tutName = null;       // the name of a tutorial being made, until its screen's note comes (notes of one frame come together)
+tba_tuts = [];            // tutorials made and not yet settled: [screen, name, pages, pages shown, frame made]; a page is [small title, title, text, entry]
+tba_tutLogs = [];         // lines for the log, written at the next look
+tba_tutOwn = function(id, v) { id == 14 || (id == 13 && v != null && v[0] == "tutorial"); };
+tba_tutPages = function(o) {
+  var r = []; var en = 0; var d = Reflect.field(o, "dialog");
+  if (d != null) {
+    var tx = Reflect.field(d, "text"); var sm = tba_titleLabel(Reflect.field(d, "smallTitle")); var tt = tba_titleLabel(Reflect.field(d, "title"));
+    var smw = tba_has(sm) ? tba_lt(sm) : ""; var ttw = tba_has(tt) ? tba_lt(tt) : "";
+    if (tx != null) for (p in tx) if (p != null) { var e = [smw, ttw, Std.string(p), en]; r.push(e); }
+    en++;
+  }
+  var ds = Reflect.field(o, "dialogs");
+  if (ds != null) for (de in ds) if (de != null) {
+    var dt = Reflect.field(de, "text"); var ds2 = Reflect.field(de, "small_title"); var dti = Reflect.field(de, "title");
+    var pl = dt == null ? [] : (Std.string(Type.typeof(dt)) == "TClass(String)" ? [dt] : dt);      // (a list of pages; a lone page as a string, to be safe)
+    for (p2 in pl) if (p2 != null) { var e2 = [ds2 == null ? "" : Std.string(ds2), dti == null ? "" : Std.string(dti), Std.string(p2), en]; r.push(e2); }
+    en++;
+  }
+  r;
+};
+// a note from the library's hand-off (battle.hx tba_events): 13 the name a tutorial is made from, 14 a dialogue screen made
+tba_tutNote = function(id, v) {
+  if (id == 13) tba_tutName = Std.string(v[1]);
+  else if (tba_tutName != null && v != null) {
+    var t = [v, tba_tutName, tba_tutPages(v), 0, FlxG.game.ticks];
+    tba_tuts.push(t); tba_tutName = null;
+    if (tba_tuts.length > 8) tba_tuts.shift();
+    tba_tutLogs.push("tutorial made: " + t[1] + ", " + t[2].length + (t[2].length == 1 ? " page" : " pages"));
+  }
+  0;
+};
+tba_tutShown = function(c) { for (t in tba_tuts) if (Reflect.field(t[0], "dialog") == c) t[3] = t[3] + 1; 0; };
+// the pages a tutorial's screen has not yet shown, counted as tba_tutPages counts them (HOW FAR IT GOT, above): those
+// after the page its box shows, then every page of the entries still waiting in its dialogs; -1 when neither can be read
+tba_tutLeft = function(o) {
+  var n = 0; var ok = false; var d = Reflect.field(o, "dialog");
+  if (d != null) {
+    var tx = Reflect.field(d, "text");
+    if (tx != null) { var c = 0; for (p in tx) if (p != null) c++; if (c > 0) n = n + c - 1; ok = true; }
+  }
+  var ds = Reflect.field(o, "dialogs");
+  if (ds != null) {
+    ok = true;
+    for (de in ds) if (de != null) {
+      var dt = Reflect.field(de, "text");
+      var pl = dt == null ? [] : (Std.string(Type.typeof(dt)) == "TClass(String)" ? [dt] : dt);
+      for (p2 in pl) if (p2 != null) n++;
+    }
+  }
+  ok ? n : -1;
+};
+// at a look while the tutorial is open: the pages shown, from where its screen stands, when that is further than the count
+tba_tutReach = function(t) {
+  var lf = tba_tutLeft(t[0]);
+  if (lf >= 0) { var sh = t[2].length - lf; if (sh > t[3]) t[3] = sh; }
+  0;
+};
+// open on a screen of the game's, or asked to open (FlxState.openSubState keeps the request until the screen's next update)
+tba_tutLive = function(o) {
+  var live = false; var s = FlxG.state; var d = 0;
+  while (s != null && d < 12) { if (s == o || Reflect.field(s, "_requestedSubState") == o) live = true; s = Reflect.field(s, "subState"); d++; }
+  live;
+};
+tba_tutSettle = function(out) {
+  for (l in tba_tutLogs) out.push(["C", "log", l]);
+  tba_tutLogs = [];
+  if (tba_tuts.length > 0) {
+    var keep = []; var now = FlxG.game.ticks;
+    for (t in tba_tuts) {
+      if (t[4] == now || tba_tutLive(t[0])) { tba_tutReach(t); keep.push(t); }
+      else {
+        var pages = t[2]; var k = t[3]; var lastEntry = -1; var first = true;
+        if (k < pages.length) out.push(["C", "log", "tutorial " + t[1] + ": its screen closed or never opened with " + (pages.length - k) + " of " + pages.length + " pages not shown; said now"]);
+        while (k < pages.length) {
+          var pg = pages[k]; var rec = ["Q", "dialog"];
+          if (first || pg[3] != lastEntry) {
+            if (pg[0] != "") { rec.push("speaker"); rec.push(pg[0]); rec.push(""); }
+            if (pg[1] != "") { rec.push("title"); rec.push(pg[1]); rec.push(""); }
+          }
+          first = false; lastEntry = pg[3];
+          rec.push("text"); rec.push(tba_tutKeys(pg[2])); rec.push("");
+          out.push(rec);
+          tba_dhAdd(pg[0], "", pg[2], "");
+          k++;
+        }
+      }
+    }
+    tba_tuts = keep;
+  }
+  0;
+};
+
 // ---- help lines: a box on the front screen with no options and a single label ("Select a front-line hero to
 // be your party leader.", a description that follows the selection). Its text is spoken when it is new: before
 // the selection on arriving at a screen or menu, after it when it changed along with the selection.
 tba_helpSeen = [];
+// (2026-12-07, item 55, owner: "Yes") A BATTLE LIST'S DESCRIPTION ON ARRIVING. In battle the info box holds the
+// description of the option highlighted in the action menu, the skill list, a sub-menu, the item list or the Break
+// menu; the game sets it whenever the highlight lands, on a return too (BattleState._handleSkillHighlight L3566). Said:
+// after Enter on Whirlwind and Escape from its target list, "Four Pillars. Whirlwind, 67, MP. Level 2, Shifts target
+// randomly. ..." with no description (Chronophone.log 14:41:57; the older logs the same after a cancel on the main skill
+// list: "Fire Blast, 116, MP. Level 2, ...", "Split Arrow, 43, MP. Level 2, ..."). The box held the description all
+// along; the target list's look had taken it as seen (no help line of the target list says it), so the return left it out. Now, on
+// arriving at one of those lists, what was seen before counts for nothing: the line says the box as it stands, which is
+// the highlighted option's description. Moving within the list is as before.
+tba_infoList = function(st, c) {
+  var b = Reg.getBattleState();
+  b != null && st == b && c != null && (c == b.actionChrome || c == b.skillChrome || c == b.itemChrome || c == Reflect.field(b, "breakChrome") || tba_isSubMenu(b, c));
+};
 tba_helpBoxes = function(st) {
   var r = []; var hb = Reg.getBattleState();
   // in battle only the game's own info boxes are help lines; the rest of the battle display's small boxes are not
@@ -674,13 +856,22 @@ tba_pointedIn = function(st, host) {
   var ptr = tba_statePointer(st);
   if (ptr != null) {
     var px = ptr.pointingAt.x; var py = ptr.pointingAt.y; var best = null; var bestArea = 0.0; var peers = [];
+    // (2026-12-07, batch 3, the log review's finding 8: the first Up into the second row of a ten-skill Skills screen said
+    // nothing) A box inside a group the game has hidden is not drawn, and is passed over when a drawn box is under the
+    // point too. The Skills screen hides the rows scrolled out of view by their own visible flag and leaves them where
+    // they last stood (SkillsMenuState.updateSkillPositions L229 to L247, read): scrolled down one row, the hidden first
+    // row lies exactly under the second, the top row in view, and won the tie as the box made first; its labels, hidden,
+    // gave nothing to say. A hidden box loses only to a drawn one: with no drawn box under the point, the old choice stands.
+    var bestS = null; var bestSArea = 0.0;
     for (c in Chrome.currentChromes) if (c.exists && c.alive && c.visible && !Std.is(c, tba_Dialog)) {
       var w = c.setWidth; var h = c.setHeight;
       if (w != null && h != null && w > 0 && h > 0 && px >= c.x - 4 && px <= c.x + w + 4 && py >= c.y - 4 && py <= c.y + h + 4 && tba_inState(host, c)) {
         var area = w * h + Math.abs(px - c.x);      // the smallest box; of equals, the one whose left edge is nearest
         if (best == null || area < bestArea) { best = c; bestArea = area; }
+        if ((bestS == null || area < bestSArea) && tba_pvChainShown(c)) { bestS = c; bestSArea = area; }
       }
     }
+    if (bestS != null) best = bestS;
     if (best != null) {
       // the box's peers: boxes of the same kind on this screen (and, for a plain box, the same size), in the game's own order
       var plain = tba_cn(best) == "timegame.ui.Chrome" && best.parent == null;
@@ -962,33 +1153,87 @@ tba_hitWords = function(c) {
   r;
 };
 tba_hitShort = function(c) { var w = tba_hitWords(c); var r = ""; for (x in w) if (x.substr(0, 4) == "Hit:") r = " " + x; r; };
+// (Live rerun of batch 3) the drawn words for a line that also says the effect list fxNames (tba_fxRowNames): a drawn
+// resist count is left to that list, whose first row it is since item 49 (1) ("effects: Resist x3, Core Surge"), so the
+// count is said once, in the quick check's and Tab's form. Heard: "Armor Drn, front, health white, Hit: 99%, Resist x3,
+// effects: Resist x3, Core Surge, 2 of 6". With no resist row in the list, every drawn word as before.
+tba_hitWordsBeside = function(c, fxNames) {
+  var res = false; for (n in fxNames) if (StringTools.startsWith(n, "Resist x")) res = true;
+  var r = []; for (w in tba_hitWords(c)) if (!(res && StringTools.startsWith(w, "Resist x"))) r.push(w);
+  r;
+};
 // A battle target row whose skill covers more than one figure (owner, 2026-12-02: a multi selection is terse, names
-// only, as fast as possible). Returns the names the selection covers, the aimed-at one first, or [] for a single
-// target. The others are the rows the game highlights with this one; failing those, the figures of this side the
-// game lights (Q7-8, B70: Ion Blast lit three Brutes and marked no row).
+// only, as fast as possible). Returns the units the selection covers, or [] for a single target. The others are the
+// rows the game highlights with this one; failing those, the figures of this side the game lights (Q7-8, B70: Ion
+// Blast lit three Brutes and marked no row).
+// (2026-12-06, owner, batch item 18: "Multi target would get name, hit chance, and column, front or back ... front
+// row, top to bottom, back row, top to bottom. Lines would read the front target (nearest the skill user) first.")
+// Each unit is its name, its hit chance (multi_target_detail 1) and its column, "front" or "back" (with place_words
+// on, its place word instead, "front top", as on a single target); the caller joins the units with semicolons:
+// "Brute A 99% hit, front; Brute B 95% hit, front; Wolf C 90% hit, back" (the word "hit" since item 34). The list runs in place order, the front row top to
+// bottom and then the back row, a summon right after its host and in its host's column; it no longer starts from the
+// aimed-at unit, which is not marked.
 tba_multiNames = function(c, o, i) {
   var r = []; var bs = Reg.getBattleState();
   if (bs != null && o != null && (c == bs.enemyChrome || c == bs.allyChrome)) {
     var team = c == bs.enemyChrome ? bs.team2 : bs.team1;
     var tf = tba_atSlot(team, i); var others = []; var oi = 0;
-    for (oo in c.optionList) { if (oo != o && oo.highlighted == true && tba_trim(tba_lt(oo)) != "") others.push(tba_trim(tba_lt(oo)) + tba_multiHit(tba_atSlot(team, oi))); oi++; }
+    for (oo in c.optionList) { if (oo != o && oo.highlighted == true && tba_trim(tba_lt(oo)) != "") others.push([oi, tba_multiUnit(tba_trim(tba_lt(oo)), tba_atSlot(team, oi), oi)]); oi++; }
     if (others.length == 0 && tf != null) for (lf in team) if (lf != null && lf != tf && lf != bs.selectedCharacter && lf.isDummy != true && lf.isDead != true) {
       var lsp = Reflect.field(lf, "_sprite"); var lh = lsp == null ? null : Reflect.field(lsp, "battleHighlight");
-      if (lh != null && lh.exists == true && lh.visible != false) others.push(tba_name(lf) + tba_multiHit(lf));
+      if (lh != null && lh.exists == true && lh.visible != false) others.push([lf.partyPosition, tba_multiUnit(tba_name(lf), lf, lf.partyPosition)]);
     }
     var me = tba_trim(tba_lt(o));
-    if (others.length > 0) r = me == "" ? others : [me + tba_multiHit(tf)].concat(others);
+    if (others.length > 0) {
+      var all = others.copy(); if (me != "") all.push([i, tba_multiUnit(me, tf, i)]);
+      all.sort(function(ua, ub) { var ka = tba_multiKey(ua[0]); var kb = tba_multiKey(ub[0]); ka < kb ? -1 : (ka > kb ? 1 : 0); });
+      for (u in all) r.push(u[1]);
+    }
   }
   r;
 };
+// a unit's order in the list: places 0 to 5 in turn, a summon (6 to 11) right after its host, an unknown place last
+tba_multiKey = function(p) { var q = tba_placeOf(p); q < 0 ? 99 : q * 2 + (p >= 6 ? 1 : 0); };
+// one unit of the list: "Brute A 99% hit, front"
+// (2026-12-07, item 49 (10)) a downed unit says so, after its hit chance where the game draws one and before its
+// column: "Mech A 99% hit, front; Acolyte A, downed, back" (heard: "Acolyte A, back", the aimed-at unit downed, with no
+// number, which read like a fault). A single target already said "downed".
+tba_multiUnit = function(nm, f, p) {
+  var w = tba_spotWord(p);      // (review.hx: the one rule for a place on a target line and the battle status screen)
+  var dn = f != null && f.isDowned == true && f.isDead != true;
+  nm + tba_multiHit(f) + (dn ? ", downed" : "") + (w == "" ? "" : ", " + w);
+};
 // Settings the library sets after loading (Chronophone.ini): multi_target_detail and target_detail (owner,
-// 2026-12-02: how much a target row says). These are the defaults until it does.
-tba_multiDetail = 1; tba_targetDetail = 2;
+// 2026-12-02: how much a target row says), ally_target_hp (2026-12-06, R10, batch item 30: an ally target's HP as
+// numbers in place of its health colour). These are the defaults until it does.
+tba_multiDetail = 1; tba_targetDetail = 2; tba_allyTargetHp = false;
 // a figure's hit chance as the game draws it beside the figure ("Hit: 99%"), shortened for a multi selection to
-// " 99%"; nothing at multi_target_detail 0 or where the game draws none
+// " 99% hit"; nothing at multi_target_detail 0 or where the game draws none. (2026-12-06, item 34, R13: a player
+// could not tell that a bare "Spiderling B 36%" was a hit chance; the word follows the number, so the number, which
+// is what differs from unit to unit, still comes first: "Spiderling B 36% hit, front".)
 tba_multiHit = function(f) {
   var h = tba_multiDetail >= 1 && f != null ? tba_hitShort(f) : "";
-  h == "" ? "" : " " + tba_trim(StringTools.replace(h, "Hit:", ""));
+  h == "" ? "" : " " + tba_trim(StringTools.replace(h, "Hit:", "")) + " hit";
+};
+// (2026-12-07, item 49 (15), the log review: "S.Grenade, (x2)" and "ReflectShld, 24, MP" in the battle's lists,
+// while combat lines and the Skills screen say "Smoke Grenade" and "Reflector Shield") The battle's skill, item and
+// Break lists and their sub-menus draw a skill's short name when the full one would not fit (BattleState.showItemChrome
+// L1435: Skill.get_shortName); the option says the full name. The option's skill is its own data (what the game hands
+// _handleSkillHighlight; the item list's data is the item, as item 27's brackets read it), failing that the acting
+// hero's skill of that short name. The battle status screen's Active Effects rows likewise (review.hx tba_fxFull).
+// Any other option, or a name the game drew in full, is as drawn.
+tba_SkillCls = Type.resolveClass("timegame.Skill");
+tba_fullName = function(st, c, o, text) {
+  var r = text; var b = Reg.getBattleState(); var t = tba_trim(text);
+  if (b != null && st == b && c != null && o != null && t != "" && (c == b.skillChrome || c == b.itemChrome || c == Reflect.field(b, "breakChrome") || tba_isSubMenu(b, c))) {
+    var sk = null; var d = Reflect.field(o, "data"); var tk = d == null ? "" : Std.string(Type.typeof(d));
+    if (StringTools.startsWith(tk, "TClass") && tk != "TClass(String)" && tk != "TClass(Array)" && tba_SkillCls != null && Std.is(d, tba_SkillCls)) sk = d;
+    var sel = b.selectedCharacter;
+    if (sk == null && sel != null && Reflect.field(sel, "allSkills") != null) for (s in sel.allSkills()) if (sk == null && s != null && tba_cn(s) != "String" && Std.string(s.get_shortName()) == t) sk = s;
+    if (sk != null) { var sn = Std.string(sk.get_shortName()); var fn = Std.string(sk.get_name()); if (sn == t && fn != sn && fn != "" && fn != "null") r = fn; }
+  }
+  else if (st != null && tba_cn(st) == "BattleStatusState" && c != null && c == Reflect.field(st, "_effectChrome")) r = tba_fxFull(Reflect.field(st, "_selectedCharacter"), t);
+  r;
 };
 // S37: on entering the Break menu, the particle total the game shows beside it ("133 Particles")
 tba_breakTotal = function(rec, c) {
@@ -1002,23 +1247,43 @@ tba_breakTotal = function(rec, c) {
 // S36: at a skill's Confirm step (a fixed shape, a self or random skill: no target list), who the game highlights.
 // The figures it covers carry their battle highlight (CharacterActor.battleHighlight exists, seen live: Fire Blast
 // lights the front row); the acting hero's own highlight is always on and is not counted. Said after the option
-// as the skill and whom it covers: "Confirm, Fire Blast on Brute A, Brute B."; every living fighter of a side
-// lit is "all enemies" or "all allies".
+// as the skill and whom it covers.
+// (2026-12-07, item 39; owner, 2026-12-06 night: "Area should always say hit chance and positions for targets
+// unless it's all. Respecting config of course.") A side the skill covers in part is said as item 18's list: each unit
+// with its hit chance and front or back (multi_target_detail 0 leaves the hit chance out, place_words 1 says the place
+// word in place of front or back), the front row top to bottom, then the back row, a summon after its host:
+// "Confirm, Fire Blast on Raider 99% hit, front; Lizardman 99% hit, front" (was "on Raider, Lizardman"). A side it
+// covers whole (every fighter of it that is not a summon, two or more: no target shape ever holds a summon, places 6 to
+// 11, Skill.getHitMatrix, so a summon left unlit does not make it less than whole; summon_code_notes.md) is said by the
+// setting multi_target_all: 0 the side, "all enemies" or "all allies", as before; 1 the names alone in the list's
+// order, "Raider, Lizardman, Wolf"; 2 the full list, as a side covered in part. Two sides lit are said enemies first,
+// apart by a semicolon where either holds a list.
+tba_multiAll = 0;      // setting multi_target_all
+tba_isSummonF = function(f) { f != null && (f.isSummoned == true || (f.partyPosition != null && f.partyPosition >= 6)); };
 tba_confirmCover = function(rec, c) {
   var b = Reg.getBattleState();
   if (b != null && c == b.confirmChrome) {
-    var me = b.selectedCharacter; var parts = [];
+    var me = b.selectedCharacter; var parts = []; var sep = ", ";
     for (side in [2, 1]) {
-      var team = side == 2 ? b.team2 : b.team1; var lit = []; var all = 0;
+      var team = side == 2 ? b.team2 : b.team1; var lit = []; var all = 0; var litMain = 0;
       for (f in team) if (f != null && f.isDummy != true && f.isDead != true && f != me) {
-        all++;
+        var sm = tba_isSummonF(f);
+        if (!sm) all++;
         var sp = Reflect.field(f, "_sprite"); var h = sp == null ? null : Reflect.field(sp, "battleHighlight");
-        if (h != null && h.exists == true && h.visible != false) lit.push(tba_name(f));
+        if (h != null && h.exists == true && h.visible != false) { lit.push(f); if (!sm) litMain++; }
       }
-      if (lit.length > 0) parts.push(lit.length == all && all > 1 ? (side == 2 ? "all enemies" : "all allies") : lit.join(", "));
+      if (lit.length > 0) {
+        lit.sort(function(fa, fb) { var ka = tba_multiKey(fa.partyPosition); var kb = tba_multiKey(fb.partyPosition); ka < kb ? -1 : (ka > kb ? 1 : 0); });
+        var whole = litMain == all && all > 1;
+        var ws = [];
+        if (whole && tba_multiAll <= 0) parts.push(side == 2 ? "all enemies" : "all allies");
+        else if (whole && tba_multiAll == 1) { for (f1 in lit) ws.push(tba_name(f1)); parts.push(ws.join(", ")); }
+        else { for (f2 in lit) ws.push(tba_multiUnit(tba_name(f2), f2, f2.partyPosition)); parts.push(ws.join("; ")); sep = "; "; }
+        if (ws.length > 1) sep = "; ";
+      }
     }
     var sk = Reflect.field(b, "selectedSkill"); var sn = sk == null ? null : sk.get_name();
-    if (parts.length > 0) { rec.push("state"); rec.push((sn == null || Std.string(sn) == "null" ? "" : tba_mechSay(tba_mechOfSkill(sk), Std.string(sn)) + " ") + "on " + parts.join(", ")); rec.push(""); }
+    if (parts.length > 0) { rec.push("state"); rec.push((sn == null || Std.string(sn) == "null" ? "" : tba_mechSay(tba_mechOfSkill(sk), Std.string(sn)) + " ") + "on " + parts.join(sep)); rec.push(""); }
   }
   0;
 };
@@ -1045,6 +1310,8 @@ tba_confirmCover = function(rec, c) {
 // page holding the input, the map tutorial's movement lock, or a menu's own lock (a speech bubble in battle) or its
 // start-up delay.
 tba_navJp = 0; tba_navAgain = false;
+tba_navUp = 0; tba_slSteps = 0;      // (2026-12-07, batch 3 item 45) the directions let go this frame (from the pump), and a slider's steps since the last release
+tba_slHook = 0;      // (the batch 3 review's finding 7) the slider's own steps this frame, its change callback's calls (from the pump)
 tba_navActs = ["up", "down", "left", "right", "pageLeft", "pageRight"];
 tba_navRead = function() {
   var r = tba_navJp != 0;
@@ -1063,6 +1330,16 @@ tba_navOk = function(st) {
 };
 // a focused menu that is not taking the keys this moment: its own lock, or the delay after it is made (Chrome.update)
 tba_navHeld = function(c) { c != null && (Reflect.field(c, "inputLocked") == true || (Reflect.field(c, "inputDelay") != null && c.inputDelay > 0)); };
+// (2026-12-06) which of up and down the game read as a fresh press this frame through its repeating questions, "" for
+// neither: tba_navRead's test, one direction at a time (the Bestiary's entry text, ui.hx ENTRY TEXT)
+tba_navDir = function() {
+  var r = ""; var ls = Reflect.field(InputHandler, "_lastState"); var kd = Reflect.field(InputHandler, "_keyRepeatDelay");
+  if (ls != null && kd != null && Reflect.field(InputHandler, "_lastUpdateTicks") == FlxG.game.ticks) {
+    var sec = Reflect.field(InputHandler, "SECONDARY_REPEAT_DELAY"); if (sec == null) sec = 0.05;
+    for (a in ["up", "down"]) if (r == "" && ls.get(a) == true) { var dl = kd.get(a); if (dl != null && dl > sec + 0.001) r = a; }
+  }
+  r;
+};
 
 tba_syncFocus = function(out, st) {
   var rec = ["I", "focus"]; var found = true;
@@ -1077,16 +1354,59 @@ tba_syncFocus = function(out, st) {
   tba_cancelDefer = false;
   var sl = tba_focusedSlider(st);
   var c = sl == null ? tba_focusedChrome(st) : null;
+  // (2026-12-07, item 42) the battle status screen's Active Effects list with nothing in it (Enter on a fighter
+  // with no effects): "No effects." once, on entering it, in place of the fighter's whole line, which the screen's own
+  // selection said again on every Up and Down (heard: "Caveman, slot 2, front row, ..., no effects" six times). An Up or
+  // Down the list reads there moves nothing, so the edge repeat says "No effects." again, never the fighter's line.
+  var efx = c != null && c.optionList.length == 0 && tba_cn(st) == "BattleStatusState" && c == Reflect.field(st, "_effectChrome") ? c : null;
+  // (Live run of batch 3, bug 2; item 13, R31) the Temple's relic list emptied by binding its last relic: the
+  // game lists nothing and draws only its instruction, "Select a relic." (GemsListState._helpText), and the readers, with
+  // a focused menu holding no option, said nothing at all: not on arriving, not on Down or Up, not after a restart. Now
+  // the list says what the game shows and that it is empty, "Select a relic. No relics.", the same line on arriving and
+  // on every press (the edge repeat: the game reads Up and Down on an empty menu too, Chrome.update L993), as the empty
+  // effects list above says "No effects.".
+  var erl = c != null && efx == null && c.optionList.length == 0 && tba_uiFormFirst(st) ? c : null;
   if (c != null && c.optionList.length == 0) c = null;      // a focused menu with nothing in it: the screen's own selection speaks instead
   // EDGE REPEAT: the game read a fresh move press this frame and nothing else was said for it; below, each kind of
   // selection says its line again only when it is the same selection, unchanged (tba_navAgain then marks the line)
   var said = false; for (o0 in out) if (o0[0] != "C") said = true;
-  var again = !said && tba_navRead() && tba_navOk(st) && !tba_navHeld(c);
-  if (sl != null) {
+  var again = !said && tba_navRead() && tba_navOk(st) && !tba_navHeld(efx != null ? efx : (erl != null ? erl : c));
+  if (efx != null) {
+    var sch = Reflect.field(st, "_selectedCharacter"); var ekey = "noeffects|" + (sch == null ? "" : Std.string(sch.name));
+    var sameE = tba_focus == efx && tba_itemKey == ekey;
+    if (!sameE || again) {
+      tba_navAgain = sameE;
+      rec.push("word"); rec.push("No effects"); rec.push("");      // (the mod's own sentence: "No effects.")
+      tba_focus = efx; tba_item = null; tba_itemKey = ekey; tba_skAdopt = false;
+      out.push(rec);
+    }
+  } else if (erl != null) {
+    var rht = Reflect.field(st, "_helpText"); var rtx = rht == null ? "" : tba_trim(tba_lt(rht)); var rkey = "norelics|" + rtx;
+    var sameR = tba_focus == erl && tba_itemKey == rkey;
+    if (!sameR || again) {
+      tba_navAgain = sameR;
+      if (rtx != "") { rec.push("text"); rec.push(rtx); rec.push(tba_li(rht)); }      // what the game draws: "Select a relic."
+      rec.push("word"); rec.push("No relics"); rec.push("");      // (the mod's own sentence: "No relics.")
+      tba_focus = erl; tba_item = null; tba_itemKey = rkey; tba_skAdopt = false;
+      out.push(rec);
+    }
+  } else if (sl != null) {
     var v = Std.string(Math.round(sl.bar.bar.percent)) + " percent";
     var skey = "slider|" + v;
     if (cancelFirst && tba_focus == sl && keyBefore == skey) { tba_itemKey = keyBefore; tba_cancelDefer = true; }
     var sameS = tba_focus == sl && tba_itemKey == skey;
+    // A HELD SLIDER LET GO (2026-12-07, batch 3 item 45; owner, testing item 24: "Approximately fifty percent of attempts
+    // yielded expected output. (sometimes the readout doesn't come when stopping)"). A held arrow moves the slider a step
+    // every 0.05 s, and each step is said as an interruption, so the screen reader is cut off and restarted every few
+    // frames; the last value, sent every time (heard in play, 2026-12-06), was often lost downstream. The
+    // steps since the last release are counted here; when Left or Right is let go (the listener's release, tba_navUp,
+    // hooks.cpp) after two or more, the value is said once more, queued behind the last, interrupting nothing. A tap (one
+    // step) is said once, as before. Tied to the release, never to a wait. (Batch 3 review, finding 7) The steps are the
+    // game's own: its change callback's calls this frame (tba_slHook, from the pump; hooks.cpp HOOK_STEPS), so two steps
+    // that fall before one look (the game catching up after a slow frame) count two. Only where the callback was not
+    // counted (its hook not placed) does a look that saw a new value count one, as before.
+    if (tba_focus != sl) tba_slSteps = 0; else tba_slSteps += tba_slHook > 0 ? tba_slHook : (!sameS ? 1 : 0);
+    var slLetGo = (tba_navUp & 12) != 0;
     if (!sameS || again) {
       // (arriving from a neighbour, a slider says its name and value; a change of value says the value alone)
       if (tba_focus != sl || sameS) {
@@ -1099,6 +1419,11 @@ tba_syncFocus = function(out, st) {
       tba_focus = sl; tba_item = sl; tba_itemKey = skey; tba_skAdopt = false;
       out.push(rec);
     }
+    if (slLetGo) { if (tba_slSteps >= 2 && tba_focus == sl) { var slr = ["Q", "focus", "value", v, ""]; out.push(slr); } tba_slSteps = 0; }
+  } else if (c != null && tba_menuHeld(c)) {
+    // (2026-12-07, item 49 (12)) a hero's action menu once the battle is decided: not said, and not taken as said, so a
+    // key, or the battle going on after all, says it then (battle.hx, THE BATTLE DECIDED)
+    0;
   } else if (c != null) {
     var n = c.optionList.length;
     if (n == 0) found = false;
@@ -1121,8 +1446,9 @@ tba_syncFocus = function(out, st) {
       }
       var sameM = tba_focus == c && tba_item == o && tba_itemKey == ckey;
       if (mnames.length > 0 && (!sameM || again)) {
-        // a selection covering several figures: the names alone (owner, 2026-12-02), nothing else on the line
-        rec.push("label"); rec.push(mnames.join(", ")); rec.push("");
+        // a selection covering several figures: the units alone (owner, 2026-12-02), nothing else on the line; each
+        // unit's name, hit chance and column, the units apart by semicolons (2026-12-06, item 18)
+        rec.push("label"); rec.push(mnames.join("; ")); rec.push("");
         tba_navAgain = sameM;
         tba_focus = c; tba_item = o; tba_itemKey = ckey;
         out.push(rec);
@@ -1131,19 +1457,31 @@ tba_syncFocus = function(out, st) {
         var entering = tba_focus != c;
         tba_contextParts(rec, st);
         if (entering) tba_breakTotal(rec, c);
-        if (entering) { tba_helpParts(rec, st, true, c.y); var ch = tba_chain(c); var stt = tba_stateTitles.get(tba_cn(st)); if (stt != null) ch = stt(st).concat(ch); tba_titleParts(rec, ch); tba_subTitle(rec, c); }
+        if (entering) tba_helpParts(rec, st, true, c.y);
+        tba_sectionParts(rec, st, c);      // SECTION NAMES (2026-12-06, ui.hx): the section's name as the selection crosses into it
+        if (entering) { var ch = tba_secDrop(st, tba_chain(c)); var stt = tba_stateTitles.get(tba_cn(st)); if (stt != null) ch = stt(st).concat(ch); tba_titleParts(rec, ch); tba_subTitle(rec, c); }
         var cur = tba_curWords(o);
         var pw = tba_uiOptionWord(st, c, o);      // Q7-UI: a picture-only option's word (the main menu's Discord button)
-        rec.push("label"); rec.push(pw != "" ? pw : (tba_trim(text) == "" ? "empty" : tba_curText(cur, o, text))); rec.push(tba_li(o));   // a blank option is an empty slot
+        rec.push("label"); rec.push(pw != "" ? pw : (tba_trim(text) == "" ? "empty" : tba_curText(cur, o, tba_fullName(st, c, o, text)))); rec.push(tba_li(o));   // a blank option is an empty slot; (item 49 (15)) a skill's full name where the list drew the short one
+        // (2026-12-06, ui.hx) a hero listed once per form: the form. (2026-12-07, batch 3 item 44) On the Temple's bind
+        // list it comes right after the name, before every other word ("Claire, Armor, Genius, 2 skill points"); on any
+        // other list in its old place, after the lines inside the option (ui.hx tba_uiFormFirst)
+        var fmw = tba_uiFormWord(c, o); var fmFirst = fmw != "" && tba_uiFormFirst(st);
+        if (fmFirst) { rec.push("state"); rec.push(fmw); rec.push(""); }
         tba_skAdopt = false;
         tba_confirmCover(rec, c);      // S36: whom a Confirm step's skill covers
-        // a target's place in the formation, only with place_words on (owner ruling 3: the same as on the status screen)
         var bpl = Reg.getBattleState();
-        // target_detail (owner, 2026-12-02) on a single battle target: 0 the name and hit chance, 1 adds health and
-        // states, 2 everything (effects, the lines inside the row, help, position); other menus are always 2
+        // target_detail (owner, 2026-12-02) on a single battle target: 0 the name, its column and hit chance, 1 adds
+        // health and states, 2 everything (effects, the lines inside the row, help, position); other menus are always 2
         var tgt = bpl != null && (c == bpl.enemyChrome || c == bpl.allyChrome);
         var td = tgt ? tba_targetDetail : 2;
-        if (td >= 1 && tba_placeWords && tgt && i < 6) { rec.push("state"); rec.push(tba_slotWord(i)); rec.push(""); }
+        // a target's column (owner, 2026-12-06, batch item 18: "single target would just get column readout on focus
+        // change"): "front" or "back" after the name on every target line, at every target_detail, each time the focus
+        // lands. Option i is place i (the game's target options are the six places in order), so an empty place has a
+        // column too. With place_words on, its place word instead ("front top", owner ruling 3), which holds the
+        // column, so the column is never said twice. (2026-12-07) The battle status screen says a place by the same
+        // rule (review.hx tba_spotWord) and ends with the same "N of 6" as the "pos" part below.
+        if (tgt && i < 6) { rec.push("state"); rec.push(tba_spotWord(i)); rec.push(""); }
         if (!o.enabled) { rec.push("state"); rec.push((tba_cn(st) == "PartySelectState" || tba_cn(st) == "ReserveSelectState") && Std.is(c, tba_CharGroup) ? "already chosen" : "unavailable"); rec.push(""); }   // on the party and reserve screens a dimmed hero is one already placed
         if (!o.enabled && tba_heldStance(c, text)) { rec.push("state"); rec.push("active"); rec.push(""); }
         if (umk != "") { rec.push("state"); rec.push(umk); rec.push(""); }
@@ -1157,25 +1495,35 @@ tba_syncFocus = function(out, st) {
         if (td == 0 && tgt) { var h0 = tba_hitShort(tba_atSlot(c == bpl.enemyChrome ? bpl.team2 : bpl.team1, i)); if (h0 != "") { rec.push("state"); rec.push(tba_trim(h0)); rec.push(""); } }
         if (td >= 1 && bs != null && (c == bs.enemyChrome || c == bs.allyChrome) && tba_hpOnHighlight && o.text != null) {
           var shown = false; for (hk in tba_kids(o)) if (Std.is(hk, tba_Label) && hk.visible && hk.exists) shown = true;
-          if (!shown && tba_trim(text) != "") { var bw = tba_band(o.text.color); if (bw != "") { rec.push("state"); rec.push(bw); rec.push(""); } }
+          var team = c == bs.enemyChrome ? bs.team2 : bs.team1;
+          var tf = tba_atSlot(team, i);
+          // (2026-12-06, R10, batch item 30) setting ally_target_hp: an ally target's HP as numbers, "HP 543/668", in
+          // place of its health colour; the numbers its own panel settles on (as the quick check and the turn line say
+          // them). Not where the game itself draws the HP beside the figure ("HP: 386/386", below), nor on an empty place.
+          var hpBeside = false; for (hb in tba_hitWords(tf)) if (hb.substr(0, 3) == "HP:") hpBeside = true;
+          if (tba_allyTargetHp && c == bs.allyChrome && tf != null && !shown && !hpBeside) { rec.push("value"); rec.push("HP " + Std.string(Math.round(tf.hp)) + "/" + Std.string(Math.round(tf.maxHP()))); rec.push(""); }
+          else if (!shown && tba_trim(text) != "") { var bw = tba_band(o.text.color); if (bw != "") { rec.push("state"); rec.push(bw); rec.push(""); } }
           // the others the skill's shape would also catch: the options the game highlights with this one
           // the lines the game draws beside the aimed-at figure: "Hit: 99%", "Resist x2", "HP: 386/386"
-          var team = c == bs.enemyChrome ? bs.team2 : bs.team1;
           // the states the figure shows: downed (with its drawn bleed-out count), asleep, stunned
-          var tf = tba_atSlot(team, i);
           // (R-0.9: S28's word on a target row asks with the skill the hero chose, and never marks a row the game enables)
           if (tf != null) { tba_untFor = tf; tba_untSkill = Reflect.field(bs, "selectedSkill"); tba_untRowOn = o.enabled == true; tba_stateParts(rec, tf); tba_untFor = null; tba_untSkill = null; tba_untRowOn = false; }
-          for (hw in tba_hitWords(tf)) { rec.push("state"); rec.push(hw); rec.push(""); }
+          // (live rerun of batch 3: at target_detail 2, where the effects follow, a drawn resist count is left to them)
+          var ten = tf != null && td >= 2 ? tba_fxRowNames(tf) : [];
+          for (hw in tba_hitWordsBeside(tf, ten)) { rec.push("state"); rec.push(hw); rec.push(""); }
           // (a skill that covers several figures never reaches here: tba_multiNames speaks it as names alone, above)
-          // the effect pictures the row draws, with the stack number each picture shows: said as effect names
-          // with their stacks ("effects: Honor x6, Protect x2"), never as bare numbers
-          if (tf != null && td >= 2) { var ten = tba_effectNames(tba_iconSets(tf)); if (ten.length > 0) { rec.push("state"); rec.push("effects: " + ten.join(", ")); rec.push(""); } }
+          // the effects, said as effect names with their stacks ("effects: Honor x6, Protect x2"), never as bare numbers
+          // (2026-12-07, item 49 (1): read from the fighter's records as the battle status screen lists them, review.hx
+          // tba_fxRows, no longer from the pictures the row happens to hold, so a target, its quick check and Tab agree)
+          if (tf != null && td >= 2) { if (ten.length > 0) { rec.push("state"); rec.push("effects: " + ten.join(", ")); rec.push(""); } }
         }
         // lines the game draws inside the option itself (a hero's description under the name); the numbers on a
         // battle row's effect pictures are said above as stacks
         var inBattleList = bs != null && (c == bs.enemyChrome || c == bs.allyChrome);
         if (td >= 2) for (ol in (inBattleList ? tba_gatherNoFx(o, [], 1) : tba_gather(o, [], 1))) if (ol != o) { rec.push("help"); rec.push(tba_curText(cur, ol, tba_ltx(ol))); rec.push(tba_li(ol)); }
-        if (td >= 2) { tba_gainHelp(rec, c); tba_detailParts(rec, st); tba_helpParts(rec, st, false, 0); tba_battleLevels(rec, st, c); }
+        if (fmw != "" && !fmFirst) { rec.push("state"); rec.push(fmw); rec.push(""); }      // (2026-12-06, ui.hx) a hero listed once per form: the form (above, on the bind list)
+        if (td >= 2 && entering && tba_infoList(st, c)) tba_helpSeen = [];      // (item 55: A BATTLE LIST'S DESCRIPTION ON ARRIVING, above tba_helpBoxes)
+        if (td >= 2) { tba_gainHelp(rec, c); tba_detailParts(rec, st); tba_helpParts(rec, st, false, 0); tba_battleLevels(rec, st, c); tba_gsPart(rec, st, o); }      // (tba_gsPart, 2026-12-06, ui.hx: a skill the item grants, in brackets after its text)
         if (n > 1 && td >= 2) { rec.push("pos"); rec.push((i + 1) + "," + n); rec.push(""); }
         tba_focus = c; tba_item = o; tba_itemKey = ckey;
         out.push(rec);
@@ -1199,7 +1547,15 @@ tba_syncFocus = function(out, st) {
         tba_contextParts(rec, st);
         if (tba_focus != st) tba_helpParts(rec, st, true, Reflect.field(d[0], "y") == null ? 0 : d[0].y);
         // lines a reader wants said once before the selection, when their key is new (the map's size and counters)
-        if (d.length > 7 && d[7] != null && d[7][0] != tba_preKey) { tba_preKey = d[7][0]; for (x in d[7][1]) rec.push(x); }
+        // ARRIVAL LINES (2026-12-07, batch 3): [key, parts] share one key, tba_preKey (the map's); [key, parts, slot]
+        // keeps its key in a slot of its own, so it never puts the map's out of date (the Skills screen's skill points,
+        // ui.hx tba_spArrival, which had made the map's whole arrival line come again on the way back)
+        if (d.length > 7 && d[7] != null) {
+          var pslot = d[7].length > 2 && d[7][2] != null ? Std.string(d[7][2]) : "";
+          var pprev = pslot == "" ? tba_preKey : tba_preKeys.get(pslot);
+          if (d[7][0] != pprev) { if (pslot == "") tba_preKey = d[7][0]; else tba_preKeys.set(pslot, d[7][0]); for (x in d[7][1]) rec.push(x); }
+        }
+        tba_sectionParts(rec, st, null);      // SECTION NAMES (2026-12-06, ui.hx)
         tba_titleParts(rec, d[1]);
         if (d.length > 5 && d[5] != null) { rec.push("label"); rec.push(d[5]); rec.push(""); }
         for (x in body) rec.push(x);

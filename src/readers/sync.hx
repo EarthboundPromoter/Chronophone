@@ -12,12 +12,15 @@
 // quick check of places 1 to 6 (allies in battle, the hero faces on the map), "G" to "L" the enemies' places;
 // "e" Encyclopedias, "$" Particles; "s" the seed (Ctrl+C on the map); "p", "n", "m" the dialogue history; "8", "2",
 // "4", "6", "5" the map walk (Ctrl and up, down, left, right, Enter; in the pad's branch mode its d-pad and A, with
-// "0" its B); "<", ">", "{", "}" the panel review. The pad (owner's scheme, 2026-12-02) sends "<" and ">" for its
+// "0" its B); "k", "j", "h", "l" a plain Up, Down, Left or Right arrow the library kept from the game on the mission
+// map, for the readers to move the game's cursor (the settings map_cursor and map_no_wrap, 2026-12-06; map.hx); "<",
+// ">", "{", "}" the panel review. On the mission map "t" (T) is the party's next steps with their course (2026-12-06). The pad (owner's scheme, 2026-12-02) sends "<" and ">" for its
 // right stick and triggers, and "^" for its left stick click: the whole turn order in battle, the branch mode on and off
 // on the mission map, nothing elsewhere. (The keyboard's M toggle was taken out, 2026-12-02: Ctrl is the walk.)
 // The map's overview keys (owner design, 2026-12-04; map.hx): "r" the route summary (Ctrl+R), "," and "." the points
 // of interest (comma and period, and the pad's right stick left and right), "/" a mark (slash), "?" every mark
 // cleared (Ctrl+Shift+slash); off the mission map each says "No map here".
+// (2026-12-06) "x" skill points (L): the party's on a mission, the classes on All Heroes in town (L SKILL POINTS below).
 tba_SupplyChrome = Type.resolveClass("timegame.ui.SupplyChrome"); tba_BookChrome = Type.resolveClass("timegame.ui.BookChrome");
 // E and P: the counter wherever the game draws it (the mission map's two boxes, the Particles beside the Break menu,
 // a vendor's), as drawn ("126 Particles"); elsewhere "not shown here"
@@ -32,6 +35,68 @@ tba_counterKey = function(books) {
     w = t;
   }
   var out = [w == "" ? ["I", "key", "word", (books ? "Encyclopedias" : "Particles") + " not shown here", ""] : ["I", "key", "text", w, ""]]; out;
+};
+// ---- L: SKILL POINTS (owner, 2026-12-06, batch item 15; R24, players asking how many points are left). The number is
+// always the game's own Character.skillPoints() (Character.hx L395 to L401: the points earned from the hero's quests less
+// the points spent, never below 0), called on request; the mod never works it out. The game keeps no stored total.
+// (2026-12-07) Counted by the game's own rule for its badges: core.hx tba_spCount.
+// (A hero's battleCachedSkillPoints is only skillPoints() taken at the battle's setup, Character.handleBattleSetup L2439,
+// so that the victory can show a point gained, BattleState.handlePostBattle L3936 to L3941; the live call is the number
+// at every moment, in battle too.)
+// On a mission (the root screen is the mission map, a battle, a node's scene or the mission's results): the party's heroes
+// (Party.members, not the reserve; never a placeholder or a summon), in the party's order, each with points by name and
+// count: "Skill points: Claire 3, Iana 1." In town the owner wants the classes only, of every hero with points, in the
+// All Heroes list's order: "Skill points: Ranger, Monk, Genius." The game holds those heroes only while All Heroes is
+// open (CharacterListState.create builds them, one row per act, from the difficulty files), so L reads that list while it
+// is open; elsewhere in town it says where the list is. None anywhere: "No skill points."
+tba_spMissionRoots = ["MapState", "BattleState", "EncounterState", "MissionCompleteState"];
+tba_spLine = function(ws) { var t = ws.length == 0 ? "No skill points." : "Skill points: " + ws.join(", ") + "."; var r = [["I", "key", "word", t, ""]]; r; };
+tba_spParty = function() {
+  var p = Reg.party; var ms = p == null ? null : Reflect.field(p, "members"); var ws = [];
+  if (ms != null) for (c in ms) if (c != null && c.isDummy != true && c.isSummoned != true) {
+    var n = tba_spCount(c);
+    if (n > 0) ws.push(Std.string(c.name) + " " + n);
+  }
+  tba_spLine(ws);
+};
+// (2026-12-07, batch 3 item 46; owner: "This isn't true as to how many points people have": "Skill points: Wensho 2,
+// Claire 2, Zane 3." while the map's faces drew Claire's mark only) A hero counts only as the game's own badges count
+// him (core.hx tba_spCount, SKILL POINTS, ONE RULE): points above 0, and not every skill maxed unless he has forms. So
+// Wensho, whose eight skills are all at level 3, is left out though he has points he cannot spend; in town the same
+// rule leaves out the heroes whose All Heroes row has no badge.
+// the class a hero is shown with on All Heroes (as that screen's reader says it, core.hx)
+tba_spClass = function(c) { var cdef = c.characterDefinition(); var r = cdef != null && Reflect.field(cdef, "className") != null ? Std.string(cdef.className) : Std.string(c.getClassName()); r; };
+tba_spTown = function() {
+  var lst = null; var s = FlxG.state; var d = 0;
+  while (s != null && d < 12) { if (tba_cn(s) == "timegame.city.CharacterListState") lst = s; s = Reflect.field(s, "subState"); d++; }
+  var r = null;
+  if (lst == null) r = [["I", "key", "word", "Open All Heroes for skill points.", ""]];
+  else {
+    var ws = []; var tiers = Reflect.field(lst, "tierChromes");
+    var tl = tiers == null ? [] : (Reflect.field(tiers, "members") != null ? tiers.members : tiers);
+    for (t in tl) if (t != null && Reflect.field(t, "characters") != null) {
+      var i = 0; var sps = Reflect.field(t, "characterSprites");
+      for (c in t.characters) {
+        var sp = sps == null || i >= sps.length ? null : sps[i];
+        var locked = sp != null && (sp.color & 0xFFFFFF) == 0;      // a hero not yet rescued: the black figure ("locked hero")
+        if (c != null && !locked && tba_spCount(c) > 0) ws.push(tba_spClass(c));
+        i++;
+      }
+    }
+    r = tba_spLine(ws);
+  }
+  r;
+};
+// (review of 2026-12-06) Camps, vendors, rescues, reinforcements and the other node scenes are subclasses of
+// EncounterState (timegame.encounters.states.CampEncounterState and the rest), so the root's exact class name misses
+// them: they count as a mission by kind.
+tba_spEncCls = Type.resolveClass("EncounterState");
+tba_spKey = function() {
+  var rn = tba_cn(FlxG.state); var r = null;
+  if (rn == "CityState") r = tba_spTown();
+  else if (tba_spMissionRoots.indexOf(rn) >= 0 || (tba_spEncCls != null && Std.is(FlxG.state, tba_spEncCls)) || Reg.getBattleState() != null) r = tba_spParty();
+  else r = [["I", "key", "word", "No party here", ""]];
+  r;
 };
 tba_key = function(k) {
   var r = [];
@@ -51,11 +116,13 @@ tba_key = function(k) {
   }
   else if (k == "p" || k == "n" || k == "m") r = tba_dhKey(k);
   else if (k == "8" || k == "2" || k == "4" || k == "6" || k == "5" || k == "0") r = tba_brOn ? tba_brKey(k) : tba_mwKey(k);      // the map walk: the pad's branch mode, or Ctrl and the arrows
+  else if (k == "k" || k == "j" || k == "h" || k == "l") r = tba_mcKey(k);      // a plain arrow kept from the game on the mission map: the readers move its cursor (map.hx)
   else if (k == "<" || k == ">" || k == "{" || k == "}") r = tba_prKey(fst, k);
-  else if (k == "t" || k == "T") r = inBattle ? tba_turnStep(b, k == "t") : [["I", "key", "word", "No turn order here", ""]];      // the turn order, a step at a time (review.hx)
+  else if (k == "t" || k == "T") r = inBattle ? tba_turnStep(b, k == "t") : (onMap && k == "t" ? tba_nextKey(fst) : [["I", "key", "word", "No turn order here", ""]]);      // the turn order, a step at a time (review.hx); on the mission map T is the party's next steps (map.hx)
   else if (k == "O" || (k == "^" && inBattle)) r = inBattle ? tba_orderLine(b) : [["I", "key", "word", "No turn order here", ""]];   // the whole order in one line
   else if (k == "^" && onMap) r = tba_brKey("w");      // the pad's left stick click on the map: the branch mode on and off (elsewhere outside battle it says nothing)
   else if (k == "e" || k == "$") r = tba_counterKey(k == "e");
+  else if (k == "x") r = tba_spKey();      // L: skill points (item 15; "x", since "k" is the map cursor's Up)
   else if (k == "s") r = onMap ? tba_seedKey(fst) : [["I", "key", "word", "No seed here", ""]];
   else if (k == "r" || k == "," || k == "." || k == "/" || k == "?") r = tba_mapKey(fst, k, onMap);
   else if (qa >= 0 && k.length == 1) r = inBattle ? tba_quickLine(b, 1, qa + 1) : (onMap ? tba_mapFaceLine(fst, qa + 1) : [["I", "key", "word", "No party shown here", ""]]);
@@ -108,10 +175,12 @@ tba_sync = function(flags, input) {
       // the next frames, for at most two seconds, until something is.
       if (input) tba_volleyRelease(out, "a key", true);      // (2026-12-03) a volley held for its last missile: a key stops everything, so the history only (battle.hx, VOLLEYS)
       tba_syncScene(out, st);
+      tba_lookInput = input;      // (2026-12-07) battle.hx, THE BATTLE DECIDED: a key still says the menu it lands on
       tba_syncBattle(out, flags);
       tba_uiBattle(out);      // Q7-UI (ui.hx): battle speed and the turn order's Condense and Expand, said when the player changes them
       tba_syncTextEntry(out, st);
       tba_syncDialogs(out);
+      tba_tutSettle(out);      // (2026-12-06) a tutorial whose screen closed or never opened: the pages it never showed (core.hx, TUTORIALS)
       if (flags != 0 || input) tba_settle = 120;
       // while the game has a screen change requested but not yet made, the old screen's selection is not news
       // (a sub-screen closing asks its parent screen for the change: the closing screen's selection is not news either,
@@ -124,6 +193,7 @@ tba_sync = function(flags, input) {
       // a dialogue as it is bought, the Temple's temple.relic)
       tba_bldBought(out, st);
       tba_skBought(out, st);      // (2026-12-04, owner ruling 2) a skill level bought in this frame: "Reached level 2." (panels.hx)
+      tba_fmEvent(out, st);      // (2026-12-07, batch 3 item 40) Formation on the party menu: "Iana selected.", "Swapped with Lydia." (ui.hx)
       var found = pending ? true : tba_syncFocus(out, st);
       // the selection changed: remember what each panel held, for the panel review's starting place (not for the same
       // selection said again after a press that did not move it, EDGE REPEAT in core.hx: the review keeps its place)
@@ -147,7 +217,7 @@ tba_sync = function(flags, input) {
       }
       for (ri2 in 0...nrec0) if (out[ri2][1] == "dialog" || out[ri2][1] == "combat") tba_readPending = true;
       if (pending) out.push(["C", "resync", "2"]);
-      // while the game's own action queue still holds actions it has not taken (the test harness, a scripted battle),
+      // while the game's own action queue still holds actions it has not taken (a test's actions, a scripted battle),
       // keep looking: the change they make comes on a later frame than the note that started the looks
       if (InputHandler.inputSimulation.length > 0) out.push(["C", "resync", "3"]);
       if (!found && tba_settle > 0) { tba_settle--; out.push(["C", "resync", "1"]); }
@@ -169,6 +239,8 @@ tba_sync = function(flags, input) {
   } catch (e:Dynamic) { out.push(["C", "log", "sync error: " + Std.string(e)]); }
   if (tba_cancelSeen > 0) tba_cancelSeen--;
   tba_navJp = 0;      // EDGE REPEAT (core.hx): the game's just-pressed reads belong to this frame's look only
+  tba_navUp = 0;      // (2026-12-07) and the directions let go (core.hx, A HELD SLIDER LET GO)
+  tba_slHook = 0;      // (the batch 3 review's finding 7) and the slider's steps counted by its callback this frame
   out;
 };
 

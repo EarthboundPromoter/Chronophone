@@ -9,8 +9,8 @@
 // point, tba_mechFrame (mechanics.hx since Q7-7's merge), is called once per look from tba_syncBattle (battle.hx, one line). A single-file reload
 // of this file adds its handlers a second time: reload everything after editing it.
 //
-// DRAFTED WITHOUT THE GAME (2026-12-01). Facts marked "read" come from the decompile (Ghidra, read only, made in the
-// drafter's scratchpad, and decomp\outc); facts marked "reasoned" are not seen. Nothing here has been run.
+// DRAFTED WITHOUT THE GAME (2026-12-01). Facts marked "read" come from the decompile (Ghidra, read only); facts marked
+// "reasoned" are not seen. Nothing here has been run.
 
 // ---- the "frame" point (tba_mechFrame, mechanics.hx since Q7-7's merge): this file's frame handler says what it says
 // with tba_cline(ctx.out, ...) and may reword a line already in out (S26: the resist picture and the RESISTED word
@@ -170,6 +170,12 @@ tba_mechOn("lose", function(point, ctx, line) {
   r;
 });
 tba_mechOn("state", function(point, ctx, line) { var u = tba_enSwallower(ctx.who); u == null ? "" : tba_mechGet("swallowed by", "say", "swallowed by") + " " + tba_name(u); });
+// (2026-12-07) the words of the swallowing effect on c (its cause words, "Big Slam"), or ""
+tba_enSwWords = function(c) {
+  var r = ""; var u = tba_enSwallower(c);
+  if (u != null) for (e in c.battleEffects.effects) if (r == "" && e != null && e.skill != null && Reflect.field(e.skill, "character") == u && tba_mf(tba_mech(Std.string(e.skill.get_name())), "swallows") == true) r = tba_enFxSay(e);
+  r;
+};
 tba_mechOn("number", function(point, ctx, line) {
   var r = line; var d = ctx.number; var t = ctx.who;
   if (r != "" && d != null && t != null && t.isDummy != true) {
@@ -177,6 +183,9 @@ tba_mechOn("number", function(point, ctx, line) {
     if ((nm == null || Std.string(nm) == "" || Std.string(nm) == "null") && ty != "Healing" && ty != "MPHealing" && ty != "Miss" && d.didMiss != true) {
       var u = tba_enSwallower(t);
       if (u != null) for (e in t.battleEffects.effects) if (e != null && e.skill != null && Reflect.field(e.skill, "character") == u && tba_mf(tba_mech(Std.string(e.skill.get_name())), "swallows") == true && r.indexOf(", " + tba_enFxSay(e)) < 0) r += ", " + tba_enFxSay(e);
+      // (2026-12-07, the batch 2 review's finding 5) spat out before this number was drawn: the swallowing noted when its
+      // record was read (battle.hx tba_swNote), so the last tick is worded as the ones before it
+      if (u == null) { var sw = tba_swTickWords(d); if (sw != "" && r.indexOf(", " + sw) < 0) r += ", " + sw; }
     }
   }
   r;
@@ -323,7 +332,7 @@ tba_enOpenCheck = function(out, b) {
       }
     }
     var i = 0;
-    while (i < keys.length) { if (tba_verbosity >= 2) tba_cline(out, whos[i].join(", ") + (whos[i].length > 1 ? " have " : " has ") + keys[i]); i++; }
+    while (i < keys.length) { if (tba_verbosity >= 2) tba_clineNames(out, whos[i], (whos[i].length > 1 ? " have " : " has ") + keys[i]); i++; }      // (grouped_names: battle.hx, GROUPED NAMES)
   }
   0;
 };

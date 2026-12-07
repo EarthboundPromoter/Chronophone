@@ -107,7 +107,14 @@ tba_picFlush = function(out) {
           }
         }
         var key = nm + ": " + h[2];
-        if (!dup && said.indexOf(key) < 0 && tba_verbosity >= 2) { said.push(key); out.push(["Q", "combat", "word", key, ""]); tba_lineNote(key); }
+        if (!dup && said.indexOf(key) < 0 && tba_verbosity >= 2) {
+          said.push(key);
+          // (2026-12-07, item 52) at Full battle speech a plus picture ("Wensho: Attack up") is held and grouped with the
+          // attribute popups, which read the same (battle.hx, HELD AND GROUPED); at Detailed it is a line as before
+          var pw = Std.string(h[2]); var pdir = h[4] != "pic" ? "" : (StringTools.endsWith(pw, " up") ? "up" : (StringTools.endsWith(pw, " down") ? "down" : ""));
+          if (tba_verbosity >= 3 && pdir != "") { tba_lineNote(key); tba_holdMark(out, "pop", [h[1], pw.substr(0, pw.length - pdir.length - 1), pdir, 1]); }
+          else { out.push(["Q", "combat", "word", key, ""]); tba_lineNote(key); }
+        }
       }
     }
     tba_picHold = keep;
@@ -238,8 +245,12 @@ tba_iconCheck = function(out, b) {
         if (gws.length > 0) { var gat = gk.indexOf(gws[0]); var gnm = tba_name(gainW[i]); if (gat < 0) { gk.push(gws[0]); gf.push([gnm]); } else if (gf[gat].indexOf(gnm) < 0) gf[gat].push(gnm); }
         i++;
       }
-      i = 0; while (i < gk.length) { tba_cline(out, gf[i].join(", ") + (gf[i].length > 1 ? " gain " : " gains ") + gk[i]); i++; }
-      i = 0; while (i + 1 < loseL.length) { var lws = tba_mechNames([loseL[i + 1]], "lose", loseL[i]); if (lws.length > 0) tba_cline(out, tba_name(loseL[i]) + " loses " + lws[0]); i += 2; }
+      i = 0; while (i < gk.length) { tba_clineNames(out, gf[i], (gf[i].length > 1 ? " gain " : " gains ") + gk[i]); i++; }      // (grouped_names: battle.hx, GROUPED NAMES)
+      // (2026-12-06, R9, batch item 20) a picture lost by a fighter downed in this action is not said, as its effect
+      // losses are not (battle.hx, C4); a dead fighter's row is not compared at all. Heard in a player's log: "Medic
+      // downed." then, eleven frames on, "Medic loses Emergency Care."
+      // (2026-12-07, item 49 (5): nor while it stays downed or dead, battle.hx tba_lossQuiet, NO LOSSES WHILE DOWNED)
+      i = 0; while (i + 1 < loseL.length) { var lws = tba_mechNames([loseL[i + 1]], "lose", loseL[i]); if (lws.length > 0 && !tba_lossQuiet(loseL[i])) tba_cline(out, tba_name(loseL[i]) + " loses " + lws[0]); i += 2; }
     }
   }
   0;
@@ -276,7 +287,8 @@ tba_linkAlly = function(c, frame) {
     if (a != null && b2 != null && b != null) {
       var other = c.partyPosition == a ? b2 : (c.partyPosition == b2 ? a : -1);
       var team = b.team1.indexOf(c) >= 0 ? b.team1 : (b.team2.indexOf(c) >= 0 ? b.team2 : null);
-      if (other >= 0 && team != null) for (m in team) if (m != null && m.isDummy != true && m != c && m.partyPosition == other) r = m;
+      // (2026-12-07, item 48: the place lookup that takes a fighter on the field first, review.hx tba_atSlot)
+      if (other >= 0 && team != null) { var m = tba_atSlot(team, other); if (m != null && m != c) r = m; }
     }
   }
   r;

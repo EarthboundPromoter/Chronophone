@@ -31,8 +31,13 @@ static struct {
 volatile long speech_mute_out = 0;
 volatile long speech_out_calls = 0;   // lines handed to Prism since the start (dev checks read it: 0 while muted)
 
-struct Held { std::string why, text; bool interrupt; };
+struct Held { std::string why, text; bool interrupt, quiet; };   // quiet: held while the settings menu was open (history only)
 static std::vector<Held> held;
+// THE SETTINGS MENU (owner, 2026-12-07): while it is open, anything the game or the readers would speak goes to the
+// speech history without being spoken, marked "-unspoken" after its why; only the menu's lines ("settings") speak.
+// Decided when a line is held, so a line held before the menu opened, or after it closed, in the same frame, is spoken.
+static bool menu_quiet;
+void speech_menu_quiet(bool on) { menu_quiet = on; }
 
 struct HistEntry { unsigned n; std::string why, text; bool interrupt; unsigned long long ms; long frame; };   // ms and frame: when the line was produced (read only by the dev bridge)
 static std::vector<HistEntry> hist;   // oldest first
@@ -90,7 +95,7 @@ static void record(const char *why, bool interrupt, const std::string &text)
 void speech_hold(const char *why, bool interrupt, const std::string &text)
 {
     if (text.empty()) return;
-    Held h; h.why = why ? why : ""; h.text = text; h.interrupt = interrupt;
+    Held h; h.why = why ? why : ""; h.text = text; h.interrupt = interrupt; h.quiet = menu_quiet && h.why != "settings";
     held.push_back(h);
 }
 
@@ -103,7 +108,7 @@ void speech_flush()
 {
     if (held.empty()) return;
     bool interrupt = false;
-    for (auto &h : held) if (h.interrupt) interrupt = true;
+    for (auto &h : held) if (h.interrupt && !h.quiet) interrupt = true;
     if (defer_interrupts) interrupt = false;
     bool first_done = false;
     for (size_t i = 0; i < held.size(); i++) {
@@ -111,6 +116,8 @@ void speech_flush()
         // were due before the key, which stops everything queued, so they go to the history only, as lines the key had
         // cut off would. (This is the only "combat-unspoken" line left: the backlog cap that also made them is gone.)
         if (held[i].why == "combat-unspoken") { record("combat-unspoken", false, held[i].text); continue; }
+        // a line held while the settings menu was open: to the history only
+        if (held[i].quiet) { std::string w = held[i].why + "-unspoken"; record(w.c_str(), false, held[i].text); continue; }
         bool first = !first_done && interrupt; first_done = true;
         record(held[i].why.c_str(), first, held[i].text);
         out(held[i].text, first);
@@ -162,5 +169,16 @@ void history_newest()
 void history_repeat()
 {
     int n = (int)hist.size(); say_review(0, n ? (hist_cursor < 0 ? n - 1 : hist_cursor) : 0);
+}
+// (the settings menu's close) the newest line of the history whose why is not this one: the line the repeat key gives
+// with the menu's lines left out
+std::string speech_newest_except(const char *why)
+{
+    std::string t;
+    if (!hist_ready) return t;
+    EnterCriticalSection(&hist_cs);
+    for (size_t i = hist.size(); i-- > 0; ) if (hist[i].why != why) { t = hist[i].text; break; }
+    LeaveCriticalSection(&hist_cs);
+    return t;
 }
 

@@ -1,5 +1,5 @@
 // readers/bespoke/sentinel_b4.hx - more of the Sentinel's own entries in the mechanics table (mechanics.hx), drafts-4.
-// (Batch 3's Sentinel items, B116 and B117, needed no entries; its scenario is sentinel.json.)
+// (Batch 3's Sentinel items, B116 and B117, needed no entries.)
 //
 // A hero's or an enemy's bespoke entries and handlers live in a file of its own here (see bespoke/space_marine.hx).
 // The HOUSE RULES at the top of core.hx bind it, and it ends with "tba ok".

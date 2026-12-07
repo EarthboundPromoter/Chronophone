@@ -99,7 +99,7 @@ tba_uiReserveFace = function(st) {
     var cdef = ch.characterDefinition();
     var parts = ["label", Std.string(ch.name), "", "label", (cdef != null && Reflect.field(cdef, "className") != null) ? Std.string(cdef.className) : ch.getClassName(), ""];
     var spi = Reflect.field(f, "skillPointIcon");
-    if (spi != null && spi.visible == true && spi.exists == true) { parts.push("state"); parts.push("skill points to spend"); parts.push(""); }
+    if (tba_spBadgeOn(spi)) { parts.push("state"); parts.push("skill points to spend"); parts.push(""); }      // (batch 3 item 46: core.hx tba_spBadgeOn)
     parts.push("state"); parts.push("reserve"); parts.push("");
     var n = 0; for (k in rc.keys()) n++;
     r = [f, [], ri, n, null, null, parts];
@@ -160,6 +160,63 @@ tba_screens.set("PartyMenuState", function(st) {
   var rf = tba_uiReserveFace(st);
   rf != null ? rf : tba_uiFormation(st, tba_uiEmpty(tba_uiCardPlace(tba_pointed(st), Reflect.field(st, "_selectedCharacterIndex"), Reflect.field(st, "characterChromes"))));
 });
+// ---- FORMATION'S CHOICE AND PLACING (2026-12-07, batch 3 item 40; owner, in play: "Clicking on a character should say X
+// selected, and when they're moved somewhere, a string should say swapped with Y, or moved to A, if the spot was
+// empty."). The party menu's rearranging (PartyMenuState._handleRearrange L441 to L608, read): the first Enter takes the
+// hero (a card, or a reserve face) into the game's own field _selectedRearrangeIndex, with _selectedRearrangeSource 0 for
+// a card and 1 for a reserve face, makes him translucent and changes the help line to "Select the hero's new position.";
+// the second Enter puts him on the place chosen (Party.swapMembers, or the reserve's hero taken in), clears the field
+// (_cancelRearrange) and gives the help line back; Escape only clears it. No event comes with either, so every look at
+// the party menu compares the field with the last look's (the method of building upgrades, core.hx tba_bldBought; no
+// timer). Taken: "Iana selected." Put down: where he is now, against the places as they were when he was taken: the
+// hero who stood there, "Swapped with Lydia."; nobody, "Moved to back, 5 of 6." (the column and the place as Formation
+// reads a card), or "Moved to the reserve." for the reserve row. Said once, in place of the card the selection is on,
+// which is then taken as said, with the help line the game put back as seen, so the next move reads as any move does.
+// Put back where he was (Enter on himself, or Escape): nothing of its own; the game's own lines as before.
+tba_fmSt = null; tba_fmPick = null; tba_fmCards = []; tba_fmFaces = [];
+tba_fmHeroes = function(m) {      // the heroes of an IntMap of cards or faces, by index (null for an empty place or a placeholder)
+  var r = []; var n = 0;
+  if (m != null) for (k in m.keys()) if (k + 1 > n) n = k + 1;
+  for (k2 in 0...n) { var x = m.get(k2); var h = x == null ? null : Reflect.field(x, "character"); r.push(h == null || h.isDummy == true ? null : h); }
+  r;
+};
+tba_fmEvent = function(out, st) {
+  var got = false;
+  if (st != null && tba_cn(st) == "PartyMenuState") {
+    var ri = Reflect.field(st, "_selectedRearrangeIndex"); var src = Reflect.field(st, "_selectedRearrangeSource");
+    var cards = tba_fmHeroes(Reflect.field(st, "characterChromes")); var faces = tba_fmHeroes(Reflect.field(st, "reserveChromes"));
+    if (st != tba_fmSt) tba_fmPick = null;
+    if (ri != null && tba_fmPick == null) {
+      var h = src == 1 ? (ri < faces.length ? faces[ri] : null) : (ri < cards.length ? cards[ri] : null);
+      if (h != null) {
+        tba_fmPick = h; tba_fmCards = cards; tba_fmFaces = faces;
+        var rec = ["I", "focus", "word", Std.string(h.name) + " selected.", ""]; out.push(rec); got = true;
+      }
+    } else if (ri == null && tba_fmPick != null) {
+      var pc = tba_fmPick; tba_fmPick = null;
+      var was = tba_fmCards.indexOf(pc); var now = cards.indexOf(pc); var nowR = faces.indexOf(pc);
+      var t = "";
+      // onto a place (from another place or from the reserve): whoever stood on that place when he was taken
+      if (now >= 0 && now != was) {
+        var o = now < tba_fmCards.length ? tba_fmCards[now] : null;
+        t = (o != null && o != pc) ? "Swapped with " + Std.string(o.name) + "." : "Moved to " + (now < 3 ? "front" : "back") + ", " + (now + 1) + " of " + cards.length + ".";
+      }
+      // from a place into the reserve row: whoever now stands on the place he left (the reserve's order may change)
+      else if (now < 0 && nowR >= 0 && was >= 0) {
+        var o2 = was < cards.length ? cards[was] : null;
+        t = (o2 != null && o2 != pc) ? "Swapped with " + Std.string(o2.name) + "." : "Moved to the reserve.";
+      }
+      if (t != "") {
+        var rec2 = ["I", "focus", "word", t, ""]; out.push(rec2); got = true;
+        var rdf = tba_screens.get("PartyMenuState"); var d = rdf == null ? null : rdf(st);
+        if (d != null && d[0] != null) { var bk = (d.length > 6 && d[6] != null) ? (d.length > 8 && d[8] != null ? d[8] : d[6].join("|")) : tba_boxParts([], d[0]) + d[2] + "|" + d[3]; tba_focus = st; tba_item = d[0]; tba_itemKey = bk; }
+        tba_helpParts([], st, false, 0);
+      }
+    }
+  }
+  tba_fmSt = st;
+  got;
+};
 // The party and reserve screens before a mission: the same cards, so the same number, and an empty place is said
 // "empty" as on the party menu (it said nothing: an earned reserve place with no hero, and the place the pointer goes
 // to when a hero is picked from the list, live 2026-12-03). A locked place keeps its "Locked".
@@ -363,6 +420,272 @@ tba_uiHoverBoxes = function(st) {
     }
   }
   r;
+};
+
+// =====================================================================================================
+// BATCH 2, SCREENS (2026-12-06): section names (item 10), a hero's forms in a hero list
+// (item 21), the Bestiary's and the Glossary's entry text (item 23), a skill an item grants (item 27), the skill points
+// said on opening a hero's Skills screen (item 31). The calls into this block from the other readers are one line each:
+// core.hx (tba_sectionParts, tba_secDrop, tba_uiFormWord, tba_gsPart, tba_gsIsBox), panels.hx (tba_gsBoxWords,
+// tba_gsPanel, tba_spArrival).
+// =====================================================================================================
+
+// ---- SECTION NAMES (owner, 2026-12-06: "Where the UI offers a multi-sectioned interface (i.e. choosing active heroes
+// before a mission and then choosing the reserves) the mod should say names of sections as focus passes into them. So
+// hero roster on the left, and active team/mission reserves on the right."). A screen in tba_secRules has a rule saying
+// which of its sections holds the selection. The section's name is said once, as a title, when the selection passes
+// from one section into another, before the first item there; nothing is said on a move within a section, and the same
+// crossing always says the same words. A menu the game opens over a section (a sort menu, a hero's option menu, the
+// form menu) is no section of its own: the selection is still in the section under it, so nothing is said going into
+// that menu or coming back from it. Arriving at the screen, or coming back to it from a screen opened over it (a
+// tutorial page, a hero's Skills), says the section the selection lands in. Where the screen draws a heading for the
+// section, its words are said, read from the heading label as drawn, and that label is left out of the titles said on
+// entering a menu on that screen, so it is never said twice; where the screen draws none, the mod's words.
+// A rule gives [the section's id, its words] for the selection (c the focused menu, null for the screen's own
+// selection), or null for a menu opened over a section.
+tba_secRules = new haxe.ds.StringMap();
+tba_secHeadRules = new haxe.ds.StringMap();      // screen -> the heading labels its rule says itself
+tba_secSt = null; tba_secAt = null;
+tba_sectionParts = function(rec, st, c) {
+  var f = st == null ? null : tba_secRules.get(tba_cn(st));
+  if (f == null || st != tba_secSt || tba_focus == null) tba_secAt = null;      // (tba_focus is null on a screen's first look: sync.hx)
+  tba_secSt = f == null ? null : st;
+  if (f != null) {
+    var s = f(st, c);
+    if (s != null && s[0] != tba_secAt) { tba_secAt = s[0]; if (s[1] != "") { rec.push("title"); rec.push(s[1]); rec.push(""); } }
+  }
+  0;
+};
+tba_secDrop = function(st, chain) {
+  var f = st == null ? null : tba_secHeadRules.get(tba_cn(st)); var r = chain;
+  if (f != null) { var heads = f(st); if (heads.length > 0) { r = []; for (e in chain) if (heads.indexOf(e) < 0) r.push(e); } }
+  r;
+};
+// Mission setup, PartySelectState and ReserveSelectState (create, out_s7\PartySelectState.c L143 to L145 and
+// out\ReserveSelectState.c): the heroes to choose from are the screen's menu fullSelectList, a CharacterSelectGroup on the
+// left with the small title "Available Heroes" drawn over it (said as before: the game's heading); the six places on the
+// right are the screen's own pointer over the hero cards (positionPointer, _pointerIndex), with no heading drawn, so the
+// owner's words: "Active team" on the party screen, "Mission reserves" on the reserve screen. The buttons under the places
+// (startButton Continue, cancelButton Cancel, and on the party screen faveButton Favorites) are a section with no name:
+// crossing into them says the button as before, and crossing back out of them names the section again. The menus opened
+// over a section (_optionChrome: Move, Remove, Make Leader, Skills...; _formChrome; the list's sort menu, inside the list)
+// are none. Before: "Leon, Knight, HP 937/937, ..., 2 of 6". After: "Active team. Leon, Knight, HP 937/937, ..., 2 of 6".
+tba_secSetupHead = function(st) {
+  var g = Reflect.field(st, "fullSelectList"); var h = null;
+  if (g != null) { h = tba_titleLabel(Reflect.field(g, "smallTitle")); if (!tba_has(h)) h = tba_titleLabel(Reflect.field(g, "title")); if (!tba_has(h)) h = null; }
+  h;
+};
+tba_secSetup = function(st, c) {
+  var g = Reflect.field(st, "fullSelectList"); var r = null;
+  if (c == null) r = ["places", tba_cn(st) == "ReserveSelectState" ? "Mission reserves" : "Active team"];
+  else if (c == g || (g == null && Std.is(c, tba_CharGroup))) { var h = tba_secSetupHead(st); r = ["list", h == null ? "" : tba_trim(tba_lt(h))]; }
+  else if (c == Reflect.field(st, "_optionChrome") || c == Reflect.field(st, "_formChrome") || (g != null && tba_under(c, g))) r = null;
+  else r = ["buttons", ""];
+  r;
+};
+tba_secSetupHeads = function(st) { var h = tba_secSetupHead(st); var r = []; if (h != null) r.push(h); r; };
+tba_secRules.set("PartySelectState", tba_secSetup); tba_secRules.set("ReserveSelectState", tba_secSetup);
+tba_secHeadRules.set("PartySelectState", tba_secSetupHeads); tba_secHeadRules.set("ReserveSelectState", tba_secSetupHeads);
+
+// ---- A HERO'S FORMS IN A HERO LIST (item 21; R30, a player's report: "Claire, Genius. Bind Ares Gem to Claire. 1 of 9",
+// then "Claire, Genius, 2 of 9", "Claire, Genius, 3 of 9"). The Temple's bind list asks for the heroes with their forms
+// (GemsListState._handleOptionMenuSelect L320 and create L91 call CharacterSelectGroup.getCharacterList with its last
+// argument true): after each hero, every other form in the hero's multiForms (getCharacterList L242 to L245), each a
+// Character of its own class (Genius, GeniusTank, GeniusScavenger...) whose option draws the same name and class
+// (setCharacters). Each form keeps its own relics (_onConfirmSelect L431 to L462 equips and saves on the entry's own
+// Character, under its own class name), so the entries are different choices. Such an entry now says its form after
+// the name and class, in the game's own word for it, the definition's formName, the word every "Select Form" menu
+// shows (PartySelectState._generateFormMenu L640 to L649): "Claire, Genius, Armor, 2 of 9"; the base form is the game's
+// "Physicist". Only where two or more options of the same list draw the same name, so no other list changes.
+tba_CharacterCls = Type.resolveClass("timegame.Character");
+tba_uiFormWord = function(c, o) {
+  var r = "";
+  if (c != null && o != null && tba_CharGroup != null && Std.is(c, tba_CharGroup) && c.optionList != null) {
+    var ch = Reflect.field(o, "data");
+    if (ch != null && tba_CharacterCls != null && Std.is(ch, tba_CharacterCls)) {
+      var t = tba_trim(tba_lt(o)); var same = 0;
+      for (x in c.optionList) if (x != null && tba_trim(tba_lt(x)) == t) same++;
+      if (same > 1) {
+        var cd = null; try { cd = ch.characterDefinition(); } catch (e:Dynamic) { cd = null; }
+        var fn = cd == null ? null : Reflect.field(cd, "formName");
+        if (fn != null && tba_trim(Std.string(fn)) != "" && Std.string(fn) != "null") r = tba_trim(Std.string(fn));
+      }
+    }
+  }
+  r;
+};
+// (2026-12-07, batch 3 item 44; owner, after hearing item 21: "Category should follow target's name designation.
+// (Claire, Armor) and only then should the other matter be indicated. Just on this screen, if plausible.") The screen
+// where the form comes right after the name: the Temple's bind list (the hero choice of GemsListState). Before: "Claire,
+// Genius, 2 skill points, Armor, 10 of 27". After: "Claire, Armor, Genius, 2 skill points, 10 of 27".
+tba_uiFormFirst = function(st) { var n = tba_cn(st); n == "timegame.city.GemsListState" || n == "GemsListState"; };
+
+// ---- THE BESTIARY'S AND THE GLOSSARY'S ENTRY TEXT (item 23; R33, a player's report: "if you press enter on one, it
+// doesn't seem to work with the mod"). Enter on an entry opens nothing: the list's select callback is its own
+// takeFocus (BestiaryState.create L121 to L122, out_s7), and while the list has no focus, up and down scroll the entry's
+// text box by a fixed step and Escape gives the list its focus back (BestiaryState.update L309 to L336; GlossaryState
+// .update L200 to L226, the same). No menu has the focus then and the screen has no pointer, so the mod said nothing,
+// and every arrow only played the game's click. Now, while the list has no focus, the selection is a line of the entry,
+// read from the entry's labels (labelGroup: the same the page said on the highlight and the panel review reads): Enter
+// says the first line with its place ("Drone, 1 of 6"); each fresh press of Down or Up the game reads in that mode says
+// the next line or the one before, and at either end the same line again (the edge repeat). The step is a line of the
+// entry, not the game's scroll distance (the box moves by its own fixed step, so on a long entry the two can part; not
+// checked live). Escape says the list's entry again, as before.
+tba_esSt = null; tba_esAt = 0;
+tba_entryText = function(st) {
+  var cat = Reflect.field(st, "_catChrome"); var r = null;
+  if (cat != null && tba_live(cat) && cat.hasInputFocus != true) {
+    var ls = []; for (l in tba_kids(Reflect.field(st, "labelGroup"))) if (l != null && Std.is(l, tba_Label) && tba_has(l)) ls.push(l);
+    if (ls.length > 0) {
+      if (tba_focus != st || tba_esSt != st) { tba_esSt = st; tba_esAt = 0; }      // coming from the list: the top
+      else { var dir = tba_navDir(); if (dir == "down" && tba_esAt + 1 < ls.length) tba_esAt++; else if (dir == "up" && tba_esAt > 0) tba_esAt--; }
+      if (tba_esAt >= ls.length) tba_esAt = ls.length - 1;
+      var el = ls[tba_esAt];
+      var parts = ["label", tba_lt(el), tba_li(el)];
+      r = [el, [], tba_esAt, ls.length, null, null, parts, null, "entry|" + tba_esAt + "|" + tba_lt(el)];
+    }
+  }
+  r;
+};
+tba_screens.set("BestiaryState", tba_entryText); tba_screens.set("GlossaryState", tba_entryText);
+
+// ---- A SKILL AN ITEM GRANTS (item 27; R32, a player's request; the owner: "the game is wrong in this case. As long as the
+// description text is easily reachable I'll put it in."). Five items give a hero a skill for the rest of the mission or
+// battle (the SkillGranter template: Celestial Call, Meteor Strike; Blood Contract, Dark Bargain; Ritual Rites, Ritual;
+// Sapping Glove, Drain Punch; Medkit, Medkit), and their text only names it ("Target gains Meteor Strike skill for the
+// rest of of the mission."). The game's mission vendor shows a relic's granted skills after the relic's text, in
+// brackets (VendorDialog._onitemDialogHighlight L267 to L287: for each class in the relic's addedSkillClasses,
+// Type.createInstance, then " (" + name + ": " + description + ")"), and its items menu draws an item's granted skills in
+// a box of their own beside the list (ItemsMenuState._onitemHighlight L185 to L214, _skillDialog). The same words are now
+// said for an item, after its text, in the vendor's brackets, wherever a list holds the item itself as its option's data:
+// vendors, item gain boxes, the items menu (where the game's own box is said there, in brackets, instead of as dialogue
+// ahead of the item), the battle's item list. "Celestial Call ... Target gains Meteor Strike skill for the rest of of the
+// mission. (Meteor Strike: ...)". The bundle item (timegame.items.modifiers.Meteor, "[Bundle Item] Start mission with 1
+// Celestial Call that grants Meteor Strike skill.") grants nothing itself: its processModifier (L24) gives the party a
+// CelestialCall at the mission's start, which tba_gsGives records, read from that code; the pack picker's pack (a pack
+// whose items are ["modifiers.Meteor"], ItemSelectState) reaches it the same way. Skills and items are made with
+// Type.createInstance as the game's own vendor makes them, attached to nothing, once per class (kept by class name). A
+// relic is left as it is (the game already says its skills where it shows them).
+tba_ItemCls = Type.resolveClass("timegame.Item"); tba_GranterCls = Type.resolveClass("timegame.items.templates.SkillGranter");
+tba_gsGives = new haxe.ds.StringMap(); tba_gsGives.set("timegame.items.modifiers.Meteor", "timegame.items.CelestialCall");
+tba_gsSkillWords = new haxe.ds.StringMap(); tba_gsClassWords = new haxe.ds.StringMap();
+// "Meteor Strike: <its description>" for a skill class, or ""
+tba_gsSkill = function(sc) {
+  var cn = Type.getClassName(sc); var r = cn == null ? "" : tba_gsSkillWords.get(cn);
+  if (r == null) {
+    r = "";
+    try {
+      var sk = Type.createInstance(sc, [null]);
+      if (sk != null) {
+        var nm = tba_trim(Std.string(sk.get_name())); var ds = Reflect.field(sk, "description"); var dt = ds == null ? "" : tba_trim(Std.string(ds));
+        if (nm != "" && nm != "null") r = (dt == "" || dt == "null") ? nm : nm + ": " + dt;
+      }
+    } catch (e:Dynamic) { r = ""; }
+    tba_gsSkillWords.set(cn, r);
+  }
+  r;
+};
+// the words of the skills an item object grants (its addedSkillClasses)
+tba_gsOf = function(it) {
+  var a = Reflect.field(it, "addedSkillClasses"); var ws = [];
+  if (a != null) for (sc in a) if (sc != null) { var w = tba_gsSkill(sc); if (w != "" && ws.indexOf(w) < 0) ws.push(w); }
+  ws;
+};
+tba_gsGranter = function(cl) { var k = cl; var r = false; var d = 0; while (k != null && d < 10) { if (k == tba_GranterCls) r = true; k = Type.getSuperClass(k); d++; } r; };
+// an item class by its full name: the words of the skills it grants, or of those the item it gives at the mission's
+// start grants (tba_gsGives); only a SkillGranter is made
+tba_gsClass = function(cn) {
+  var r = tba_gsClassWords.get(cn);
+  if (r == null) {
+    r = [];
+    var g = tba_gsGives.get(cn); var cl = Type.resolveClass(g != null ? g : cn);
+    if (cl != null && tba_GranterCls != null && tba_gsGranter(cl)) { try { var inst = Type.createInstance(cl, [null]); if (inst != null) r = tba_gsOf(inst); } catch (e:Dynamic) { r = []; } }
+    tba_gsClassWords.set(cn, r);
+  }
+  r;
+};
+// the brackets for a list option whose data is an item or a pack, or ""
+tba_gsWords = function(o) {
+  var d = o == null ? null : Reflect.field(o, "data"); var ws = [];
+  // (only an object is looked into: a menu's data may also be a number or a word)
+  var tk = d == null ? "" : Std.string(Type.typeof(d)); var obj = tk == "TObject" || (StringTools.startsWith(tk, "TClass") && tk != "TClass(String)" && tk != "TClass(Array)");
+  if (obj && tba_ItemCls != null && Std.is(d, tba_ItemCls)) {
+    if (Reflect.field(d, "isGem") != true) { ws = tba_gsOf(d); if (ws.length == 0 && tba_gsGives.get(tba_cn(d)) != null) ws = tba_gsClass(tba_cn(d)); }
+  }
+  else if (obj && !Std.is(d, tba_UIElement) && Reflect.field(d, "items") != null && Std.string(Type.typeof(Reflect.field(d, "items"))) == "TClass(Array)") {
+    for (nm in Reflect.field(d, "items")) if (nm != null) for (w in tba_gsClass("timegame.items." + Std.string(nm))) if (ws.indexOf(w) < 0) ws.push(w);
+  }
+  ws.length == 0 ? "" : "(" + ws.join("; ") + ")";
+};
+// the items menu's own box of granted skills (ItemsMenuState._skillDialog) when it is shown, else the words made above
+tba_gsIsBox = function(c) { var fs = Reg.getBottomLevelState(); fs != null && c != null && tba_cn(fs) == "ItemsMenuState" && Reflect.field(fs, "_skillDialog") == c; };
+tba_gsBracket = function(st, o) {
+  var box = (st != null && tba_cn(st) == "ItemsMenuState") ? Reflect.field(st, "_skillDialog") : null; var r = "";
+  if (box != null && tba_shown(box) && tba_has(Reflect.field(box, "dialogText"))) r = "(" + tba_trim(tba_lt(box.dialogText)) + ")";
+  else r = tba_gsWords(o);
+  r;
+};
+// already said: some part holds the first skill's "Name:" (a relic at the vendor, the items menu's box in the review)
+tba_gsSaid = function(arr, w) {
+  var k = w.indexOf(":"); var key = k > 1 ? w.substr(1, k) : w.substr(1, w.length - 2); var r = false;
+  for (x in arr) if (!r && x != null && Std.string(x).indexOf(key) >= 0) r = true;
+  r;
+};
+// the focus line: after the item's text, as the panel beside it (setting panel_auto, as the item's description).
+// (2026-12-07, batch 3: the batch 2 review's nit and owner decision 38) Where the game draws the box itself, the items
+// menu's _skillDialog, the brackets are its words and are said whatever panel_auto says, as the box was before batch 2
+// (read as dialogue, ahead of the item, at every setting): with panel_auto 0 it had gone silent. The brackets the mod
+// adds where the game draws no box (vendors, gain boxes, the battle's item list, the pack picker) stay a panel part.
+tba_gsOwnBox = function(st) { var box = (st != null && tba_cn(st) == "ItemsMenuState") ? Reflect.field(st, "_skillDialog") : null; box != null && tba_shown(box) && tba_has(Reflect.field(box, "dialogText")); };
+tba_gsPart = function(rec, st, o) {
+  var w = tba_gsBracket(st, o);
+  if (w != "" && !tba_gsSaid(rec, w)) { rec.push(tba_gsOwnBox(st) ? "text" : "panel"); rec.push(w); rec.push(""); }
+  0;
+};
+// the panel review: a vendor's or gain box's description box carries the brackets after its text (panels.hx
+// tba_pvLinesM); any other panel gets them as its last line when the focused list's option grants a skill and no line
+// says it yet (tba_prPanelLines)
+tba_gsBoxWords = function(box) {
+  var g = tba_descOf(box); var r = "";
+  if (g != null && box == tba_descBox(g)) {
+    var l = tba_descList(g);
+    if (l != null && l.optionList != null && l.selectedOption != null && l.selectedOption >= 0 && l.selectedOption < l.optionList.length) r = tba_gsWords(l.optionList[l.selectedOption]);
+  }
+  r;
+};
+tba_gsPanel = function(st, lines) {
+  var c = st == null ? null : tba_focusedChrome(st);
+  if (lines != null && c != null && c.optionList != null && c.optionList.length > 0) {
+    var i = c.selectedOption; if (i < 0) i = 0; if (i >= c.optionList.length) i = c.optionList.length - 1;
+    var w = tba_gsBracket(st, c.optionList[i]);
+    if (w != "") { var all = []; for (ln in lines) for (x in ln) all.push(x); if (!tba_gsSaid(all, w)) { var nl = ["text", w, ""]; lines.push(nl); } }
+  }
+  0;
+};
+
+// ---- SKILL POINTS ON OPENING A HERO'S SKILLS SCREEN (item 31; R24, a player's request: "when opening the skills screen,
+// it says how many you have"). Said once, on arriving at the screen, before the first skill, in the badge's words: the
+// hero box's skill point badge with its count (CompactStatusChrome.new L215 to L219, the box's skillPointIcon;
+// SkillsMenuState._statusChrome). "3 skill points to spend.", "1 skill point to spend."; nothing when the badge is hidden
+// or draws no count above 0 (the box can draw a 0). Arriving is a new Skills screen (the
+// game makes one each time it is opened); coming back to the same one from a tutorial page or a sub-screen says nothing
+// again, and a point spent there is not said again (Home and End have the count). Returned as a screen reader's arrival
+// lines (core.hx: said once before the selection, when their key is new).
+tba_spArrSt = null; tba_spArrN = 0;
+tba_spArrival = function(st) {
+  if (st != tba_spArrSt) { tba_spArrSt = st; tba_spArrN++; }
+  var parts = []; var sc = Reflect.field(st, "_statusChrome");
+  var sp = sc == null ? null : Reflect.field(sc, "skillPointIcon");
+  if (sp == null && sc != null) sp = tba_findClass(sc, "timegame.ui.SkillPointIcon", 0);
+  if (tba_spBadgeOn(sp)) {
+    var g = tba_gather(sp, [], 0); var nn = g.length > 0 ? tba_trim(tba_lt(g[0])) : ""; var n = Std.parseInt(nn);
+    if (n != null && n > 0 && Std.string(n) == nn) { parts.push("word"); parts.push(tba_spWords(sp, true)); parts.push(""); }
+  }
+  // (2026-12-07, batch 3, the log review's finding 9) the arrival's key is kept apart from the shared one, in its own slot
+  // "skills" (core.hx, ARRIVAL LINES): it had replaced the map's key on every visit, so coming back to the map from a
+  // Skills screen said the whole map line again, without its section ("Mission map, 21 columns, 2 sections. 20
+  // Particles, 0 Encyclopedias. Party is here, 0 4, fork, 2 ways")
+  var r = ["skills arrival|" + tba_spArrN, parts, "skills"]; r;
 };
 
 "tba ok"

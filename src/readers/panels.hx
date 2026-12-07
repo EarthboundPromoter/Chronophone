@@ -120,7 +120,7 @@ tba_pvLinesM = function(bx, merge) {
     // (2026-12-06, a player's report) the hero's skill point badge, drawn beside the hero's figure with its count
     // (CompactStatusChrome.new L215 to L219, a SkillPointIcon added outside the box's labels; SkillsMenuState
     // ._handleConfirmSelect L849 updates it when a point is spent): said after the name, "3 skill points to spend"
-    if (cs != null) { var csp = tba_findClass(b[0], "timegame.ui.SkillPointIcon", 0); if (csp != null && tba_shown(csp) && tba_pvChainShown(csp)) { var spl = ["label", tba_spWords(csp, true), ""]; cs.insert(1, spl); } }
+    if (cs != null) { var csp = tba_findClass(b[0], "timegame.ui.SkillPointIcon", 0); if (tba_spBadgeOn(csp)) { var spl = ["label", tba_spWords(csp, true), ""]; cs.insert(1, spl); } }
     if (cs != null) { for (cp in cs) { var cl = [b[0], cp]; lines.push(cl); } }
     // a relic loadout draws its relics as pictures only: its line names them as the loadout reader does (ui.hx)
     else if (tba_cn(b[0]) == "LoadoutChrome") { var lp = [b[0], tba_pvLoadout(b[0])]; lines.push(lp); }
@@ -139,6 +139,10 @@ tba_pvLinesM = function(bx, merge) {
         else { var ln = [b[0], p]; lines.push(ln); prev = p.length == 3 ? ln : null; }
       }
     }
+    // (2026-12-06, item 27) a vendor's or gain box's description of an item that grants a skill: the skill in
+    // brackets after the item's text, as the focus line says it (ui.hx tba_gsBoxWords)
+    var gsb = tba_gsBoxWords(b[0]);
+    if (gsb != "" && lines.length > 0 && lines[lines.length - 1][0] == b[0] && !tba_gsSaid(lines[lines.length - 1][1], gsb)) { var gp = lines[lines.length - 1][1]; gp.push("text"); gp.push(gsb); gp.push(""); }
     }
   }
   lines;
@@ -149,13 +153,37 @@ tba_pvBareWord = function(t) { var w = tba_trim(t); var r = w != "" && w.length 
 tba_lvDim = function(box) { var r = false; for (l in tba_gather(box, [], 0)) if (l.text != null && (l.text.color & 0xFFFFFF) == 0x808080) r = true; r; };
 // The battle skill menu's Level 2 and Level 3 boxes, read after the skill's description (setting panel_auto; the
 // inventory's default: all of it): "Level 2, Shorter turn delay", "Level 3, 50% increased damage, not reached".
+// (2026-12-07, item 41) The level line keeps the pictures its text draws: a damage type is a picture inside
+// the text ("Target takes same [Fire] damage when hit by [Physical] damage."), which the composer says as its word from
+// the label's icons and their places (tba_li). The line was handed over without them, so the list said "Level 2, Target
+// takes same damage when hit by damage." and "Level 2, Also deals damage." where End on the same box said "Fire" and
+// "Physical". Each label's icons now go with the line, their places moved to where that label's words sit in it.
+// (Batch 3 review, finding 1) A label's blanks are kept at both ends: a picture at its start or its end is drawn in
+// those blanks ("SkillType.Sonic skills always critical hit", "Removes all SkillType.Debuff": 31 level texts in the hero
+// kits start with a picture, more end with one), so trimming them moved the picture's place into the words before it
+// ("Level Sonic 3, skills always critical hit.") or past the line's end (its word after the full stop). Only the full
+// stop is taken off (tba_bldNoStop); the composer makes each run of blanks one space and drops a picture's padding before
+// a comma or a stop (compose.cpp clean_game_text, steps 2 and 5).
+tba_icShift = function(ics, by) {
+  var r = [];
+  if (ics != null && ics != "") for (e in ics.split(",")) { var at = e.indexOf("@"); var p = at < 0 ? null : Std.parseInt(e.substr(at + 1)); r.push(p == null || p < 0 ? e : e.substr(0, at) + "@" + Std.string(p + by)); }
+  r.join(",");
+};
 tba_battleLevels = function(rec, st, c) {
   var b = Reg.getBattleState();
   if (b != null && st == b && c != null && (c == b.skillChrome || tba_isSubMenu(b, c))) for (ib in [b.infoChromeLv2, b.infoChromeLv3]) if (ib != null && ib.exists && ib.alive && ib.visible) {
     // (a level's own text may end in a full stop, Powerfist's "Deals 25% more damage in front row.": it is taken off
     // before the join adds one, which said "row.." and "row., not reached"; review 2026-12-05, B6)
-    var t = tba_titleLabel(Reflect.field(ib, "smallTitle")); var g = []; for (l in tba_gather(ib, [], 0)) if (t == null || l != t) g.push(tba_bldNoStop(tba_trim(tba_lt(l))));
-    if (t != null && g.length > 0) { rec.push("panel"); rec.push(tba_trim(tba_lt(t)) + ", " + g.join(", ") + (tba_lvDim(ib) ? ", not reached" : "") + "."); rec.push(""); }
+    var t = tba_titleLabel(Reflect.field(ib, "smallTitle"));
+    if (t != null) {
+      var line = tba_trim(tba_lt(t)); var ics = []; var n = 0;
+      for (l in tba_gather(ib, [], 0)) if (l != t) {
+        var raw = tba_lt(l);
+        line += ", "; var li = tba_icShift(tba_li(l), line.length); if (li != "") ics.push(li);
+        line += tba_bldNoStop(raw); n++;
+      }
+      if (n > 0) { rec.push("panel"); rec.push(line + (tba_lvDim(ib) ? ", not reached" : "") + "."); rec.push(ics.join(",")); }
+    }
   }
   0;
 };
@@ -439,6 +467,7 @@ tba_prPanelLines = function(st) {
     var use = []; for (pk in tba_prBoxes) for (b2 in bx) if (b2[0] == pk) use.push(b2);
     lines = []; for (pl in tba_pvLinesM(use, true)) lines.push(pl[1]);
   }
+  tba_gsPanel(st, lines);      // (2026-12-06, item 27, ui.hx) a skill the focused list's item grants, last, unless a line says it
   lines;
 };
 // "<" the line before (Home), ">" the next line (End), "{" the top line (Ctrl+Home), "}" the bottom line (Ctrl+End)
@@ -676,8 +705,10 @@ tba_panels.set("SkillsMenuState", function(st) {
 });
 // The skill row's focus line: the level badge as "level 1 of 3" for a skill that can be trained (as building upgrades
 // say their pips), and the MP cost as "48 MP". The row's words and its key are otherwise the general pointer reader's.
+// (2026-12-06, item 31) Arriving at the screen, the hero's skill points first, once (ui.hx tba_spArrival).
 tba_screens.set("SkillsMenuState", function(st) {
   var d = tba_pointed(st); var r = d;
+  if (d != null && d[0] != null && d.length < 7) r = [d[0], d[1], d[2], d[3], d[4], null, null, tba_spArrival(st)];
   if (d != null && d[0] != null && d.length < 7 && tba_cn(d[0]) == "timegame.ui.SkillMenuGroup") {
     var parts = []; var key = tba_boxParts(parts, d[0]); var m = tba_skRowBox(st); var tr = tba_skTrainable(m);
     var out = []; var k = 0;
@@ -688,7 +719,7 @@ tba_screens.set("SkillsMenuState", function(st) {
       else { out.push(parts[k]); out.push(parts[k + 1]); out.push(parts[k + 2]); }
       k += 3;
     }
-    r = [d[0], d[1], d[2], d[3], d[4], null, out, null, key + d[2] + "|" + d[3]];
+    r = [d[0], d[1], d[2], d[3], d[4], null, out, tba_spArrival(st), key + d[2] + "|" + d[3]];
   }
   r;
 });
@@ -745,23 +776,48 @@ tba_skLvMenu = function(st, c) { var m = st == null || tba_cn(st) != "SkillsMenu
 // selected card. Other battle menus keep the general rule (the description and the Level boxes).
 tba_bpFighter = function(b, f) {
   var rec = ["label", tba_name(f), ""]; var hasHp = false;
-  for (h in tba_hitWords(f)) { rec.push("state"); rec.push(h); rec.push(""); if (h.substr(0, 3) == "HP:") hasHp = true; }
+  var en = tba_fxRowNames(f);      // (item 49 (1): the records, review.hx tba_fxRows)
+  for (h in tba_hitWordsBeside(f, en)) { rec.push("state"); rec.push(h); rec.push(""); if (h.substr(0, 3) == "HP:") hasHp = true; }      // (live rerun of batch 3: a drawn resist count left to the effects below, core.hx)
   if (!hasHp) tba_qcHealth(rec, b, f);
   tba_stateParts(rec, f);
-  var en = tba_effectNames(tba_iconSets(f)); rec.push("state"); rec.push(en.length > 0 ? "effects: " + en.join(", ") : "no effects"); rec.push("");
+  rec.push("state"); rec.push(en.length > 0 ? "effects: " + en.join(", ") : "no effects"); rec.push("");
   rec;
+};
+// (2026-12-06, item 29; R15, a player's request: "can we pull effects into the enemy and hero panel/buffer?") Each effect of
+// the fighter, one line each after the fighter's line, with the game's own sentence for it: the words its icon carries
+// (descriptionSets; the icon's description is what the game shows for the effect under the mouse), with its stacks as
+// the short line says them and its turns where it has them: "Honor x6: Power increased.", "Scout Flag, 2 turns: Speed
+// increased.". Until now this was only behind Tab, the fighter, Enter.
+// (2026-12-07, item 49 (1)) The effects are the fighter's records as the battle status screen lists them
+// (review.hx tba_fxRows), no longer the pictures the icon row happens to hold, so these lines, the quick check and Tab
+// name the same effects with the same counts. The sentence still comes from the icon row; an effect whose pictures the
+// row does not hold at that moment is its name and turns alone.
+tba_bpFxLines = function(f) {
+  var r = [];
+  for (s in tba_fxRows(f)) {
+    var t = s[0];
+    if (s[1] != null && s[1] > 0) t += ", " + s[1] + (s[1] == 1 ? " turn" : " turns");
+    var dsc = tba_trim(tba_detoken(Std.string(s[2])));
+    r.push(tba_pvT(dsc == "" || dsc == "null" ? t : t + ": " + dsc, ""));
+  }
+  r;
 };
 tba_bpTargets = function(b, c) {
   var r = []; var team = c == b.enemyChrome ? b.team2 : b.team1; var tf = tba_atSlot(team, c.selectedOption); var reached = [];
   if (tf != null) reached.push(tf);
   for (t in [b.team2, b.team1]) for (f in t) if (f != null && f != tf && f.isDummy != true && tba_hitWords(f).length > 0) reached.push(f);
-  for (f2 in reached) r.push(tba_bpFighter(b, f2));
+  for (f2 in reached) { r.push(tba_bpFighter(b, f2)); for (fl in tba_bpFxLines(f2)) r.push(fl); }      // (item 29: its effects)
   var info = Reflect.field(b, "infoText"); if (tba_has(info)) r.push(tba_pvT(tba_lt(info), tba_li(info)));
   r;
 };
 tba_bpAllies = function(b) {
   var r = []; var n = 1;
-  while (n <= 6) { var q = tba_quickLine(b, 1, n)[0]; if (q.length > 4 && q[3] != "empty") r.push(q.slice(2)); n++; }
+  while (n <= 6) {
+    var q = tba_quickLine(b, 1, n)[0];
+    // (item 29: its effects; the allies' 1 to 6 are places 0 to 5, review.hx tba_qcSlots[0])
+    if (q.length > 4 && q[3] != "empty") { r.push(q.slice(2)); var af = tba_atSlot(b.team1, n - 1); if (af != null && tba_onField(af)) for (fl in tba_bpFxLines(af)) r.push(fl); }
+    n++;
+  }
   var sx = Reflect.field(b, "speedText"); if (tba_has(sx)) r.push(tba_pvL("Speed " + tba_trim(tba_lt(sx))));
   r;
 };
@@ -854,10 +910,9 @@ tba_panels.set("timegame.city.CharacterListState", function(st) {
     if (s == null || (s.color & 0xFFFFFF) != 0) {
       var cdef = c.characterDefinition(); var cls = cdef != null && Reflect.field(cdef, "className") != null ? Std.string(cdef.className) : c.getClassName();
       r.push(tba_pvL(Std.string(c.name) + ", " + cls));
-      if (t.skillPointIcons != null && s != null) for (sp in t.skillPointIcons) if (sp != null && sp.visible && sp.exists && Math.abs(sp.x - s.x) < 60 && Math.abs(sp.y - s.y) < 60) {
-        var g = tba_gather(sp, [], 0); var nn = g.length > 0 ? tba_trim(tba_lt(g[0])) : "";
-        r.push(tba_pvL(nn == "" ? "skill points to spend" : (nn == "1" ? "1 skill point to spend" : nn + " skill points to spend")));
-      }
+      // (2026-12-07, batch 3 item 46) the row's own badge, as the row's line finds it (core.hx tba_spRowBadge)
+      var sp = tba_spRowBadge(t, i);
+      if (sp != null) r.push(tba_pvL(tba_spWords(sp, true)));
       var qw = tba_uiHeroQuests(t, s); if (qw != "") r.push(tba_pvL(qw));
       if (c.areSkillsMaxed() == true) r.push(tba_pvL("all skills maxed"));
       var ttl = tba_titleLabel(t.smallTitle); if (!tba_has(ttl)) ttl = tba_titleLabel(t.title);
@@ -950,7 +1005,7 @@ tba_cardWords = function(card) {
 tba_cardMarks = function(card) {
   var w = [];
   var sp = tba_findClass(card, "timegame.ui.SkillPointIcon", 0);
-  if (sp != null && tba_shown(sp) && tba_pvChainShown(sp)) { var g = tba_gather(sp, [], 0); var nn = g.length > 0 ? tba_trim(tba_lt(g[0])) : ""; w.push(nn == "" ? "skill points to spend" : (nn == "1" ? "1 skill point to spend" : nn + " skill points to spend")); }
+  if (tba_spBadgeOn(sp)) w.push(tba_spWords(sp, true));      // (batch 3 item 46: a badge drawing 0 is a hero with none, core.hx tba_spBadgeOn)
   for (f in Type.getInstanceFields(Type.getClass(card))) if (f.toLowerCase().indexOf("leader") >= 0) { var v = Reflect.field(card, f); if (v != null && !Reflect.isFunction(v) && Reflect.field(v, "exists") == true && Reflect.field(v, "visible") == true) w.push("leader"); }
   var q = tba_uiQuestWords(tba_uiPics(card, 0, [], [])); if (q != "") w.push(q);
   w;

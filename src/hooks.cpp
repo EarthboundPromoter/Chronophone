@@ -18,6 +18,12 @@ static const Target targets[] = {
     { HOOK_TYPEWRITER,  "timegame.ui.Label.startTypewriter",  "dialogue pages that are typed out" },
     { HOOK_TOOLTIP,     "timegame.ui.Tooltip.new",            "tooltips" },
     { HOOK_ROLLDOWN,    "timegame.ui.Chrome.animationRollDown#last", "menus that take the selection after rolling open" },
+    // (2026-12-06, a player's report R21: "sometimes they read, sometimes they don't") the Game Options volume sliders'
+    // change callback, run by Slider.update after every step of a key, a key's repeat, the pad or the mouse (ProgressBar.hx
+    // L130, L137, L148). A step made on the game's own key repeat woke no look, so it went unsaid; now every step does.
+    // (2026-12-07, the batch 3 review's finding 7) Its calls are also counted (HOOK_STEPS): the slider's steps, one per
+    // call, however many fall before one look, so a held slider's extra line on release follows the game's own steps.
+    { HOOK_POINTER | HOOK_STEPS, "OptionMenuState._handleVolumeChange", "a volume slider's value changing (Game Options)" },
     // battle: moments that only set the flag (the pump then reads the battle's own record list, banner and turn)
     { HOOK_BATTLE,      "timegame.Character.handleSkillStart", "battle: a skill being used" },
     { HOOK_BATTLE,      "BattleState.displaySkillName",       "battle: the skill-name banner" },
@@ -31,6 +37,11 @@ static const Target targets[] = {
     { HOOK_BATTLE,      "timegame.Character.handleTurnStart", "battle: every fighter's turn starting (turn-order reports)" },
     { HOOK_BATTLE,      "timegame.Party.swapMembers",         "battle: fighters changing place" },
     { HOOK_BATTLE,      "BattleState.createTeams",            "battle: the sides being rebuilt (arrivals, departures)" },
+    // (2026-12-07, item 49 (12)) a revive: Character.adjustHP writes the revive record (Character.hx L1970) and then tells
+    // each ally and each foe (L1993, L1997). No other hook fired for it, so a revive at a battle's end waited for the next
+    // key ("Zane revived." 213 frames after its record, heard in play); now its own frame looks.
+    { HOOK_BATTLE,      "timegame.Character.handleAllyRevived",  "battle: a fighter revived (its allies told)" },
+    { HOOK_BATTLE,      "timegame.Character.handleEnemyRevived", "battle: a fighter revived (its foes told)" },
     // battle: moments whose own object is noted too (the number being shown, the floating word, the fighter's effects)
     { HOOK_DAMAGE,      "timegame.Damage.createBattleDamage", "battle: each hit, heal and miss as its number appears" },
     { HOOK_WORD,        "timegame.ui.RisingText.new",         "battle: floating words" },
@@ -47,6 +58,10 @@ static const Target targets[] = {
     { HOOK_SCENE,       "timegame.encounters.actions.EncounterCharacterAction.activate", "scenes: a hero's HP, MP or stamina changed by the scene" },
     { HOOK_SCENE,       "timegame.encounters.actions.EncounterPartyAction.activate",     "scenes: items, particles or members given or taken" },
     { HOOK_SCENE,       "timegame.encounters.actions.EncounterAnimationAction.activate", "scenes: figures arriving, leaving, falling and getting up" },
+    // (2026-12-06, a player's report: a tutorial lost under an elite's rewards) every dialogue screen as it is made, so a
+    // tutorial made and marked seen is never lost, even one the game never opens or closes before it is read: the
+    // readers keep its words from this object (DialogState.new L54 stores them, the parsed tutorial, in its dialogs)
+    { HOOK_DIALOGSTATE, "DialogState.new",                    "tutorials: every tutorial's words kept, said even when its screen closes before it is read" },
 };
 
 // THE HOLD (owner ruling 4; the map walk, 2026-12-02): the one kind of hook in this mod that can change what the
@@ -61,6 +76,18 @@ static const Target targets[] = {
 // pressed with Ctrl, from that press until that arrow is let go: keys_panel_kept, keys.cpp). topMenu (the game menu on
 // Escape) is held too (owner ruling, Q7-KEYS), so Escape only leaves the mode. menu, help and the page questions
 // are not in this list: they always reach the game.
+// THE MAP CURSOR (owner, 2026-12-06; the settings map_cursor and map_no_wrap). Under the walk's lease (and its tail) the
+// hold also answers the map's own plain direction questions (up, down, left, right with "just pressed", the first four
+// below; never their repeating forms, which the menus ask) "not pressed" for a plain arrow the listener marked as the
+// map cursor's (keys_map_kept, keys.cpp), from its press until the game has had its release, Ctrl or not. The answer that
+// kept the game's reading of the press (the first question after the press left SDL's queue: keys_map_read) is noted
+// (map_held), and the pump hands the readers a marked press only when the hold kept the game's reading of it, so the
+// readers move the game's cursor exactly when the game would have (2026-12-07, the batch 2 review's finding 2). In the
+// frame of that reading the hold also answers the map's select and topMenu questions "not pressed" (finding 3): the
+// map asks left, right, up, down, then menu, select and topMenu, each only when none before it was pressed
+// (MapState.update L732 to L877), so with an arrow and Enter in one frame the game takes the arrow and skips Enter; with
+// the arrow kept, Enter would otherwise open the old node's menu and the readers' move would be lost. The menu question
+// is not one of the hold's (it always reaches the game), so an arrow and the menu key in one frame still open the menu.
 static const Target holds[] = {
     { 0, "timegame.InputHandler.up",                   "the hold on up" },
     { 0, "timegame.InputHandler.down",                 "the hold on down" },
@@ -94,6 +121,8 @@ static volatile long hold_kind;               // under the lease: HOLD_BRANCH an
 static volatile unsigned long long hold_renewed_ms, hold_tail_until;
 static bool hold_placed;
 volatile long hold_answers, hold_expiries;
+static volatile long map_held;                // directions (bits 1 << d) whose plain arrow, marked as the map cursor's, the hold kept from the game's reading of it since the pump last took them (the pump takes them at every frame flip, so while the game runs a frame these are that frame's)
+long hooks_take_map_held() { return InterlockedExchange(&map_held, 0); }
 static int hold_answer(int idx)
 {
     long on = hold_on;
@@ -101,6 +130,7 @@ static int hold_answer(int idx)
     if (on == 2) {                                            // the tail after a select or cancel exit, or Ctrl+Enter
         if (GetTickCount64() >= hold_tail_until) { InterlockedExchange(&hold_on, 0); return 0; }
         InterlockedIncrement(&hold_answers);
+        if (idx < 4 && keys_map_kept(idx) && keys_map_read(idx)) InterlockedOr(&map_held, 1L << idx);   // a marked plain arrow read in the tail: the readers still move the map's cursor for it
         return 1;
     }
     if (GetTickCount64() - hold_renewed_ms > HOLD_LEASE_MS) { // the mod's update has not renewed the lease: let go
@@ -108,7 +138,12 @@ static int hold_answer(int idx)
         return 0;
     }
     long kind = hold_kind;
-    if (kind == HOLD_WALK && !keys_ctrl_down()) return 0;     // the walk's lease, and no Ctrl held: pass-through
+    if (kind == HOLD_WALK) {                                  // the walk's lease: every question while a Ctrl key is held; and the map's own plain question for a marked plain arrow (THE MAP CURSOR)
+        bool mk = idx < 4 && keys_map_kept(idx);
+        if (mk && keys_map_read(idx)) InterlockedOr(&map_held, 1L << idx);   // the game's reading of the press, kept from it: the readers move the cursor for it
+        bool after_arrow = (idx == 4 || idx == 6) && map_held != 0;          // select or topMenu in the frame of that reading: skipped, as the map's own order skips them (finding 3)
+        if (!mk && !after_arrow && !keys_ctrl_down()) return 0;              // no Ctrl held, no marked arrow, no arrow read this frame: pass-through
+    }
     if (kind == HOLD_PANEL) {                                 // the panel review's lease: up and down (plain and repeating) for a marked arrow only
         int d = (idx == 0 || idx == 7) ? 0 : ((idx == 1 || idx == 8) ? 1 : -1);
         if (d < 0 || !keys_panel_kept(d)) return 0;           // every other question, and an arrow not pressed with Ctrl: pass-through
@@ -132,8 +167,14 @@ static int hold_answer(int idx)
 // waits for a later question, in this frame or the next, and nothing is read. A press at a list's end then still says
 // its line once, in the frame the game really reads it.
 static volatile long dir_fresh, dir_read;     // bits 1 up, 2 down, 4 left, 8 right
-void hooks_dir_key(int d, bool down) { long bit = 1L << d; if (down) InterlockedOr(&dir_fresh, bit); else InterlockedAnd(&dir_fresh, ~bit); }
+// A HELD SLIDER LET GO (2026-12-07, batch 3 item 45): every direction let go (a key, the d-pad, the left stick back to
+// the centre) is also noted in dir_up, and the pump hands the bits to the readers for that frame's look (core.hx, the
+// slider): a slider moved more than one step since the last release says its value once more, queued. The release is
+// the event; no time is measured.
+static volatile long dir_up;
+void hooks_dir_key(int d, bool down) { long bit = 1L << d; if (down) InterlockedOr(&dir_fresh, bit); else { InterlockedAnd(&dir_fresh, ~bit); InterlockedOr(&dir_up, bit); } }
 long hooks_take_dir_reads() { return InterlockedExchange(&dir_read, 0); }
+long hooks_take_dir_releases() { return InterlockedExchange(&dir_up, 0); }
 // the game's optional "just pressed" argument (a pointer to its two bytes: absent, value), read with care
 static int just_pressed_arg(const unsigned char *a)
 {
@@ -162,12 +203,14 @@ bool hold_answering()
     long on = hold_on, kind = hold_kind;
     if (on == 2) return GetTickCount64() < hold_tail_until;
     if (on != 1 || GetTickCount64() - hold_renewed_ms > HOLD_LEASE_MS) return false;
-    return kind == HOLD_BRANCH || (kind == HOLD_WALK && keys_ctrl_down()) || (kind == HOLD_PANEL && (keys_panel_kept(0) || keys_panel_kept(1)));
+    bool map_mark = keys_map_kept(0) || keys_map_kept(1) || keys_map_kept(2) || keys_map_kept(3);
+    return kind == HOLD_BRANCH || (kind == HOLD_WALK && (keys_ctrl_down() || map_mark)) || (kind == HOLD_PANEL && (keys_panel_kept(0) || keys_panel_kept(1)));
 }
 void hold_tail() { if (hold_on != 1 || hold_kind == HOLD_PANEL) return; hold_tail_until = GetTickCount64() + HOLD_TAIL_MS; InterlockedExchange(&hold_on, 2); }   // (the panel review's lease has no tail: it never holds select)
 void hold_renew() { hold_renewed_ms = GetTickCount64(); }
-// a lease begun, or taken over by another holder: an arrow marked under an earlier panel lease is forgotten
-void hold_begin(int kind) { if (!hold_placed) return; if (hold_on != 1 || hold_kind != kind) keys_panel_forget(); hold_kind = kind; hold_renewed_ms = GetTickCount64(); InterlockedExchange(&hold_on, 1); }
+// a lease begun, or taken over by another holder: an arrow marked under an earlier panel lease, or as the map cursor's
+// under an earlier walk lease, is forgotten
+void hold_begin(int kind) { if (!hold_placed) return; if (hold_on != 1 || hold_kind != kind) { keys_panel_forget(); keys_map_forget(); } hold_kind = kind; hold_renewed_ms = GetTickCount64(); InterlockedExchange(&hold_on, 1); }
 // the walk's per-frame renewal: begins the lease or renews it, and leaves a running tail alone (it ends by itself)
 void hold_keep_walk() { if (!hold_placed) return; if (hold_on == 2 && GetTickCount64() < hold_tail_until) return; hold_begin(HOLD_WALK); }
 // the panel review's per-frame renewal: the same; a lease that ran out (the mod's update had stopped) begins again and forgets its marks
@@ -215,6 +258,12 @@ static const ArgTarget arg_targets[] = {
     // DiceSprite from each value; the faces are drawn only as pictures and kept in no field. (Of the three
     // functions of this name, the lowest line, 182, is the method; the two closures are on lines 206 and 210.)
     { "timegame.skills.defend.RollDice._throwDice", "dice", "Oii", "battle: the two dice the Gambler throws" },
+    // tutorials (2026-12-06): the name a tutorial is made from (DialogState.fromTutorial(name), L34 to L38, and
+    // fromCharacterTutorial(class name), L40 to L43; the first register is the slot for the screen returned). Each marks
+    // the tutorial seen (Unlocks.markTutorialViewed) before anything is shown, then makes the DialogState noted above;
+    // the readers take a dialogue screen as a tutorial only when one of these came just before it in the same frame
+    { "DialogState.fromTutorial",                "tutorial", "-s", "tutorials: which dialogue screen is a tutorial" },
+    { "DialogState.fromCharacterTutorial",       "tutorial", "-s", "tutorials: which dialogue screen is a hero's tutorial" },
 };
 #define ARG_TARGETS ((int)(sizeof arg_targets / sizeof arg_targets[0]))
 static ArgNote arg_ring[128]; static volatile long arg_n;
@@ -316,12 +365,16 @@ const char *hooks_arg_tag(int idx) { return idx >= 0 && idx < ARG_TARGETS ? arg_
 // For the hooks whose object matters, the object the game's function was called on is kept until the frame's end,
 // in order, and held for the collector in its place's root (THE NOTES' ROOTS above). Nothing is read from it until
 // the pump runs but its first word, the shape check.
-static void note(int id, void *self, void *)
+static volatile long hook_steps;              // calls of the targets marked HOOK_STEPS since the pump last took them
+static void note(int mark, void *self, void *)
 {
+    int id = mark & 0xff;                     // the kind (the mark above it, HOOK_STEPS, only counts)
     InterlockedOr(&hook_flags, 1L << id);
     InterlockedIncrement(&hook_counts[id]);
+    if (mark & HOOK_STEPS) InterlockedIncrement(&hook_steps);
     if (id >= HOOK_DAMAGE && self) { long n = obj_n; if (n < 512) { obj_ring[n].id = id; obj_ring[n].obj = self; obj_ring[n].root = root_take(obj_roots[root_bank][n], self); obj_n = n + 1; } }
 }
+long hooks_take_steps() { return InterlockedExchange(&hook_steps, 0); }
 // the pump's take, once per frame: this frame's object notes and argument notes, each in order, and both rings emptied;
 // the roots' bank changes here, so the notes made from now on are held apart from the ones taken (THE NOTES' ROOTS)
 void hooks_take_notes(std::vector<ObjNote> &objs, std::vector<ArgNote> &args)
@@ -486,7 +539,7 @@ bool hooks_install(std::string &missing)
             else { *slot = orig; if ((st = MH_EnableHook(target)) != MH_OK) why = MH_StatusToString(st); else placed[np++] = target; }
         }
         if (why) { hold_all = false; log_line("FAULT", "hook on %s not placed: %s", t.name, why); }
-        else log_line("hooks", "hook on %s placed at rva %llx (%s: passes straight through unless the map walk holds Ctrl on the mission map, the pad's branch mode is on, or the panel review keeps an arrow pressed with Ctrl)", t.name, rva, t.what);
+        else log_line("hooks", "hook on %s placed at rva %llx (%s: passes straight through unless the map walk holds Ctrl on the mission map, the map cursor keeps a plain arrow there, the pad's branch mode is on, or the panel review keeps an arrow pressed with Ctrl)", t.name, rva, t.what);
     }
     if (!hold_all) {
         for (int i = 0; i < np; i++) MH_DisableHook(placed[i]);

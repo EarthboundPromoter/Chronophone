@@ -1,6 +1,6 @@
 # Chronophone
 
-**Version 0.9.7 — beta**
+**Version 0.9.8 — beta**
 
 A screen-reader mod for **Time Break Chronicles**. It speaks the menus,
 dialogue, scenes, mission map and battles through your screen reader (via
@@ -41,12 +41,16 @@ it. Your `Chronophone.ini`, map marks and logs are kept.
 The installer is not code-signed, so Windows may show "Windows protected your
 PC" when you run it. Choose More info, then Run anyway.
 
-**By hand.** Extract `Chronophone-0.9.7.zip` from the same release into the
+**By hand.** Extract `Chronophone-0.9.8.zip` from the same release into the
 game folder, the one containing `TimeBreak.exe`. That adds `lime.dll`,
 `prism.dll` and a `Chronophone` folder. No game files are changed, and no
 loader is needed: the game picks up `lime.dll` by itself.
 
-Either way, the mod announces "Chronophone 0.9.7" when the game starts.
+Either way, the mod announces "Chronophone 0.9.8" when the game starts.
+
+**Updates.** Once per launch the mod asks GitHub whether a newer version is
+out, and says so if one is. Nothing about you is sent. Turn it off in the
+settings menu (Ctrl+O).
 
 **Uninstalling.** Run the installer and choose Uninstall. It asks whether to
 remove your settings, map marks and logs as well. To uninstall by hand,
@@ -63,38 +67,45 @@ issues), delete that folder too.
 
 ## How it works
 
-The mod follows the game's cursor and speaks whatever is selected. Its keys
-only read, except three map keys that move the cursor: Ctrl+Enter, period
-and comma.
+The mod follows the game's cursor and speaks whatever is selected.
 
+- **Settings.** Ctrl+O opens the settings menu from any screen. Changes
+  apply at once and are saved; Greeting and Update check from the next
+  launch.
 - **Panels.** Home and End step line by line through the panel beside the
   selection: descriptions, skill levels and targets, upgrades, relics,
   status sheets, map nodes.
   Ctrl+Home and Ctrl+End jump to its top and bottom. Most of the detail is
-  here. With `panel_ctrl_arrows` on in `Chronophone.ini` (it is off by
-  default), Ctrl+Up and Ctrl+Down step through the panel too, and the
-  selection stays where it is. On the mission map they still walk the
-  routes.
+  here. With Ctrl panel keys on in the settings menu (it is off by default),
+  Ctrl+Up and Ctrl+Down step through the panel too, and the selection stays
+  where it is. On the mission map they still walk the routes.
 - **Battles** are narrated as they happen: turns, skills, hits, heals and
-  misses with their causes, effects, and fighters joining, leaving or falling.
-  Tab opens the battle status screen. The battle log reads line by line with
-  Home and End.
+  misses with their causes, effects, and units joining, leaving or falling.
+  Stuns and stat changes on several units come as one line. Targets, quick
+  checks and the status screen say front or back. Tab opens the battle status
+  screen. The battle log reads line by line with Home and End.
 - **The mission map** speaks each node as the cursor moves: its kind
   (Battle, Elite, Boss, Vendor, Camp, Rescue, Reinforcement or Unknown), a
   name when the game shows one, "can enter" for the party's next steps, and
   its place as two numbers, the column and the row from 1 at the top to 7 at
   the bottom. When the map's picture and the node's menu disagree, both
-  kinds are said: "Unknown, Battle".
+  kinds are said: "Unknown, Battle". A node with more than one way on says
+  "fork" and how many ways: "fork, 3 ways".
 - **Dialogue and scenes** are spoken as they appear.
+- **Sections.** Screens with more than one section, such as mission setup,
+  name the section as you move into it: "Active team", "Mission reserves".
 
 ## The mission map
 
+The map runs left to right, with the other paths stacked above and below.
+Where routes split is a fork. A map without one says "one path, no forks".
+
 - **Walking the routes.** Hold Ctrl and use the arrows to follow the routes
   ahead without moving the cursor. Ctrl+Right goes to the next fork and
-  steps onto a branch. Ctrl+Up and Ctrl+Down switch branches. Ctrl+Left goes
-  back. Ctrl+Enter moves the cursor to where the walk stands. With
-  `map_walk_one_node` set to 1, Ctrl+Right and Ctrl+Left move one node at a
-  time instead.
+  steps onto one of its ways. Ctrl+Up and Ctrl+Down switch between the fork's
+  ways. Ctrl+Left goes back. Ctrl+Enter moves the cursor to where the walk
+  stands. With Walk set to One node in the settings menu, Ctrl+Right and
+  Ctrl+Left move one node at a time instead.
 - **Route summary.** Ctrl+R counts what lies ahead of the node you are on:
   for each kind of node, the fewest and the most you can meet on any route
   to the end of the map, for example "Elite 1 to 2, Vendor 0 to 1, Camp 1".
@@ -106,8 +117,13 @@ and comma.
   Ctrl+Shift+slash clears all marks. While marks are set, each node says
   whether a route through it still takes in all of them ("on course"), or
   which it keeps and which it loses ("on course for Vendor, away from
-  Camp"). If the party leaves a mark behind, the map says so when it comes
-  back. Marks are kept for each mission between sessions.
+  Camp"). A node past every mark says "after Rescue", or "after the marks"
+  when there are several. If the party leaves a mark behind, the map says so
+  when it comes back. Marks are kept for each mission between sessions.
+- **The arrow keys.** Under Map in the settings menu, the arrows can skip
+  nodes you can't reach, or follow the lines, and Up and Down can stop at a
+  column's ends.
+- **Next steps.** T says the party's next steps.
 
 ## Keys
 
@@ -119,23 +135,28 @@ Everywhere:
 - **F2, F3, F4**: dialogue history, back, forward and newest.
 - **Home, End**: the panel beside the selection, line by line.
   **Ctrl+Home, Ctrl+End**: its top and bottom.
-- **Ctrl+Up, Ctrl+Down**: the panel, as Home and End, when
-  `panel_ctrl_arrows` is on.
+- **Ctrl+Up, Ctrl+Down**: the panel, as Home and End, when Ctrl panel keys
+  is on.
 - **E, P**: Encyclopedias and Particles, where the game shows them.
+- **L**: skill points: your party's on a mission, every hero's class on All
+  Heroes.
+- **Ctrl+O**: the settings menu.
 
 In battle:
 
-- **1 to 6**: a party member at a glance.
-- **Ctrl+1 to Ctrl+6**: an enemy unit at a glance.
+- **1 to 6**: a party member at a glance: 1 to 3 the front row, 4 to 6 the
+  back.
+- **Ctrl+1 to Ctrl+6**: an enemy unit at a glance, in the same order.
 - **T, Shift+T**: step through the turn order, forward and back, one entry
-  at a time: the fighter, its turn bar and its place, "Iana, 91 percent, 2 of
+  at a time: the unit, its turn bar and its place, "Iana, 91 percent, 2 of
   8". Each new turn starts again at the top.
 - **Ctrl+Shift+T**: the whole turn order.
 - **I**: the instability.
 
 On the mission map:
 
-- **1 to 6**: one of your heroes at a glance, with front or back.
+- **1 to 6**: one of your heroes at a glance, by place as in battle.
+- **T**: the party's next steps.
 - **Ctrl and the arrows**: walk the routes ahead. **Ctrl+Enter**: move the
   cursor to the walk's node.
 - **Ctrl+R**: the route summary.
@@ -154,11 +175,11 @@ Gamepad:
 - **Right stick left and right**: on the map, the previous and next point of
   interest.
 
-Any key or button stops speech. Keys can be changed in `Chronophone.ini`,
-which appears beside `lime.dll` after the first launch and explains every
-setting. [OPTIONS.md](OPTIONS.md), beside this readme, describes them all and
-how to change a key. `combat_verbosity` (1 to 3) sets how much battle speech
-there is.
+Any key or button stops speech. Settings are changed in the settings menu
+(Ctrl+O). Keys and map points of interest are changed in `Chronophone.ini`, which appears beside
+`lime.dll` after the first launch and explains every setting.
+[OPTIONS.md](OPTIONS.md), beside this readme, describes them all and how to
+change a key.
 
 ## What's tested and what isn't
 
@@ -167,9 +188,9 @@ the live game by scripted runs, and the early game has been played with the
 mod. A full campaign hasn't.
 
 Battle speech is detailed. Each strike is one sentence, heals are totalled,
-and nothing is held back at faster battle speeds: every line is spoken.
-`combat_as_drawn` says the numbers as the game draws them instead of one by
-one.
+stat changes and stuns are grouped, and nothing is held back at faster battle
+speeds: every line is spoken. With Numbers set to As drawn, the numbers are
+said as the game draws them instead of one by one.
 
 A few rare mechanics are only partly covered.
 

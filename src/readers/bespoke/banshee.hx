@@ -4,8 +4,8 @@
 // the top of core.hx bind it, and it ends with "tba ok".
 
 // B06, Screech (bespoke-drafts-2, not yet run): the same class as the Diva's High Note (see diva.hx); level 3's
-// failure is the game's Interrupted picture, named by the effect: "Brute: Interrupted, Screech." The scenario is
-// diva.json; Kiara's is the same code under its own name.
+// failure is the game's Interrupted picture, named by the effect: "Brute: Interrupted, Screech." Tested with the
+// Diva's; Kiara's is the same code under its own name.
 tba_mechAdd("Screech", {interrupts: true});
 
 "tba ok"

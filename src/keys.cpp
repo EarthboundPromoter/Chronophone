@@ -2,7 +2,8 @@
 // exports it). Keyboard, gamepad and mouse presses are seen above the device, as the game receives them. The
 // listener writes the event into a small ring; the pump drains it once per frame: any press stops speech, and a
 // mod key becomes an action. Nothing is withheld from the game but the gamepad's right stick (THE GAMEPAD,
-// below), so the mod's keys are keys the game does not read. A direction or page key held down repeats by itself;
+// below), and every press while the settings menu is open (THE SETTINGS MENU'S HOLD ON INPUT, 2026-12-07), so the
+// mod's keys are keys the game does not read. A direction or page key held down repeats by itself;
 // those repeats are not presses and do not stop speech (EDGE REPEAT, at nav_key).
 //
 // Mod keys (following Words of Power, SKALD and the Citizen Sleeper mods): Z repeats the current line,
@@ -25,13 +26,17 @@
 //
 // The readers' keys (Q7-KEYS, owner rulings of 2026-12-01: a key must earn its place): I instability; T and Shift+T
 // step through the turn order, the next entry and the one before (owner, 2026-12-06), Ctrl+Shift+T the whole order in
-// one line; 1 to 6 a quick check of the allies in battle (the hero faces on the mission map), Ctrl+1 to
-// Ctrl+6 of the enemies; E Encyclopedias and P Particles wherever the game draws that counter; Ctrl+C on the map
-// reads the seed and copies it; F2 to F4 the dialogue history; Home, End, Ctrl+Home, Ctrl+End the selection's
+// one line, and on the mission map T says the party's next steps with their course (2026-12-06); 1 to 6 a quick
+// check of the allies in battle (the hero faces on the mission map), Ctrl+1 to Ctrl+6 of the enemies, on both sides
+// 1 to 3 the front row and 4 to 6 the back row, each top to bottom (owner, 2026-12-06; the enemies had gone across
+// the screen, their back row first); E Encyclopedias and P Particles wherever the game draws that counter; Ctrl+C on
+// the map reads the seed and copies it; F2 to F4 the dialogue history; Home, End, Ctrl+Home, Ctrl+End the selection's
 // panel, and with the setting panel_ctrl_arrows Ctrl+Up and Ctrl+Down as Home and End (THE PANEL REVIEW ON CTRL AND
 // THE ARROWS, at keys_panel_kept). THE MAP WALK (owner design, 2026-12-02): on the mission map, Ctrl with the arrows walks the node graph and
 // Ctrl+Enter puts the game's cursor on the walk's node (walk_key_of below: the game's own arrows and Enter, so not
-// in the table). The keyboard's M toggle for the branch mode was taken out; a settings file that still names
+// in the table). With the settings map_cursor or map_no_wrap, the plain arrows on the mission map can be kept from the
+// game for the readers to move the game's cursor themselves (THE MAP CURSOR, at keys_map_kept; no new key). The
+// keyboard's M toggle for the branch mode was taken out; a settings file that still names
 // key_map_branch_mode gets the usual "unknown key" skip. THE MAP'S OVERVIEW KEYS (owner design, 2026-12-04): Ctrl+R
 // the route summary, comma and period the points of interest (they move the game's cursor), slash a mark,
 // Ctrl+Shift+slash every mark cleared. None of these is a key the game reads (its keys: the arrows, W A S D, Enter,
@@ -91,21 +96,21 @@ static Bind binds[] = {
     { "key_history_next",      ACT_HISTORY_NEXT,     "]",  0, "speech history: the line after" },
     { "key_history_newest",    ACT_HISTORY_NEWEST,   "\\", 0, "speech history: back to the newest line" },
     { "key_instability",       ACT_READER_KEY + 'i', "i",  0, "battle: instability and its explanation" },
-    { "key_turn_order",        ACT_READER_KEY + 't', "t",  0, "battle: the next entry of the turn order: the fighter, its turn bar percent and its place (the first press after a turn starts reads the top)" },
+    { "key_turn_order",        ACT_READER_KEY + 't', "t",  0, "battle: the next entry of the turn order: the unit, its turn bar percent and its place (the first press after a turn starts reads the top); mission map: the party's next steps, each with its course while there are marks" },
     { "key_turn_order_previous", ACT_READER_KEY + 'T', "shift+t", 0, "battle: the entry of the turn order before" },
     { "key_turn_order_line",   ACT_READER_KEY + 'O', "ctrl+shift+t", 0, "battle: the whole turn order in one line, the names in sequence" },
-    { "key_quick_1",           ACT_READER_KEY + 'A', "1",  0, "battle: the first ally's place at a glance (name, HP, MP, states, summon, counter, effects); mission map: the first hero's face" },
-    { "key_quick_2",           ACT_READER_KEY + 'B', "2",  0, "battle: the second ally's place; mission map: the second hero's face" },
-    { "key_quick_3",           ACT_READER_KEY + 'C', "3",  0, "battle: the third ally's place; mission map: the third hero's face" },
-    { "key_quick_4",           ACT_READER_KEY + 'D', "4",  0, "battle: the fourth ally's place; mission map: the fourth hero's face" },
-    { "key_quick_5",           ACT_READER_KEY + 'E', "5",  0, "battle: the fifth ally's place; mission map: the fifth hero's face" },
-    { "key_quick_6",           ACT_READER_KEY + 'F', "6",  0, "battle: the sixth ally's place; mission map: the sixth hero's face" },
-    { "key_quick_enemy_1",     ACT_READER_KEY + 'G', "ctrl+1", 0, "battle: the first enemy place at a glance" },
-    { "key_quick_enemy_2",     ACT_READER_KEY + 'H', "ctrl+2", 0, "battle: the second enemy place" },
-    { "key_quick_enemy_3",     ACT_READER_KEY + 'I', "ctrl+3", 0, "battle: the third enemy place" },
-    { "key_quick_enemy_4",     ACT_READER_KEY + 'J', "ctrl+4", 0, "battle: the fourth enemy place" },
-    { "key_quick_enemy_5",     ACT_READER_KEY + 'K', "ctrl+5", 0, "battle: the fifth enemy place" },
-    { "key_quick_enemy_6",     ACT_READER_KEY + 'L', "ctrl+6", 0, "battle: the sixth enemy place" },
+    { "key_quick_1",           ACT_READER_KEY + 'A', "1",  0, "battle: your place 1, the front row's top, at a glance (name, then \"front\" or \"back\", HP, MP, states, summon, counter, effects); mission map: the hero in place 1" },
+    { "key_quick_2",           ACT_READER_KEY + 'B', "2",  0, "battle: your place 2, the front row's middle; mission map: the hero in place 2" },
+    { "key_quick_3",           ACT_READER_KEY + 'C', "3",  0, "battle: your place 3, the front row's bottom; mission map: the hero in place 3" },
+    { "key_quick_4",           ACT_READER_KEY + 'D', "4",  0, "battle: your place 4, the back row's top; mission map: the hero in place 4" },
+    { "key_quick_5",           ACT_READER_KEY + 'E', "5",  0, "battle: your place 5, the back row's middle; mission map: the hero in place 5" },
+    { "key_quick_6",           ACT_READER_KEY + 'F', "6",  0, "battle: your place 6, the back row's bottom; mission map: the hero in place 6" },
+    { "key_quick_enemy_1",     ACT_READER_KEY + 'G', "ctrl+1", 0, "battle: enemy place 1, their front row's top, at a glance" },
+    { "key_quick_enemy_2",     ACT_READER_KEY + 'H', "ctrl+2", 0, "battle: enemy place 2, their front row's middle" },
+    { "key_quick_enemy_3",     ACT_READER_KEY + 'I', "ctrl+3", 0, "battle: enemy place 3, their front row's bottom" },
+    { "key_quick_enemy_4",     ACT_READER_KEY + 'J', "ctrl+4", 0, "battle: enemy place 4, their back row's top" },
+    { "key_quick_enemy_5",     ACT_READER_KEY + 'K', "ctrl+5", 0, "battle: enemy place 5, their back row's middle" },
+    { "key_quick_enemy_6",     ACT_READER_KEY + 'L', "ctrl+6", 0, "battle: enemy place 6, their back row's bottom" },
     { "key_encyclopedias",     ACT_READER_KEY + 'e', "e",  0, "Encyclopedias, wherever the game shows that counter (the mission map)" },
     { "key_particles",         ACT_READER_KEY + '$', "p",  0, "Particles, wherever the game shows that counter (the mission map, the Break menu, vendors)" },
     { "key_seed",              ACT_READER_KEY + 's', "ctrl+c", 0, "mission map: the seed, read and copied to the clipboard" },
@@ -121,6 +126,12 @@ static Bind binds[] = {
     { "key_map_point_next",    ACT_READER_KEY + '.', ".", 0, "mission map: the game's cursor to the next point of interest the party can reach" },
     { "key_map_mark",          ACT_READER_KEY + '/', "/", 0, "mission map: mark or unmark the node under the game's cursor; while marks are set, node lines say whether a route through them takes in every mark" },
     { "key_map_marks_clear",   ACT_READER_KEY + '?', "ctrl+shift+/", 0, "mission map: clear every mark" },
+    // (2026-12-06, owner) the internal letter is x: L is already key_quick_enemy_6's, and k, j, h and l are the map
+    // cursor's kept arrows (THE MAP CURSOR below; batch 2's merge moved this key off k, which the pump took for a kept Up)
+    { "key_skill_points",      ACT_READER_KEY + 'x', "l",  0, "skill points: on a mission, each hero of the party with points and how many; in town, on All Heroes, the class of every hero with points" },
+    // (2026-12-07, owner) the settings menu (settings_menu.cpp). Its action is ACT_SETTINGS, the library's, not a reader
+    // letter (O is already key_turn_order_line's). Neither the game nor the mod had a use for Ctrl+O.
+    { "key_settings",          ACT_SETTINGS,         "ctrl+o", 0, "anywhere: open or close Chronophone settings" },
 };
 
 // THE ONE PLACE FOR THE MOD'S GAMEPAD INPUTS (the owner's scheme, 2026-12-02). Each line: the input's name and
@@ -396,6 +407,136 @@ bool keys_panel_kept(int d)
 }
 void keys_panel_forget() { InterlockedExchange(&panel_kept, 0); panel_up_frame[0] = panel_up_frame[1] = 0; }
 
+// THE MAP CURSOR (owner, 2026-12-06, items 14 and 28; the settings map_cursor and map_no_wrap, both 0 by default,
+// when nothing here ever marks a press). On every frame in which the mission map has the input, the readers say which
+// plain arrows the mod is to move the game's cursor for (map.hx, tba_mcDirs; the pump hands the answer here,
+// keys_map_dirs): all four under map_cursor 1 and 2; with map_no_wrap alone, Up at the top of the cursor's column and
+// Down at its bottom; none otherwise. The listener marks a press as the map cursor's when SDL queues it: an arrow key
+// itself (not W A S D, the d-pad or the stick), a fresh press, with no Ctrl (Ctrl and the arrows are the map walk's), Alt
+// or Windows key held as Windows confirms them (Shift and AltGr are no matter), in one of those directions, while the
+// walk's lease or its tail is fresh (hold_armed). From that press until that arrow is let go the hold answers the map's
+// own question for that direction "not pressed" (keys_map_kept; hooks.cpp), and the drain hands the press to the readers
+// as its letter: "k" up, "j" down, "h" left, "l" right. The pump passes it on only when the hold did keep it from the
+// map's reading of it (hooks_take_map_held), so the readers act exactly when the game would have. A mark ends when the
+// game has had the arrow's release (THE GAME'S OWN MOMENTS, below), when Windows says the arrow is up and a whole frame
+// then passes without SDL's release, when the window loses the keyboard, and when a lease begins or is taken over
+// (hold_begin).
+// THE GAME'S OWN MOMENTS (2026-12-07, the batch 2 review's findings 2 and 3). The listener sees a press when SDL queues
+// it, but the game has it only when lime takes it from SDL's queue, and lime runs a whole frame for each frame timer it
+// takes from that queue: a press queued behind the timer still waits while that frame's map asks its question (THE
+// DOUBLED LINE, below, is the same gap). So:
+//   - the press is the game's to read only once it no longer waits in SDL's queue. The hold keeps the map's question
+//     from it all along (the game could not have seen it anyway), but notes it as read (keys_map_read, and so map_held
+//     in hooks.cpp) only at the first question after it has left the queue: the frame in which the map really reads
+//     it. The drain's letter for a press still waiting is kept by the pump until that frame (pump.cpp), so a press
+//     posted or queued after the frame's question is neither dropped nor swallowed;
+//   - SDL's release ends the mark only once it too has left the queue: until then the game still holds the arrow down
+//     (a short tap whose press and release came in one stretch of the queue, or during a slow frame, was read at its
+//     press as the game reads it, never twice);
+//   - Windows' "up" (a release SDL lost) is believed only after a whole frame without SDL's release, as the panel review's
+//     mark does (panel_up_frame): Windows says up the moment the key is let go, while SDL's release reaches the listener
+//     only at the next pump, and in between the map's question would have gone to the game and moved the cursor by the
+//     game's own rule, or a second time.
+// Frames and the game's own queue, never time. A press the game reads with no question kept from it (a menu came in front,
+// the lease ended) is left to the game: the pump drops its letter and the press counts as read.
+static volatile long map_dirs;                 // the readers' answer for this frame: bits 1 up, 2 down, 4 left, 8 right
+static volatile long map_kept;                 // bits 1 << d, real presses (Windows must agree the arrow is down); bits 16 << d the same posted by the dev harness, which Windows never sees
+static volatile long map_unread[4];            // marked presses of each arrow not yet read by the game (no question since they left SDL's queue) nor left to it, oldest first
+static volatile long map_released;             // bits 1 << d: SDL has queued the marked arrow's release; the mark ends once the game has had it
+static volatile long map_up_frame[4];          // the frame in which Windows first said the marked arrow was up, 0 while it is down
+#define MAP_KEPT 0x80000                       // in a key press's modifiers (the ring's c): the press is the map cursor's, kept from the game by the hold
+static const char map_letters[4] = { 'k', 'j', 'h', 'l' };
+static const int map_syms[4] = { 0x40000052, 0x40000051, 0x40000050, 0x4000004F };   // the Up, Down, Left and Right arrows, as SDL names them
+static int map_dir_of(int sym) { switch (sym) { case 0x40000052: return 0; case 0x40000051: return 1; case 0x40000050: return 2; case 0x4000004F: return 3; } return -1; }   // the four arrow keys only
+static int key_queued(unsigned type, int sym);    // (below, beside dir_waiting)
+static void map_end(int d)
+{
+    InterlockedAnd(&map_kept, ~(17L << d)); InterlockedExchange(&map_unread[d], 0); InterlockedAnd(&map_released, ~(1L << d)); map_up_frame[d] = 0;
+}
+static void map_unread_less(int d) { long n; do { n = map_unread[d]; if (n <= 0) return; } while (InterlockedCompareExchange(&map_unread[d], n - 1, n) != n); }
+void keys_map_dirs(long dirs) { InterlockedExchange(&map_dirs, dirs & 15); }
+bool keys_map_kept(int d)
+{
+    if (d < 0 || d > 3) return false;
+    long k = map_kept;
+    if (!(k & (17L << d))) return false;
+    if (map_released & (1L << d)) {                          // SDL has queued the release: for the game the arrow is down until lime takes it
+        if (key_queued(SDL_KEYUP, map_syms[d]) > 0) return true;
+        map_end(d); return false;
+    }
+    if (k & (16L << d)) return true;                          // posted by the dev harness: Windows never sees it
+    static const int vk[4] = { VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT };
+    if (win_down(vk[d])) { map_up_frame[d] = 0; return true; }
+    long f = g.frames, seen = map_up_frame[d];
+    if (!seen) { map_up_frame[d] = f ? f : 1; return true; } // Windows says up first on every ordinary release: keep holding until SDL's release comes
+    if (f - seen < 2) return true;
+    map_end(d); return false;                                 // a whole frame on and still no release from SDL: it was lost
+}
+// The presses of an arrow reach the game in the order SDL queued them, so of the unread ones, the oldest has left the
+// queue exactly when fewer of them are still queued than are unread.
+// The oldest unread marked press of d still waits in SDL's queue, so the game has not had it: the pump keeps its letter.
+bool keys_map_waiting(int d)
+{
+    if (d < 0 || d > 3 || !(map_kept & (17L << d))) return false;
+    long n = map_unread[d];
+    return n > 0 && key_queued(SDL_KEYDOWN, map_syms[d]) >= n;
+}
+// the hold, at a question of the map's for d with the mark live: true when the oldest unread press has left SDL's queue
+// (the game's reading of it, which the hold keeps from the game); that press counts as read from then on
+bool keys_map_read(int d)
+{
+    if (d < 0 || d > 3) return false;
+    long n = map_unread[d];
+    if (n <= 0 || key_queued(SDL_KEYDOWN, map_syms[d]) >= n) return false;   // none unread, or all still behind the frame the game is running
+    map_unread_less(d); return true;
+}
+void keys_map_settle(int d) { if (d >= 0 && d < 4) map_unread_less(d); }   // the pump: the oldest press was left to the game
+void keys_map_forget() { InterlockedExchange(&map_kept, 0); InterlockedExchange(&map_released, 0); for (int d = 0; d < 4; d++) { InterlockedExchange(&map_unread[d], 0); map_up_frame[d] = 0; } }
+
+// THE SETTINGS MENU'S HOLD ON INPUT (owner, 2026-12-07: while the menu is open the game gets no keys). The hold in
+// hooks.cpp answers only the game's input questions (up, down, select, cancel and the rest), and the game also reads
+// Tab, F1, the page keys and the like by itself, so the menu keeps input from the game where SDL hands it over: the
+// listener sees each event before SDL queues it for the game, and while the menu's hold is live it turns every key press
+// (a held key's repeats included), typed text, gamepad button press, and mouse press, wheel turn and motion into
+// SDL_KEYMAPCHANGED, an event with nothing in it that SDL itself sends when the keyboard layout changes and that the game
+// passes over. The ring still gets the real event first, so the drain hands it to the menu. A gamepad's sticks and
+// triggers go on at the centre, as the right stick always does. Releases (keys, buttons, the mouse) go to the game
+// unchanged, so a key held down when the menu opened is let go for the game too, and a release the game never saw
+// pressed does nothing there. Nothing is ever sent to the game. The hold is live only while the pump has renewed it in
+// this frame or the one before (keys_menu_renew; the game's frame count, no clock): if the mod's update stops, the
+// game has its input back two frames later. While it holds, a press marks nothing for the edge repeat, the panel review
+// or the map cursor.
+#define SDL_KEYMAPCHANGED 0x304
+static volatile long menu_on;                  // the settings menu is open (the pump's word, keys_menu)
+static volatile long menu_frame;               // the frame in which the pump last renewed the menu's hold
+static volatile long menu_blocked;             // how many input events the hold has kept from the game since the start
+void keys_menu(bool on) { menu_frame = g.frames; InterlockedExchange(&menu_on, on ? 1 : 0); }
+void keys_menu_renew() { menu_frame = g.frames; }
+long keys_menu_blocked() { return menu_blocked; }
+static bool menu_live() { return menu_on && g.frames - menu_frame <= 1; }
+static void menu_block(void *ev) { *(unsigned *)ev = SDL_KEYMAPCHANGED; InterlockedIncrement(&menu_blocked); }
+// the menu's keys (settings_menu_key): the plain arrows, Enter and Escape, and Ctrl+Up and Ctrl+Down for its panel,
+// whatever panel_ctrl_arrows says; 0 for any other key
+static int menu_key_of(int sym, int held)
+{
+    if (!held) switch (sym) {
+        case 0x40000052: return 'u';
+        case 0x40000051: return 'd';
+        case 0x40000050: return 'l';
+        case 0x4000004F: return 'r';
+        case 13: case 0x40000058: return 'e';              // Enter, the keypad's Enter
+        case 27: return 'x';
+    }
+    if (held == KMOD_C && (sym == 0x40000052 || sym == 0x40000051)) return sym == 0x40000052 ? '<' : '>';
+    return 0;
+}
+// the gamepad in the menu: the d-pad, A and B as the arrows, Enter and Escape (as the branch mode reads them)
+static int menu_pad_of(int button)
+{
+    switch (button) { case 11: return 'u'; case 12: return 'd'; case 13: return 'l'; case 14: return 'r'; case 0: return 'e'; case 1: return 'x'; }
+    return 0;
+}
+
 // EDGE REPEAT (owner ruling, 2026-12-03: "In instances where selections don't wrap, we should universally speak the
 // same item again so the player never gets a dead press."). The readers decide from the game's own reading of a
 // press (core.hx, EDGE REPEAT; hooks.cpp, hold_query); the listener's part is to tell which direction was pressed
@@ -460,6 +601,22 @@ static bool dir_waiting(int d)
     }
     return false;
 }
+// THE GAME'S OWN MOMENTS for the map cursor (above): how many events of this type for this key are still in SDL's queue,
+// not yet the game's? SDL_KEYDOWN counts only the presses the map cursor could have marked: fresh (not a held key's
+// repeats) and with no Ctrl, Alt or Windows key in SDL's own modifiers (a Ctrl and arrow is the walk's); SDL_KEYUP any
+// release. Only peeks, as dir_waiting does; a full buffer counts as everything still waiting. With no SDL_PeepEvents nothing
+// ever counts as waiting (a mark then ends at SDL's release and its press is read at the first question, as before
+// 2026-12-07).
+static int key_queued(unsigned type, int sym)
+{
+    if (!sdl_peep) return 0;
+    unsigned char q[24][56];
+    int n = sdl_peep(q, 24, 1 /* SDL_PEEKEVENT */, type, type);
+    if (n >= 24) return 1 << 20;
+    int c = 0;
+    for (int i = 0; i < n; i++) if (*(int *)(q[i] + 20) == sym && (type != SDL_KEYDOWN || (!q[i][13] && !(*(unsigned short *)(q[i] + 24) & 0x0FC0)))) c++;
+    return c;
+}
 bool keys_dir_pending(int d)
 {
     if (!sdl_peep || d < 0 || d > 3) return false;
@@ -472,32 +629,43 @@ bool keys_dir_pending(int d)
 // SDL calls this for every event it is about to queue, on the thread that raises it, with the very event it then
 // queues. It notes the event in the ring, and changes one thing only: a game controller's right stick (axes 2 and
 // 3) goes on to the queue, and so to the game, at the centre (THE RIGHT STICK IS TAKEN FROM THE GAME, at the top).
+// (2026-12-07) And while the settings menu is open, the presses it keeps from the game (THE SETTINGS MENU'S HOLD ON
+// INPUT, above).
 static int watch(void *, void *ev)
 {
     unsigned type = *(unsigned *)ev; unsigned char *b = (unsigned char *)ev;
     switch (type) {
-    case SDL_WINDOWEVENT: if (b[12] == 13) { InterlockedExchange(&ctrl_keys, 0); keys_panel_forget(); put(type, 13, 0); } break;   // the window lost the keyboard: the branch mode ends, no Ctrl is held, no arrow is the panel review's
+    case SDL_WINDOWEVENT: if (b[12] == 13) { InterlockedExchange(&ctrl_keys, 0); keys_panel_forget(); keys_map_forget(); put(type, 13, 0); } break;   // the window lost the keyboard: the branch mode ends, no Ctrl is held, no arrow is the panel review's or the map cursor's
     case SDL_KEYDOWN: {
         int sym = *(int *)(b + 20);
         bool posted = posting_tid != 0 && posting_tid == GetCurrentThreadId();   // the dev harness's own key, posted through SDL's queue, which Windows never sees
         if (sym == 0x400000E0) { if (posted) InterlockedOr(&ctrl_keys, 4); else if (!win_down(VK_RMENU)) InterlockedOr(&ctrl_keys, 1); }   // the left Ctrl, unless it is AltGr's (it comes with the right Alt down)
         else if (sym == 0x400000E4) InterlockedOr(&ctrl_keys, posted ? 8 : 2);
-        if (!b[13] && dir_of(sym) >= 0) hooks_dir_key(dir_of(sym), true);         // EDGE REPEAT: a direction pressed (its own repeats are not)
+        bool mn = menu_live();                                                    // THE SETTINGS MENU'S HOLD ON INPUT: the press is the menu's alone, kept from the game below
+        if (!mn && !b[13] && dir_of(sym) >= 0) hooks_dir_key(dir_of(sym), true);  // EDGE REPEAT: a direction pressed (its own repeats are not)
         unsigned km = key_mods(*(unsigned short *)(b + 24), posted); bool cd = keys_ctrl_down();
         // THE PANEL REVIEW ON CTRL AND THE ARROWS: a fresh Up or Down with exactly Ctrl, under the panel lease, is the mod's until let go
         int pd = panel_dir_of(sym);
-        bool pk = pd >= 0 && !b[13] && cd && (km & 0x00C0) && !(km & (0x0F03u | ALTGR_HELD)) && hold_panel_live();
+        bool pk = !mn && pd >= 0 && !b[13] && cd && (km & 0x00C0) && !(km & (0x0F03u | ALTGR_HELD)) && hold_panel_live();
         if (pk) { InterlockedOr(&panel_kept, (posted ? 4L : 1L) << pd); panel_up_frame[pd] = 0; }
-        put(type, sym, b[13], (int)km | (cd ? CTRL_DOWN : 0) | (pk ? PANEL_KEPT : 0)); break;   // keycode, repeat flag, modifiers held as Windows confirms them (and whether a Ctrl key is down, and whether the press is the panel review's)
+        // THE MAP CURSOR: a fresh plain arrow (no Ctrl, Alt or Windows key) in a direction the readers asked for, while the walk's lease or its tail is fresh
+        int md = map_dir_of(sym);
+        bool mk = !mn && md >= 0 && !b[13] && !cd && !(km & 0x0FC0u) && (map_dirs & (1L << md)) && hold_armed();
+        if (mk) { InterlockedOr(&map_kept, (posted ? 16L : 1L) << md); InterlockedIncrement(&map_unread[md]); InterlockedAnd(&map_released, ~(1L << md)); map_up_frame[md] = 0; }   // a new press: one more unread, and its own release still to come
+        put(type, sym, b[13], (int)km | (cd ? CTRL_DOWN : 0) | (pk ? PANEL_KEPT : 0) | (mk ? MAP_KEPT : 0));   // keycode, repeat flag, modifiers held as Windows confirms them (and whether a Ctrl key is down, and whether the press is the panel review's or the map cursor's)
+        if (mn) menu_block(ev);
+        break;
     }
     case SDL_KEYUP: {
         int sym = *(int *)(b + 20);
         if (sym == 0x400000E0) InterlockedAnd(&ctrl_keys, ~5L); else if (sym == 0x400000E4) InterlockedAnd(&ctrl_keys, ~10L);
         if (panel_dir_of(sym) >= 0) { InterlockedAnd(&panel_kept, ~(5L << panel_dir_of(sym))); panel_up_frame[panel_dir_of(sym)] = 0; }   // the panel review's arrow let go: the game has that direction back
+        if (map_dir_of(sym) >= 0 && (map_kept & (17L << map_dir_of(sym)))) InterlockedOr(&map_released, 1L << map_dir_of(sym));   // the map cursor's arrow let go: the game has that direction back once lime has taken this release (keys_map_kept)
         if (dir_of(sym) >= 0) hooks_dir_key(dir_of(sym), false);                  // EDGE REPEAT: let go
         break;
     }
-    case SDL_MOUSEBUTTONDOWN: put(type, 0, 0); break;
+    case SDL_MOUSEBUTTONDOWN: put(type, 0, 0); if (menu_live()) menu_block(ev); break;
+    case 0x302: case 0x303: case 0x400: case 0x403: if (menu_live()) menu_block(ev); break;   // typed text (SDL_TEXTEDITING, SDL_TEXTINPUT), the mouse's motion and wheel: the game's alone, unless the settings menu holds input
     // A raw joystick event. SDL raises one beside every controller event of a pad it has open as a game controller; for
     // such a pad the controller event is the one read, so its raw events stay out of the ring (B9; known_pad, and the
     // drain still asks SDL for any that come before the pad's first controller event). A joystick that is no game
@@ -505,20 +673,27 @@ static int watch(void *, void *ev)
     case SDL_JOYBUTTONDOWN: if (!known_pad(*(int *)(b + 8))) put(type, b[12], 0, *(int *)(b + 8)); break;              // button, -, the joystick
     case SDL_JOYHATMOTION: if (b[13] && !known_pad(*(int *)(b + 8))) put(type, b[13], 0, *(int *)(b + 8)); break;     // a d-pad direction pressed, -, the joystick
     case SDL_JOYAXISMOTION: if (!known_pad(*(int *)(b + 8))) raw_axis(b[12], *(short *)(b + 16), *(int *)(b + 8)); break;   // axis, value, the joystick: at its marks only
-    case SDL_CONTROLLERBUTTONDOWN:                                                  // button
+    case SDL_CONTROLLERBUTTONDOWN: {                                                // button
         note_pad(*(int *)(b + 8));
-        if (b[12] >= 11 && b[12] <= 14) hooks_dir_key(b[12] - 11, true);           // EDGE REPEAT: the d-pad (up, down, left, right)
-        put(type, b[12], 0); break;
+        bool mn = menu_live();
+        if (!mn && b[12] >= 11 && b[12] <= 14) hooks_dir_key(b[12] - 11, true);    // EDGE REPEAT: the d-pad (up, down, left, right)
+        put(type, b[12], 0);
+        if (mn) menu_block(ev);                                                     // the settings menu's: kept from the game
+        break;
+    }
     case SDL_CONTROLLERBUTTONUP:
         note_pad(*(int *)(b + 8));
         if (b[12] >= 11 && b[12] <= 14) hooks_dir_key(b[12] - 11, false);
         break;
-    case SDL_CONTROLLERAXISMOTION:                                                  // axis, value
+    case SDL_CONTROLLERAXISMOTION: {                                                // axis, value
         note_pad(*(int *)(b + 8));
-        if (b[12] == 0 || b[12] == 1) stick_dir(b[12], *(short *)(b + 16));         // EDGE REPEAT: the left stick's directions
-        pad_axis(b[12], *(short *)(b + 16));                                        // into the ring at the drain's marks only; the right stick kept aside (B9)
+        short v = *(short *)(b + 16);
+        if (menu_live()) { if (v) InterlockedIncrement(&menu_blocked); *(short *)(b + 16) = 0; }   // the settings menu holds input: every stick and trigger at the centre for the game
+        if (b[12] == 0 || b[12] == 1) stick_dir(b[12], *(short *)(b + 16));         // EDGE REPEAT: the left stick's directions, as the game gets them
+        pad_axis(b[12], v);                                                         // into the ring at the drain's marks only; the right stick kept aside (B9)
         if (b[12] == 2 || b[12] == 3) *(short *)(b + 16) = 0;                      // the right stick: the mod's; the game gets the centre
         break;
+    }
     }
     return 1;
 }
@@ -577,11 +752,29 @@ static void layout_refresh()
     }
 }
 
+// the table at the top of this file: the action of a key pressed with exactly these modifiers (and AltGr or not), 0 for
+// none: first a character the layout types with Shift or AltGr, on exactly that (KEYS AS TYPED); then the key with
+// exactly its modifiers
+static int bound_action(int sym, int held, bool altgr)
+{
+    int fs = fold(sym), typed = held | (altgr ? KMOD_G : 0);
+    if (typed & (KMOD_S | KMOD_G)) { layout_refresh(); for (auto &bd : binds) if (bd.lay_sym && bd.lay_sym == fs && bd.lay_mods == typed) return bd.action; }
+    for (auto &bd : binds) if (bd.sym == fs && bd.mods == held) return bd.action;
+    return 0;
+}
+
 void keys_drain(KeyDrain &out, bool text_entry_active)
 {
     static bool ls_out[2], trig_down[2], rs_out, raw_out[8];   // pushed: the left stick's two axes, the triggers, the right stick, a raw joystick's axes
     out.any_input = false; out.cancel = false; out.focus_lost = false; out.look = false;
-    auto pad = [&](int i) { if (!text_entry_active && pad_binds[i].action) out.actions.push_back(pad_binds[i].action); };   // a pad input's action, if it has one
+    bool menu = menu_on != 0;                                   // the settings menu is open: every key is the menu's (THE SETTINGS MENU'S HOLD ON INPUT)
+    // a pad input's action, if it has one; in the settings menu only the panel's steps (the menu's panel) and the repeat
+    auto pad = [&](int i) {
+        int a = pad_binds[i].action;
+        if (text_entry_active || !a) return;
+        if (menu) { if (a == ACT_READER_KEY + '<' || a == ACT_READER_KEY + '>') a = ACT_MENU + (a - ACT_READER_KEY); else if (a != ACT_REPEAT) return; }
+        out.actions.push_back(a);
+    };
     // the modifiers SDL held that Windows did not (B3): logged, a few times a session, so a player's log shows it
     if (long md = InterlockedExchange(&mods_dropped, 0)) {
         static int n;
@@ -616,28 +809,41 @@ void keys_drain(KeyDrain &out, bool text_entry_active)
             // where nothing moves, the line already said is left to finish instead of being cut off by every repeat
             // (EDGE REPEAT, held keys). In a text field every repeat still stops speech.
             if (e.b && !text_entry_active && nav_key(sym)) { out.look = true; continue; }
+            if (menu && e.b) continue;                                            // the settings menu: a held key's repeats do nothing at all (and leave its line to finish)
             out.any_input = true; out.syms.push_back(sym);
             if (sym == 27 && !e.b) out.cancel = true;                             // Escape: the game's cancel (the readers say where a cancel moved the cursor)
             if (text_entry_active && (e.c & PANEL_KEPT)) InterlockedAnd(&panel_kept, ~(5L << panel_dir_of(sym)));   // no step in a text field, so the hold keeps nothing either
+            if (text_entry_active && (e.c & MAP_KEPT)) map_end(map_dir_of(sym));                                  // the same for the map cursor
             if (e.b || text_entry_active) continue;                               // a held key repeating is no new command
             if (e.c & 0x0C00) continue;                                           // with the Windows key held: the system's
+            if (menu) {
+                // THE SETTINGS MENU (settings_menu.cpp): its keys first (the plain arrows, Enter, Escape, Ctrl+Up and
+                // Ctrl+Down); then from the table the speech history's keys and the repeat key as everywhere, the panel
+                // review's four keys as the menu's panel, and key_settings to close it. Any other key does nothing.
+                int mh = ((e.c & 0x00C0) ? KMOD_C : 0) | ((e.c & 0x0003) ? KMOD_S : 0) | ((e.c & 0x0300) ? KMOD_A : 0);
+                if (int mk = menu_key_of(sym, mh)) { out.actions.push_back(ACT_MENU + mk); continue; }
+                int a = bound_action(sym, mh, (e.c & ALTGR_HELD) != 0);
+                if (a == ACT_HISTORY_PREV || a == ACT_HISTORY_NEXT || a == ACT_HISTORY_NEWEST || a == ACT_REPEAT || a == ACT_SETTINGS) out.actions.push_back(a);
+                else if (a == ACT_READER_KEY + '<' || a == ACT_READER_KEY + '>' || a == ACT_READER_KEY + '{' || a == ACT_READER_KEY + '}') out.actions.push_back(ACT_MENU + (a - ACT_READER_KEY));
+                continue;
+            }
             // the panel review on Ctrl and the arrows: a press the watch marked, which the hold keeps from the game
             if (e.c & PANEL_KEPT) { out.actions.push_back(ACT_READER_KEY + (panel_dir_of(sym) == 0 ? '<' : '>')); continue; }
+            // the map cursor: a plain arrow the watch marked (the pump passes it on only when the hold kept it from the map's question)
+            if (e.c & MAP_KEPT) { out.actions.push_back(ACT_READER_KEY + map_letters[map_dir_of(sym)]); continue; }
             // the modifiers as the watch confirmed them with Windows (key_mods); AltGr is none of them
             int held = ((e.c & 0x00C0) ? KMOD_C : 0) | ((e.c & 0x0003) ? KMOD_S : 0) | ((e.c & 0x0300) ? KMOD_A : 0);
             if (branch_keys && !held && branch_key_of(sym)) { out.actions.push_back(ACT_READER_KEY + branch_key_of(sym)); continue; }   // the branch mode's own keys
             if (held == KMOD_C && (e.c & CTRL_DOWN) && walk_key_of(sym)) { out.actions.push_back(ACT_READER_KEY + walk_key_of(sym)); continue; }   // the map walk: Ctrl and an arrow or Enter (the pump hands it on only while the hold kept it from the game)
-            // the table at the top of this file: first a character the layout types with Shift or AltGr, on exactly
-            // that (KEYS AS TYPED); then the key with exactly its modifiers
-            int fs = fold(sym), typed = held | ((e.c & ALTGR_HELD) ? KMOD_G : 0); bool fired = false;
-            if (typed & (KMOD_S | KMOD_G)) { layout_refresh(); for (auto &bd : binds) if (bd.lay_sym && bd.lay_sym == fs && bd.lay_mods == typed) { out.actions.push_back(bd.action); fired = true; break; } }
-            if (!fired) for (auto &bd : binds) if (bd.sym == fs && bd.mods == held) { out.actions.push_back(bd.action); break; }
+            // the table at the top of this file (bound_action)
+            if (int a = bound_action(sym, held, (e.c & ALTGR_HELD) != 0)) out.actions.push_back(a);
         } else if (e.type == SDL_CONTROLLERBUTTONDOWN) {
             // THE GAMEPAD's buttons (the table pad_binds at the top): the two stick clicks, on press. While a text
             // field is open the pad does nothing of the mod's, like the keyboard's mod keys; a press still stops speech.
             out.any_input = true;
             if (e.a == 1) out.cancel = true;                                      // the pad's B: the game's cancel
             if (text_entry_active) continue;
+            if (menu) { if (int mp = menu_pad_of(e.a)) out.actions.push_back(ACT_MENU + mp); else if (e.a == 8) pad(PAD_RIGHT_CLICK); continue; }   // the settings menu: the d-pad, A and B; the right stick click repeats
             if (branch_keys && branch_pad_of(e.a)) out.actions.push_back(ACT_READER_KEY + branch_pad_of(e.a));   // the branch mode's own keys on the pad: d-pad, A, B
             else if (e.a == 7 || e.a == 8) pad(e.a == 7 ? PAD_LEFT_CLICK : PAD_RIGHT_CLICK);
         } else if (e.type == SDL_CONTROLLERAXISMOTION) {
