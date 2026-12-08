@@ -1520,7 +1520,16 @@ tba_syncFocus = function(out, st) {
         // lines the game draws inside the option itself (a hero's description under the name); the numbers on a
         // battle row's effect pictures are said above as stacks
         var inBattleList = bs != null && (c == bs.enemyChrome || c == bs.allyChrome);
-        if (td >= 2) for (ol in (inBattleList ? tba_gatherNoFx(o, [], 1) : tba_gather(o, [], 1))) if (ol != o) { rec.push("help"); rec.push(tba_curText(cur, ol, tba_ltx(ol))); rec.push(tba_li(ol)); }
+        // (2026-12-08, item 51) a cost drawn as its number with "MP" beside it, a battle skill row's "104" and "MP", is said
+        // as one, "104 MP", as the Skills screen says a skill's cost ("18 MP", panels.hx); it had been "Melt Armor, 104, MP."
+        var inner = [];
+        if (td >= 2) for (ol in (inBattleList ? tba_gatherNoFx(o, [], 1) : tba_gather(o, [], 1))) if (ol != o) { var ip = [tba_curText(cur, ol, tba_ltx(ol)), tba_li(ol)]; inner.push(ip); }
+        var ii = 0;
+        while (ii < inner.length) {
+          var it0 = tba_trim(Std.string(inner[ii][0])); var nx0 = ii + 1 < inner.length ? tba_trim(Std.string(inner[ii + 1][0])) : "";
+          if ((nx0 == "MP" || nx0 == "HP") && it0 != "" && tba_pvBareNum(it0)) { rec.push("help"); rec.push(it0 + " " + nx0); rec.push(inner[ii][1]); ii += 2; }
+          else { rec.push("help"); rec.push(inner[ii][0]); rec.push(inner[ii][1]); ii++; }
+        }
         if (fmw != "" && !fmFirst) { rec.push("state"); rec.push(fmw); rec.push(""); }      // (2026-12-06, ui.hx) a hero listed once per form: the form (above, on the bind list)
         if (td >= 2 && entering && tba_infoList(st, c)) tba_helpSeen = [];      // (item 55: A BATTLE LIST'S DESCRIPTION ON ARRIVING, above tba_helpBoxes)
         if (td >= 2) { tba_gainHelp(rec, c); tba_detailParts(rec, st); tba_helpParts(rec, st, false, 0); tba_battleLevels(rec, st, c); tba_gsPart(rec, st, o); }      // (tba_gsPart, 2026-12-06, ui.hx: a skill the item grants, in brackets after its text)

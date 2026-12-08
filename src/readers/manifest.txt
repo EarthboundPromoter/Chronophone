@@ -13,4 +13,5 @@ sync.hx
 mechanics.hx
 enemies.hx
 bosses.hx
+describe.hx
 bespoke/*.hx

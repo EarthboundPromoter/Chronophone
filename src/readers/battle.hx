@@ -724,6 +724,7 @@ tba_capFirst = function(s) { s == null || s == "" ? "" : s.charAt(0).toUpperCase
 // the end of the look (tba_holdPass) the look's records are read in order, each item taken into the held lists, and the
 // held lists said and emptied before each battle line. Everything else keeps its order.
 tba_holdNew = []; tba_popHeld = []; tba_stunHeld = []; tba_holdSeq = 0;      // popHeld: [unit, name, up or down, count, order]; stunHeld: [unit, stars (0: no longer stunned), order]
+tba_sleepHeld = [];      // (2026-12-08, S25) [unit, the sleep timer's Z's lit, order]: a rise of the timer, held and grouped as the stuns are (describe.hx, THE SLEEP TIMER)
 tba_holdMark = function(out, kind, item) { tba_gainFlush(out); tba_holdNew.push(item); out.push(["C", "hold", kind, Std.string(tba_holdNew.length - 1)]); 0; };
 tba_popHold = function(out, ow, w) {
   var n = tba_wordCount(ow, w); var dir = w.charAt(w.length - 1) == "+" ? "up" : "down"; var nm = tba_popName(StringTools.trim(w.substr(0, w.length - 1)));
@@ -737,7 +738,7 @@ tba_stunHold = function(out, c, n) {
   0;
 };
 tba_holdAdd = function(kind, it) {
-  var pop = kind == "pop"; var lst = pop ? tba_popHeld : tba_stunHeld; var k = -1; var i = 0;
+  var pop = kind == "pop"; var lst = pop ? tba_popHeld : (kind == "sleep" ? tba_sleepHeld : tba_stunHeld); var k = -1; var i = 0;
   while (i < lst.length) { var h = lst[i]; if (k < 0 && h[0] == it[0] && (!pop || (h[1] == it[1] && h[2] == it[2]))) k = i; i++; }
   tba_holdSeq++;
   if (pop) { if (k >= 0) lst[k][3] = it[3]; else lst.push([it[0], it[1], it[2], it[3], tba_holdSeq]); }
@@ -822,11 +823,15 @@ tba_stunLines = function(b) {
 };
 // the held lines said into res, the kind held first before the other, and the lists emptied
 tba_holdRelease = function(res, b) {
-  if (tba_popHeld.length > 0 || tba_stunHeld.length > 0) {
-    var popFirst = tba_stunHeld.length == 0 || (tba_popHeld.length > 0 && tba_popHeld[0][4] < tba_stunHeld[0][2]);
-    var ls = popFirst ? tba_popLines(b).concat(tba_stunLines(b)) : tba_stunLines(b).concat(tba_popLines(b));
-    for (l in ls) { var hr = ["Q", "combat", "word", l, ""]; res.push(hr); }
-    tba_popHeld = []; tba_stunHeld = [];
+  if (tba_popHeld.length > 0 || tba_stunHeld.length > 0 || tba_sleepHeld.length > 0) {
+    // (2026-12-08) three kinds, the sleep timer's rises among them: each kind's lines in the order its first item was held
+    var kinds = [];
+    if (tba_popHeld.length > 0) { var kp = [tba_popHeld[0][4], tba_popLines(b)]; kinds.push(kp); }
+    if (tba_stunHeld.length > 0) { var ks = [tba_stunHeld[0][2], tba_stunLines(b)]; kinds.push(ks); }
+    if (tba_sleepHeld.length > 0) { var kz = [tba_sleepHeld[0][2], tba_sleepLines(b)]; kinds.push(kz); }
+    kinds.sort(function(ka, kb) { ka[0] < kb[0] ? -1 : (ka[0] > kb[0] ? 1 : 0); });
+    for (kd in kinds) for (l in kd[1]) { var hr = ["Q", "combat", "word", l, ""]; res.push(hr); }
+    tba_popHeld = []; tba_stunHeld = []; tba_sleepHeld = [];
   }
   0;
 };
@@ -853,9 +858,9 @@ tba_holdPass = function(out, from, b) {
   0;
 };
 tba_holdDrop = function(out, why) {
-  var n = tba_popHeld.length + tba_stunHeld.length;
-  if (n > 0) out.push(["C", "log", "held popups and stuns (" + n + ") dropped: " + why]);
-  tba_popHeld = []; tba_stunHeld = []; tba_holdNew = [];
+  var n = tba_popHeld.length + tba_stunHeld.length + tba_sleepHeld.length;
+  if (n > 0) out.push(["C", "log", "held popups, stuns and sleep timers (" + n + ") dropped: " + why]);
+  tba_popHeld = []; tba_stunHeld = []; tba_sleepHeld = []; tba_holdNew = [];
   0;
 };
 // ---- FLOATING WORDS: whose word. (2026-12-06, the owner's "floating words given to the wrong fighter".) The rule had
@@ -1999,6 +2004,8 @@ tba_syncBattle = function(out, flags) {
     tba_iconCheck(out, b);
     tba_critCheck(out, b);
     tba_stunCheck(out, b);
+    tba_sleepCheck(out, b);      // (2026-12-08, S25) the sleep timer's Z's rising (describe.hx, THE SLEEP TIMER)
+    tba_formCheck(out, b);       // (2026-12-08, item 61) an enemy's drawn form changing: "Magma Beast changes form." (describe.hx, THE FORM LINE)
     tba_pickCheck(out, b);
     tba_chanCheck(out, b);
     // (Q7-5: these two read the battle's own objects only once its first turn has begun, after silent game exits as

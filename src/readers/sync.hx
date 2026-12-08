@@ -21,6 +21,8 @@
 // of interest (comma and period, and the pad's right stick left and right), "/" a mark (slash), "?" every mark
 // cleared (Ctrl+Shift+slash); off the mission map each says "No map here".
 // (2026-12-06) "x" skill points (L): the party's on a mission, the classes on All Heroes in town (L SKILL POINTS below).
+// (2026-12-08, item 61) "d" the describe key (X): what the selected unit looks like (describe.hx). A battle quick check
+// leaves its unit as the one X describes, until the selection moves or the panel review steps.
 tba_SupplyChrome = Type.resolveClass("timegame.ui.SupplyChrome"); tba_BookChrome = Type.resolveClass("timegame.ui.BookChrome");
 // E and P: the counter wherever the game draws it (the mission map's two boxes, the Particles beside the Break menu,
 // a vendor's), as drawn ("126 Particles"); elsewhere "not shown here"
@@ -125,8 +127,9 @@ tba_key = function(k) {
   else if (k == "x") r = tba_spKey();      // L: skill points (item 15; "x", since "k" is the map cursor's Up)
   else if (k == "s") r = onMap ? tba_seedKey(fst) : [["I", "key", "word", "No seed here", ""]];
   else if (k == "r" || k == "," || k == "." || k == "/" || k == "?") r = tba_mapKey(fst, k, onMap);
-  else if (qa >= 0 && k.length == 1) r = inBattle ? tba_quickLine(b, 1, qa + 1) : (onMap ? tba_mapFaceLine(fst, qa + 1) : [["I", "key", "word", "No party shown here", ""]]);
-  else if (qe >= 0 && k.length == 1) r = inBattle ? tba_quickLine(b, 2, qe + 1) : [["I", "key", "word", "No enemies here", ""]];
+  else if (k == "d") r = tba_dsKey();      // X: what the selected unit looks like (describe.hx)
+  else if (qa >= 0 && k.length == 1) { r = inBattle ? tba_quickLine(b, 1, qa + 1) : (onMap ? tba_mapFaceLine(fst, qa + 1) : [["I", "key", "word", "No party shown here", ""]]); tba_dsLast = inBattle ? tba_dsQuick(b, 1, qa + 1) : null; }
+  else if (qe >= 0 && k.length == 1) { r = inBattle ? tba_quickLine(b, 2, qe + 1) : [["I", "key", "word", "No enemies here", ""]]; tba_dsLast = inBattle ? tba_dsQuick(b, 2, qe + 1) : null; }
   r;
 };
 tba_verbosity = 2; tba_asDrawn = false; tba_hpOnHighlight = true; tba_readPending = false; tba_panelAuto = true;      // (tba_asDrawn: the setting combat_as_drawn at combat_verbosity 2 and 3, each number as the game draws it; 2026-12-06)
@@ -197,7 +200,7 @@ tba_sync = function(flags, input) {
       var found = pending ? true : tba_syncFocus(out, st);
       // the selection changed: remember what each panel held, for the panel review's starting place (not for the same
       // selection said again after a press that did not move it, EDGE REPEAT in core.hx: the review keeps its place)
-      if (out.length > nrec0 && out[out.length - 1][1] == "focus" && !tba_navAgain) { tba_pvSaidRec = out[out.length - 1]; tba_pvNote(st); }
+      if (out.length > nrec0 && out[out.length - 1][1] == "focus" && !tba_navAgain) { tba_pvSaidRec = out[out.length - 1]; tba_pvNote(st); tba_dsLast = null; }      // (2026-12-08: X follows the selection again, describe.hx)
       // the map's marks brought up to date when its screen returned (map.hx, MARKS): the library writes the file
       if (tba_mkDirty) { var msr = tba_mkSave(); if (msr != null) out.push(msr); }
       // A selection the game itself moves on a timer (the mission's results box taking focus after its countdown)

@@ -90,7 +90,11 @@ tba_uiEmpty = function(d) {
 // "skill points to spend" when the face draws the mark (as All Heroes does), the word "reserve" (the row has no
 // title of its own; the word is the mod's, kept by the owner on 2026-12-03), and the face's place in the row.
 // (2026-12-06: the face's mark is a picture with no count drawn in it, FaceIcon.new L83 to L91, "skill_point_tiny.png",
-// unlike the badge on a hero card or in All Heroes, so it keeps its words and no number is said.)
+// unlike the badge on a hero card or in All Heroes, so it kept its words and no number was said.)
+// (2026-12-08, item 51; the coordinator's word for the owner: the small square portrait with a plus below the bottom-left
+// card is this reserve face, and its mark is skill_point_tiny.png, FaceIcon.new L83 to L91, shown by the badges' own rule
+// on the hero's base form, FaceIcon.updateBars L118 to L121) The mark is said as the cards say their badge, with the
+// game's own count (core.hx tba_spCount, the rule the mark itself is shown by): "Iana, Ranger, 2 skill points, reserve".
 tba_uiReserveFace = function(st) {
   var r = null; var ri = Reflect.field(st, "_selectedReserveIndex"); var rc = Reflect.field(st, "reserveChromes");
   var f = (ri == null || rc == null) ? null : rc.get(ri);
@@ -99,7 +103,7 @@ tba_uiReserveFace = function(st) {
     var cdef = ch.characterDefinition();
     var parts = ["label", Std.string(ch.name), "", "label", (cdef != null && Reflect.field(cdef, "className") != null) ? Std.string(cdef.className) : ch.getClassName(), ""];
     var spi = Reflect.field(f, "skillPointIcon");
-    if (tba_spBadgeOn(spi)) { parts.push("state"); parts.push("skill points to spend"); parts.push(""); }      // (batch 3 item 46: core.hx tba_spBadgeOn)
+    if (tba_spBadgeOn(spi)) { var spn = tba_spCount(ch); parts.push("state"); parts.push(spn > 0 ? spn + (spn == 1 ? " skill point" : " skill points") : "skill points to spend"); parts.push(""); }      // (batch 3 item 46: core.hx tba_spBadgeOn)
     parts.push("state"); parts.push("reserve"); parts.push("");
     var n = 0; for (k in rc.keys()) n++;
     r = [f, [], ri, n, null, null, parts];
@@ -113,9 +117,58 @@ tba_uiReserveFace = function(st) {
 tba_uiCardPlace = function(d, idx, cards) {
   var r = d; var n = 0;
   if (cards != null) for (k in cards.keys()) n++;
-  if (d != null && d[0] != null && idx != null && n > 0 && d.length < 7) r = [d[0], d[1], idx, n, d[4]];
+  if (d != null && d[0] != null && idx != null && n > 0 && d.length < 7) {
+    var card = tba_cardOf(d[0]);
+    if (card == null) r = [d[0], d[1], idx, n, d[4]];
+    else { var cl = tba_cardLine(card); var body = cl[0]; r = [d[0], d[1], idx, n, d[4], null, body, null, body.join("|") + "|" + idx + "|" + n]; }      // (item 51: THE PARTY CARD'S LINE below)
+  }
   r;
 };
+// ---- THE PARTY CARD'S LINE (item 51; owner, 2026-12-07: "Yes. And I agree about your cleaner read as well."; and
+// 2026-12-08: "I suggest we put in skill points in the menu, since that's the last place they don't show."). A hero
+// card (PartyMenuGroup: the party menu with its Formation, mission setup and the reserve screen) draws each value above
+// its label ("511/511" over "HP", "MAX" over "XP"), a skill point badge with its count inside (skillPointIcon, a
+// SkillPointIcon) and, on the leader's card, the LEADER tag (leaderLabel, made visible by PartyMenuGroup.updateLeader L233
+// for the party's leader). The line read the labels in drawn order and left the badge and the tag out: "Darius, Marine,
+// HP, 511/511, MP, 205/205, MAX, XP, Stamina 100%". Now the name and class, "leader", the badge by the game's own rule
+// (core.hx tba_spBadgeOn, as All Heroes and L say it), then each value after its label: "Claire, Genius, leader, 2 skill
+// points, HP 727/727, MP 557/557, XP 243/400, stamina 100%, 3 of 6". The order is the owner's proposal, to settle in
+// play. On Formation the column goes before HP (tba_uiFormation). The panel review's card lines are the same words.
+tba_cardOf = function(o) {
+  var p = o; var d = 0; var r = null;
+  while (r == null && p != null && d < 5) { if (tba_cn(p) == "timegame.ui.PartyMenuGroup" && Reflect.field(p, "character") != null) r = p; p = Reflect.field(p, "parent"); d++; }
+  r;
+};
+// the card's words: [the name and class, the values each after its label]
+tba_cardText = function(card) {
+  var ll = Reflect.field(card, "leaderLabel"); var ls = [];
+  for (l in tba_gather(card, [], 0)) if (l != ll && !tba_underClass(l, "timegame.ui.SkillPointIcon")) ls.push(tba_trim(tba_lt(l)));
+  var names = []; var stats = []; var k = 0;
+  while (k < ls.length) {
+    var t = ls[k]; var nx = k + 1 < ls.length ? ls[k + 1] : "";
+    if (t == "") k++;
+    else if ((t == "HP" || t == "MP") && nx != "") { stats.push(t + " " + nx); k += 2; }
+    else if (nx == "XP") { stats.push("XP " + t); k += 2; }      // (the XP value is drawn above its word: "MAX", "243/400")
+    else if (t.toUpperCase() == "LEADER") k++;      // (said from the tag's own visibility below)
+    else if (StringTools.startsWith(t.toLowerCase(), "stamina")) { stats.push("stamina" + t.substr(7)); k++; }
+    else { names.push(t); k++; }
+  }
+  var r = [names, stats]; r;
+};
+// [the parts of the card's line, where the stats begin in them (Formation's column goes there)]
+tba_cardLine = function(card) {
+  var tx = tba_cardText(card); var parts = [];
+  for (nm in tx[0]) { parts.push("label"); parts.push(nm); parts.push(""); }
+  var ll = Reflect.field(card, "leaderLabel");
+  if (ll != null && ll.exists == true && ll.visible == true) { parts.push("state"); parts.push("leader"); parts.push(""); }
+  var sp = Reflect.field(card, "skillPointIcon");
+  if (tba_spBadgeOn(sp)) { parts.push("state"); parts.push(tba_spWords(sp, false)); parts.push(""); }
+  var at = parts.length;
+  for (s in tx[1]) { parts.push("value"); parts.push(s); parts.push(""); }
+  var r = [parts, at]; r;
+};
+// the card's line as one text (the panel review's card lines): "Claire, Genius, leader, 2 skill points, HP 727/727, ..."
+tba_cardLineText = function(card) { var ps = tba_cardLine(card)[0]; var ws = []; var k = 0; while (k + 2 < ps.length) { ws.push(Std.string(ps[k + 1])); k += 3; } ws.join(", "); };
 // FRONT AND BACK (owner, 2026-12-06, promised to a player): the formation's two columns are the front (places 1 to 3,
 // drawn on the left of the party menu) and the back (places 4 to 6, on the right): PartyMenuGroup.setDefaultPosition
 // L338 to L353 puts a place below 3 in the left column and the rest in the right one, top to bottom, the same places
@@ -149,7 +202,10 @@ tba_uiFormation = function(st, d) {
     if (d.length > 6 && d[6] != null) { for (x in d[6]) parts.push(x); }
     else tba_boxParts(parts, d[0]);
     if (parts.length > 0) {
-      var at = parts.length > 6 ? 6 : parts.length;      // after the name and class, the card's first two lines
+      // (item 51) before the first value, HP, so after the name, class, leader and skill points; failing an HP value,
+      // after the card's first two lines as before
+      var at = -1; var q = 0; while (q + 2 < parts.length) { if (at < 0 && parts[q] == "value" && StringTools.startsWith(Std.string(parts[q + 1]), "HP ")) at = q; q += 3; }
+      if (at < 0) at = parts.length > 6 ? 6 : parts.length;
       var out = parts.slice(0, at).concat(w).concat(parts.slice(at));
       r = [d[0], d[1], d[2], d[3], d[4], d.length > 5 ? d[5] : null, out, null, out.join("|") + "|" + d[2] + "|" + d[3]];
     }

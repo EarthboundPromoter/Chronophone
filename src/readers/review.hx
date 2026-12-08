@@ -397,8 +397,10 @@ tba_critCheck = function(out, b) {
   0;
 };
 // ---- S25, stun build-up. The game draws it: one, two or three stars turn over a stunned fighter's head, more
-// stars for a longer stun (seen live: one star at a stun count of 15, two at 40, three at 90). The stars are the
-// only meter there is; nothing is drawn for sleep building up. Said when the stars appear or their number rises
+// stars for a longer stun (seen live: one star at a stun count of 15, two at 40, three at 90). Stun has no build-up:
+// Stun damage stuns at once, its counter (damage over max HP, times 250) standing in for the turn bar until it runs out
+// (BattleState.handleTurnOrder); the stars show its size. (Sleep does build up, and the game draws it: THE SLEEP TIMER,
+// describe.hx; this comment had said nothing was drawn for it, 2026-12-08.) Said when the stars appear or their number rises
 // ("Leon stunned, 2 stars"), and when they are gone ("Leon no longer stunned"); a falling number is not said.
 // (2026-12-07, item 54) Several units at once are one line, by star count (battle.hx, HELD AND GROUPED).
 tba_stunStars = function(c) {
@@ -440,7 +442,11 @@ tba_stateParts = function(rec, c) {
     rec.push("state"); rec.push(w); rec.push("");
   }
   else if (tba_critShown(c)) { rec.push("state"); rec.push("critical"); rec.push(""); }
-  if ((sp != null && tba_shown(sp.sleepIcon)) || (ai != null && ai.isSleeping() == true)) { rec.push("state"); rec.push("asleep"); rec.push(""); }
+  // (2026-12-08, S25) asleep by the game's own test; the figure's sleepIcon is the sleep timer's three Z's
+  // (CharacterActor.setupSleepSprite), drawn from a third of the timer, so it is said as the timer (describe.hx), never
+  // as "asleep" (it had made every unit with one Z lit "asleep")
+  if (ai != null && ai.isSleeping() == true) { rec.push("state"); rec.push("asleep"); rec.push(""); }
+  var slv = tba_sleepLevel(c); if (slv > 0) { rec.push("state"); rec.push("sleep timer " + slv + " of 3"); rec.push(""); }
   if ((sp != null && tba_shown(sp.stunStars)) || (ai != null && ai.stunCounter > 0)) { var stn = tba_stunStars(c); rec.push("state"); rec.push(stn > 0 ? "stunned, " + stn + (stn == 1 ? " star" : " stars") : "stunned"); rec.push(""); }
   for (mw in tba_mechStates("state", c)) { rec.push("state"); rec.push(mw); rec.push(""); }      // the mechanics table's words for the fighter's states
   0;

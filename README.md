@@ -1,6 +1,6 @@
 # Chronophone
 
-**Version 0.9.8 — beta**
+**Version 0.9.81 — beta**
 
 A screen-reader mod for **Time Break Chronicles**. It speaks the menus,
 dialogue, scenes, mission map and battles through your screen reader (via
@@ -41,12 +41,13 @@ it. Your `Chronophone.ini`, map marks and logs are kept.
 The installer is not code-signed, so Windows may show "Windows protected your
 PC" when you run it. Choose More info, then Run anyway.
 
-**By hand.** Extract `Chronophone-0.9.8.zip` from the same release into the
+**By hand.** Extract `Chronophone-0.9.81.zip` from the same release into the
 game folder, the one containing `TimeBreak.exe`. That adds `lime.dll`,
-`prism.dll` and a `Chronophone` folder. No game files are changed, and no
-loader is needed: the game picks up `lime.dll` by itself.
+`prism.dll`, `Chronophone_descriptions.txt` and a `Chronophone` folder. No
+game files are changed, and no loader is needed: the game picks up `lime.dll`
+by itself.
 
-Either way, the mod announces "Chronophone 0.9.8" when the game starts.
+Either way, the mod announces "Chronophone 0.9.81" when the game starts.
 
 **Updates.** Once per launch the mod asks GitHub whether a newer version is
 out, and says so if one is. Nothing about you is sent. Turn it off in the
@@ -56,7 +57,7 @@ settings menu (Ctrl+O).
 remove your settings, map marks and logs as well. To uninstall by hand,
 delete these from the game folder:
 
-- `lime.dll` and `prism.dll`;
+- `lime.dll`, `prism.dll` and `Chronophone_descriptions.txt`;
 - the `Chronophone` folder;
 - `Chronophone.ini` and `Chronophone_marks.txt`;
 - `Chronophone.log`, `Chronophone.1.log`, `Chronophone.2.log`,
@@ -91,6 +92,19 @@ The mod follows the game's cursor and speaks whatever is selected.
   the bottom. When the map's picture and the node's menu disagree, both
   kinds are said: "Unknown, Battle". A node with more than one way on says
   "fork" and how many ways: "fork, 3 ways".
+- **Descriptions.** X says what the selected unit looks like: a hero on All
+  Heroes, a mission setup card, the party menu, the status, Skills and
+  Relics screens, and in battle the target, the unit on the status screen,
+  the unit you just checked with 1 to 6 or Ctrl+1 to 6 or read in the
+  panel, or the hero whose turn it is. It describes the form or state drawn
+  at that moment, such as a shield or a hero's form. A hero not yet rescued
+  is drawn as a black outline on All Heroes, and X describes the outline.
+  When an enemy's look changes in battle, the mod says so: "Magma Beast
+  changes form." The descriptions are in `Chronophone_descriptions.txt`,
+  beside `lime.dll`, and corrections there take effect at the next press.
+- **Sleep.** The game draws a unit's sleep timer as up to three Z's over its
+  head. Targets, quick checks and the status screen say it as drawn,
+  "sleep timer 2 of 3", and battle speech says when it rises.
 - **Dialogue and scenes** are spoken as they appear.
 - **Sections.** Screens with more than one section, such as mission setup,
   name the section as you move into it: "Active team", "Mission reserves".
@@ -140,6 +154,7 @@ Everywhere:
 - **E, P**: Encyclopedias and Particles, where the game shows them.
 - **L**: skill points: your party's on a mission, every hero's class on All
   Heroes.
+- **X**: what the selected unit looks like.
 - **Ctrl+O**: the settings menu.
 
 In battle:
@@ -200,7 +215,7 @@ goes.
 
 ## Reporting issues
 
-Include what you were doing, what you heard (or didn't), and the mod's logs
+Include what you were doing, what the mod said (or didn't), and the mod's logs
 from the game folder:
 
 - `Chronophone.log` is this run of the game, and `Chronophone.1.log` to

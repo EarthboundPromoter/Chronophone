@@ -129,6 +129,10 @@ static Bind binds[] = {
     // (2026-12-06, owner) the internal letter is x: L is already key_quick_enemy_6's, and k, j, h and l are the map
     // cursor's kept arrows (THE MAP CURSOR below; batch 2's merge moved this key off k, which the pump took for a kept Up)
     { "key_skill_points",      ACT_READER_KEY + 'x', "l",  0, "skill points: on a mission, each hero of the party with points and how many; in town, on All Heroes, the class of every hero with points" },
+    // (2026-12-08, owner, item 61: "x will be the description key") the internal letter is d (x is key_skill_points').
+    // X was free: the game reads no letter but W, A, S and D (KEY_INVENTORY.md section 3), and the mod's last use of X,
+    // the map cursor of versions up to 0.8.2, was retired on 2026-12-02.
+    { "key_describe",          ACT_READER_KEY + 'd', "x",  0, "what the selected unit looks like: the hero on All Heroes, a mission setup card, the party menu, the status, Skills and Relics screens; in battle the target, the battle status screen's unit, the unit of the panel line or quick check just read, or the hero whose turn it is" },
     // (2026-12-07, owner) the settings menu (settings_menu.cpp). Its action is ACT_SETTINGS, the library's, not a reader
     // letter (O is already key_turn_order_line's). Neither the game nor the mod had a use for Ctrl+O.
     { "key_settings",          ACT_SETTINGS,         "ctrl+o", 0, "anywhere: open or close Chronophone settings" },

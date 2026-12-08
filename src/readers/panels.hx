@@ -486,6 +486,7 @@ tba_prKey = function(st, k) {
     else { at = tba_prAt - 1; if (at < 0) { at = 0; note = "Top"; } }
     if (at >= n) at = n - 1;
     tba_prAt = at;
+    tba_dsPanelStep(st, at);      // (2026-12-08) in battle, X then describes the unit of the line read (describe.hx)
     var rec = ["I", "review"];
     if (note != "") { rec.push("word"); rec.push(note); rec.push(""); }      // (2026-12-04, audit C11: always its own sentence, "Bottom. Ok")
     for (x in lines[at]) rec.push(x);
@@ -802,12 +803,15 @@ tba_bpFxLines = function(f) {
   }
   r;
 };
+// (2026-12-08, item 61) the unit each battle panel line belongs to, in step with the lines (null for a line of no unit):
+// after a panel step X describes that unit (describe.hx tba_dsPanelStep)
+tba_bpUnits = [];
 tba_bpTargets = function(b, c) {
   var r = []; var team = c == b.enemyChrome ? b.team2 : b.team1; var tf = tba_atSlot(team, c.selectedOption); var reached = [];
   if (tf != null) reached.push(tf);
   for (t in [b.team2, b.team1]) for (f in t) if (f != null && f != tf && f.isDummy != true && tba_hitWords(f).length > 0) reached.push(f);
-  for (f2 in reached) { r.push(tba_bpFighter(b, f2)); for (fl in tba_bpFxLines(f2)) r.push(fl); }      // (item 29: its effects)
-  var info = Reflect.field(b, "infoText"); if (tba_has(info)) r.push(tba_pvT(tba_lt(info), tba_li(info)));
+  for (f2 in reached) { r.push(tba_bpFighter(b, f2)); tba_bpUnits.push(f2); for (fl in tba_bpFxLines(f2)) { r.push(fl); tba_bpUnits.push(f2); } }      // (item 29: its effects)
+  var info = Reflect.field(b, "infoText"); if (tba_has(info)) { r.push(tba_pvT(tba_lt(info), tba_li(info))); tba_bpUnits.push(null); }
   r;
 };
 tba_bpAllies = function(b) {
@@ -815,7 +819,11 @@ tba_bpAllies = function(b) {
   while (n <= 6) {
     var q = tba_quickLine(b, 1, n)[0];
     // (item 29: its effects; the allies' 1 to 6 are places 0 to 5, review.hx tba_qcSlots[0])
-    if (q.length > 4 && q[3] != "empty") { r.push(q.slice(2)); var af = tba_atSlot(b.team1, n - 1); if (af != null && tba_onField(af)) for (fl in tba_bpFxLines(af)) r.push(fl); }
+    if (q.length > 4 && q[3] != "empty") {
+      var qu = tba_dsQuick(b, 1, n);
+      r.push(q.slice(2)); tba_bpUnits.push(qu);
+      var af = tba_atSlot(b.team1, n - 1); if (af != null && tba_onField(af)) for (fl in tba_bpFxLines(af)) { r.push(fl); tba_bpUnits.push(qu); }
+    }
     n++;
   }
   var sx = Reflect.field(b, "speedText"); if (tba_has(sx)) r.push(tba_pvL("Speed " + tba_trim(tba_lt(sx))));
@@ -838,7 +846,7 @@ tba_bpReward = function() {
   r;
 };
 tba_panels.set("BattleState", function(st) {
-  var c = tba_focusedChrome(st); var lines = null; var gain = null;
+  var c = tba_focusedChrome(st); var lines = null; var gain = null; tba_bpUnits = [];
   for (gc in Chrome.currentChromes) if (gain == null && gc != null && gc.exists && tba_gainOf(gc) != null && tba_pvChainShown(gc)) gain = tba_gainOf(gc);
   if (gain != null) lines = tba_bpGain(gain);
   if (lines == null) lines = tba_bpReward();
@@ -1018,7 +1026,7 @@ tba_cardsLines = function(cards) {
       var ws = tba_cardWords(card);
       if (Reflect.field(card, "character") == null && ws.indexOf("Locked") >= 0) locked.push(k + 1);
       else if (Reflect.field(card, "character") == null) r.push(tba_pvL((k + 1) + ", empty"));
-      else r.push(tba_pvL((k + 1) + ", " + ws.join(", ")));
+      else r.push(tba_pvL((k + 1) + ", " + tba_cardLineText(card)));      // (2026-12-08, item 51: the card's own line, ui.hx THE PARTY CARD'S LINE)
     }
     k++;
   }

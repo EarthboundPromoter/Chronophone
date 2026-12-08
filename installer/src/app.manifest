@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="0.9.8.0" processorArchitecture="amd64" name="Chronophone.Installer" type="win32"/>
+  <assemblyIdentity version="0.9.81.0" processorArchitecture="amd64" name="Chronophone.Installer" type="win32"/>
   <description>Chronophone Installer</description>
   <!-- asInvoker: no administrator prompt up front (it also turns off Windows' guess that a program named
        "Installer" needs one). Elevation is offered only when writing to the game folder is refused. -->

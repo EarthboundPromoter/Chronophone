@@ -158,6 +158,7 @@ static void handle_records(value arr)
             else if (why == "walk") { if (a == "tail" && !mode_on) hold_tail(); }   // Ctrl+Enter moved the game's cursor: the game must not see that Enter a frame later
             else if (why == "resync") pump_request_sync(atoi(a.c_str()));
             else if (why == "clip") { if (!keys_set_clipboard(a.c_str())) log_line("FAULT", "the clipboard could not be set"); }   // the seed key (Q7-KEYS): the text the game shows after "Seed:"
+            else if (why == "describe") describe_say(a, b);   // the describe key (X): the unit's keys and its appends (describe.cpp)
             else if (why == "marks") marks_write(a);       // the map's marks changed (map.hx, MARKS): the file beside the library, never the game's saves
             else if (why == "burstnote") {   // a strike said, a number paired, a mismatch, an undrawn hit (readers, battle.hx STRIKES): noted in dev builds only
             }

@@ -1,0 +1,949 @@
+# Chronophone: what each unit looks like, said by the describe key (X, key_describe in Chronophone.ini).
+# Made by dev\describe_gen.py from the visual description drafts; corrections here are read at the next press of X.
+# Each line: a picture's key, " = ", the words said. Lines starting with "#" are notes (the draft's heading).
+# The key: the picture's file name in the game (assets/images/characters/, without folder or ".png"), then @N the
+# frame (where one picture holds several forms or units), :X the unit's class (where units share a picture), +S a
+# lasting state drawn on the unit. silhouette/NAME: the outline All Heroes draws for a hero not yet rescued.
+# append/NAME: a look laid over any unit while it holds, said after the unit's words. standin/NAME: a picture drawn
+# in a hidden unit's place, said instead.
+
+# Yukiko, Assassin
+assassin = A slim figure in dark navy ninja garb, with a purple mask covering her face below the eyes. Her blue-black hair is tied up in a high ponytail, and purple bands wrap her forearms, waist and shins. During attacks, she stabs with a short dagger with a purple hilt.
+# Big Dan, Biker
+biker = A stocky, broad man with a huge bushy grey-brown beard, a navy bandana over his head and dark sunglasses. A sleeveless pale blue vest bares thick, tattooed arms; black trousers and brown boots.
+# Maximus, Blacksmith
+blacksmith = A brawny man, bald on top, with long dark hair at the back and a thick dark beard. Deep blue cloth drapes his shoulders over an orange leather apron, his arms are bare, and a steel hammer hangs at his belt. During attacks, he swings a steel hammer.
+# Javed, Immortal
+immortal = A warrior in a white headwrap that circles his chin, a black band at the brow, and a thick black moustache. Dark red quilted sleeves, bronze tunic, purple trousers; he holds a tall spear upright, and a round bronze shield in some poses.
+# Amenemhet, Jackal Priest
+jackal = A dark brown jackal's head with tall pointed ears, on a powerful bare-chested body. A red and gold striped headdress falls over his shoulders, a gold collar circles his neck; he wears a blue kilt and holds a gold staff topped with an ankh.
+# Samuel, Lawbringer
+lawbringer = A wide-brimmed brown cowboy hat, a long brown duster coat and a huge drooping black moustache. A silver star badge is pinned on his grey striped shirt above a big brass belt buckle; dark trousers and brown boots. During attacks, he draws and fires a dark grey revolver.
+# Seth, Lizardman
+lizardman = A hulking green reptile man, hunched forward on clawed feet, with a blunt snout, a small brown eye and a long tail curling behind him. Scaly green from head to tail, heavily muscled, and wearing only blue shorts.
+# Darius, Marine
+marine = A bald, broad-shouldered man with dark brown skin and a short black beard. He wears a white sleeveless undershirt, green camouflage trousers and brown boots, his bare arms thick with muscle. During attacks, he fires a black assault rifle.
+# Harry, Medic
+medic = A soldier in olive drab, his round army helmet marked with a green cross on a white circle and a matching cross on a white armband. Olive jacket, dark boots; in some poses he carries an olive medical kit with the same green cross. During attacks, he fires a shotgun or a submachine gun, both with wooden stocks.
+# Jack, Pirate
+pirate = A big navy tricorn hat trimmed in gold, over a red bandana whose tails hang behind. A dark brown beard, blue eyes, a blue waistcoat over a billowing off-white shirt, a black belt, and black trousers and boots. During attacks, he swings a cutlass with a gold hand guard and fires a gold-barrelled flintlock pistol.
+# Ambroise, Plague Doctor
+plague_doctor = A long, curved ivory beak mask with a round blue eye lens, under a dark grey flat-crowned hat. A long brown leather coat with gold buttons reaches his boots, his hands are gloved, and he holds a glowing yellow lantern. During attacks, he slashes with a small blood-stained knife.
+# Buzzard, Raider
+raider = A tall spiky green mohawk and an olive bandana over his nose and mouth. Bare-chested with a strap across the chest, a jagged metal guard on one shoulder, a wrapped forearm, and mottled brown trousers and boots; a round grey shield in some poses. During attacks, he swings a pipe, bat, frying pan or hockey stick, or fires a shotgun.
+# Slade, Rocker
+rocker = Long blue-black hair falls past his shoulders and across his face. An open dark jacket over a bare chest, black trousers, and a red and white electric guitar slung on his back, its gold neck above his shoulder; in battle he holds it in front. During attacks, he swings the guitar like a club.
+# Rafael, Sentinel
+sentinel = A black-bearded man with grey hair pulled back into a topknot, fastened with a glowing cyan clasp. Ribbed bronze armor covers him from neck to boots, glowing cyan bands circle his bare forearms, and he grips a tall gold staff banded with cyan light. During attacks, he thrusts the staff like a spear.
+# Carlos, Super Soldier
+super_soldier = A massive, shirtless bruiser with a green flat-top haircut and a glowing red implant at his temple, a red scar running down his face below it. Small red plus-shaped marks stud his bulging arms; olive fatigues and brown boots.
+# Claire, Genius, Physicist form (her starting form)
+genius = A young woman with auburn hair in a short ponytail, held back by a bright blue headband, and green eyes. She wears a pale mint-green puffy jacket, dark navy jeans and dark shoes. During attacks, she fires a laser pistol with red bolts, or a ray gun with glowing green tubes.
+# Claire, Genius, Armor form
+genius_tank = Claire sealed head to toe in a bulky white and steel-blue armored suit. A full helmet hides her face behind a glowing green visor, pale green lights mark the chest, and the gauntlets and boots are heavy silver blocks.
+# Claire, Genius, Frozen form
+genius_frozen = Bundled in a bright blue parka with the hood up, its tan fur trim framing her face, and a pale green scarf over her nose and mouth so only a green eye shows. Mint-green mittens, a grey pack strapped to her back, dark boots. During attacks, she fires a pale blue ice pistol or a ray gun glowing blue.
+# Claire, Genius, Frozen form, encased in ice (under Flash Freeze)
+genius_frozen+ice = A tall, rounded block of pale blue ice, streaked with white and edged in brighter blue, encases Claire; only glimpses of her fur-trimmed blue hood and green scarf show through it.
+# Claire, Genius, Hacker form
+genius_hacker = A long dark teal trench coat with the collar turned up to her chin, and black wraparound sunglasses with blue lenses. Her red hair hangs loose with no headband; a purple and blue patterned shirt and dark jeans under the coat. During attacks, she fires a black pistol with a small blue light.
+# Claire, Genius, Inscriber form
+genius_inscriber = Long red hair down her back under a gold circlet with a green band. Gold shoulder plates over a bright blue robe cinched with a brown belt and gold buckle, and a tall gold staff tipped with blue gems at both ends.
+# Claire, Genius, Occultist form
+genius_occultist = A dark brown hooded cloak with red hair spilling from the hood, and dark purple shadow above her green eye. A glowing blue pendant on a dark green top, dark jeans and boots; when casting, a purple glow gathers in her hand.
+# Claire, Genius, Scavenger form
+genius_scavenger = Brown goggles pushed up on her head, red hair in a ponytail, and a grimy off-white sleeveless top that leaves her arms bare. Black wristbands, a belt over khaki cargo trousers, and brown boots. During attacks, she fires a laser pistol or a yellow taser, and swings a big red pipe wrench.
+# Quinn, Advisor
+advisor = A woman with long grey hair falling past her shoulders, pale skin and green eyes. A white lab coat hangs open over a dark green shirt, with charcoal trousers and dark indigo shoes. During attacks, she fires a small grey laser pistol with red bolts.
+# Asariel, Angel
+angel = A young woman with long wavy blonde hair, blue eyes and a golden halo, pale feathered wings folded behind her. A short off-white dress with a brown belt, gold armbands and sandals; she holds a slender gold staff topped with a cross.
+# Ghalib, Beastmaster
+beastmaster = A bald, heavily muscled man with dark brown skin, bare-chested, with a band of red paint across his eyes and a red streak on one shoulder. Grey metal bands at his wrists, a brown leather kilt and strapped brown boots. During attacks, he lashes out with a braided brown whip.
+# Curtis, Boxer
+boxer = A muscular, bare-chested man with dark brown skin and short black hair, his red boxing gloves raised in guard. Pale blue trunks with a red stripe down the side, and black boxing boots.
+# Chuckles, Clown
+clown = A clown with a huge rainbow afro, white face paint, a red nose and a wide red grin, holding a red balloon. A baggy suit half green and half yellow, puffy blue sleeves, white gloves and big red shoes. During attacks, he swings a big wooden mallet painted with a blue star, or fires pies from a yellow pie gun.
+# Sophia, Diva
+diva = A woman with long wavy blonde hair, a red rose tucked behind one ear and teal eyeshadow over blue eyes. A long black strapless gown reaches the floor, with silver bracelets at her wrists; in some poses she flings one arm high with her mouth wide open.
+# Ramesh, Doctor
+doctor = A man with brown skin and short dark hair, a round silver head mirror strapped to his forehead. A white lab coat over a lavender shirt, dark trousers and black shoes; in some poses he holds up a syringe of blue liquid.
+# Zane, Fire Mage
+fire_mage = A man with long brown hair past his shoulders, a short brown beard and red eyes, in a flowing red-orange robe with a gold-studded belt. He holds a tall wooden staff with a red and steel head, which bursts into flame when he casts.
+# Igneo, Fire Spirit, pot form (its starting form)
+fire_spirit_small = A round reddish-brown clay pot with a wide mouth and a dark red zigzag band around its belly. Nothing else of Igneo shows; in some poses the pot tips onto its side.
+# Igneo, Fire Spirit, medium form
+fire_spirit_med = A small living flame in the shape of a figure: a pointed, flickering head with glowing yellow eyes and a grin, thin arms, and an orange-red body that tapers into a wispy tail instead of legs. In some poses it holds up an oval of flame like a shield.
+# Igneo, Fire Spirit, large form
+fire_spirit_big = A towering fire giant, deep red-orange and heavily muscled, with a pointed flame atop its head, a toothy grin and clawed hands. Below the waist its body narrows into a curling tail of flame. During attacks, its arm stretches into a long lash of flame.
+# Eztli, Jaguar
+jaguar = A warrior in a spotted golden jaguar-skin suit, his brown face looking out between the open jaws of a jaguar-head helmet crested with blue, green, red and yellow feathers. Blue armbands, a white loincloth and a jaguar's tail; in one pose he raises a round striped shield. During attacks, he swings a wooden club edged with grey stone blades.
+# Eztli, Jaguar, pouncing (under Pounce)
+jaguar+pounce = A warrior in a spotted golden jaguar-skin suit, crouched low on the enemy he has pinned. His brown face looks out between the open jaws of a jaguar-head helmet crested with blue, green, red and yellow feathers; blue armbands, a white loincloth and a jaguar's tail.
+# Ralf, Jester
+jester = A jester's cap with floppy red and yellow points tipped with white bells, over a green hood and a white-painted face with a red nose. Puffy blue sleeves, a red and gold tunic, white gloves, grey hose and curled green shoes. During attacks, he flings a fan of thin blades.
+# Keekuko, ???
+keekuko = A small red-skinned creature with a big round head, a wide mouth and blue eyes. A bright teal suit with a glowing orange gem at the belt, two silver tanks on his back, and cyan light glowing beneath his feet.
+# Leon, Knight
+knight = A knight in full silver plate armor, his face showing through the open front of a rounded helmet crowned with a red plume. A brown belt at his waist; in some poses he raises a gold-rimmed shield quartered in blue and red. During attacks, he swings a straight steel sword.
+# Krethik, Lich
+lich = A yellowed skull with dark, empty eye sockets and bony hands, in a long red robe with a high collar, edged in gold. A large magenta gem sits at his waist on a purple sash; when he casts, a pink light glows in one eye socket.
+# Paul, Linebacker
+linebacker = A hulking American football player in a red number 99 jersey over broad shoulder pads, with short brown hair and black stripes painted under his eyes. Taped grey wrists, grey pants, red socks and black cleats; in one pose he wears a red helmet with a white face guard.
+# Oksana, Magician
+magician = A woman in a tall black top hat, with long dark green hair down her back and green eyes. A black tailcoat with a white flower on the lapel over a black leotard, tan tights, white gloves, and a short black wand tipped in white.
+# Baptiste, Mime
+mime = A mime with a white-painted face, blue eyes and a black beret over brown hair. A black and white striped shirt with red suspenders, black trousers, white gloves and black shoes; in some poses he presses flat palms against the air.
+# Wensho, Monk
+monk = A bald, muscular man in an orange robe draped over one shoulder, leaving the other shoulder and both arms bare. A black sash at his waist, pale blue wraps on his shins and brown shoes.
+# Alpha, Morph
+morph = A smooth, featureless silver-grey figure shaped like a person, with an egg-shaped head and no face at all. In some poses it shapes one arm into a round shield. During attacks, its hand stretches into a pale blade.
+# Cain, Maelstrom
+maelstrom = A figure sealed in bulky gold armor, a glowing red slit across the helmet's visor above a dark grey face guard, and a tall red crest on top. A red gem at the chest, red cloth at the waist and a red cape; while Calm is active, the crest, visor and gem turn blue.
+# Lydia, Priestess
+priestess = A woman in a long pale blue hooded robe edged in white, with long blonde hair spilling from the hood over her shoulders and blue eyes; in some poses she clasps her hands in prayer.
+# Blueberry, Pixie
+pixie = A tiny fairy hovering above the ground, with a mop of bright blue hair and blue eyes. She wears a short green dress, her bare legs dangling, with two pairs of pale, narrow wings at her back.
+# Iana, Ranger
+ranger = A woman with long dark blue hair, green eyes and purple eyeshadow, in a short green tunic crossed with brown leather straps. Brown bracers and boots, and an orange quiver of white-feathered arrows on her back. During attacks, she draws a tall grey longbow and shoots arrows.
+# Agent, Secret Service
+secret_service = A man in a black suit, white shirt and red tie, with dark slicked-back hair and dark sunglasses. A white earpiece curls from his ear; in some poses he presses a finger to it. During attacks, he fires a black pistol.
+# Zeke, Wrestler
+wrestler = A heavily muscled, bare-chested wrestler with long golden-blonde hair to his shoulders and blue eyes. Blue briefs, blue wristbands and tall blue boots; in some poses he flexes with both fists raised.
+# Kiara, Banshee
+banshee = A gaunt woman with long, lank silver-lavender hair hanging over her face, sallow skin and purple shadows around dark eyes. A ragged slate-grey dress fades away at the hem; in some poses she reaches out with her mouth gaping open.
+# Odrak, Barbarian
+barbarian = A huge, bare-chested man with long shaggy brown hair and green eyes. A black belt with a broad steel buckle, brown leather wraps on his wrists and legs, and brown boots; in one pose he raises a round wooden shield rimmed with steel. During attacks, he swings a broad steel greatsword.
+# Og, Caveman
+caveman = A hulking caveman with wild shaggy brown hair, a thick beard and a heavy brow. A ragged brown hide hangs from one shoulder, his arms and feet are bare, and he holds a big wooden club over his shoulder. During attacks, he also hurls a wooden spear with a pale, bound tip.
+# Brand, Cleric
+cleric = A broad man with dark hair, a full black beard and blue eyes, steel plates on his shoulders and shins, and bare forearms. A white tabard and cape both bear a gold cross; in one pose he raises a tall shield marked with a cross. During attacks, he swings a flanged iron mace.
+# Drex, Cursed
+undead = A skeleton with a bone-white skull and empty eye sockets, in battered grey-green shoulder plates and heavy gauntlets over a ragged blue tunic, with a gold belt buckle and red-brown boots. During attacks, he swings a rust-spotted curved sword, and in one attack he hurls his skull and is headless until it returns.
+# Drex, Cursed, burning (under Rekindle)
+undead+burning = A skeleton with a bone-white skull and empty eye sockets, in battered grey-green shoulder plates and heavy gauntlets over a ragged blue tunic, with a gold belt buckle and red-brown boots; a large orange and yellow flame burns over him. During attacks, he swings a rust-spotted curved sword, and in one attack he hurls his skull and is headless until it returns.
+# Caleb, Dark Knight
+dark_knight = A knight in heavy dark steel armor, his horned helmet showing only a pale glint of eyes above a red collar. A red cape hangs behind; in some poses he raises a red-rimmed shield shining pale violet. During attacks, he swings a sword of glowing violet light.
+# George, General
+general = A man in an olive army helmet, with grey hair at his temples and blue eyes. An olive uniform jacket with gold buttons and rows of bright medal ribbons on the chest, a black belt and dark brown boots; in some poses he points ahead or salutes.
+# Elgeon, Ice Mage
+ice_mage = A man with long silver-grey hair, a long grey beard and blue eyes, in a deep blue robe. He holds a tall wooden staff topped with a cyan crystal; when he casts, a pale blue glow outlines him.
+# MU-21, Med Bot
+med_bot = A white robot with red trim, balanced on a single black wheel, with a red cross on its chest. Its head is a black screen showing two glowing green eyes, which turn red, blue or yellow in some poses.
+# Ishikawa, Ninja
+ninja = A figure in dark navy ninja garb from head to toe, masked except for a slit around his eyes. A red headband with trailing tails, a red sash and red bands on his arms. During attacks, he slashes with a straight sword with a red grip and throws four-pointed steel stars.
+# Sovras, Necromancer
+necromancer = A bald man with ashen skin and pale eyes sunk in deep purple shadows, wrapped in a long black robe with a row of green studs at the waist. He holds a bone-coloured staff topped with two stacked skulls.
+# Sovras, Necromancer, Death Shroud form
+necromancer_shroud = Sovras as a shadow: his head and hands glow vivid purple with red eyes, he holds a purple staff topped with two stacked skulls, and from the shoulders down he is a smoky dark mass edged with violet light, with no feet showing.
+# Jed, Pioneer
+pioneer = A frontiersman in a brown fur cap whose striped tail hangs down his back, with a short brown beard. A fringed shirt and trousers of rust-orange buckskin, and brown boots. During attacks, he fires a long musket.
+# Korr, Sasquatch
+sasquatch = A towering, hunched ape-like creature covered in dark brown fur, with a long mane of grey-streaked hair falling from his peaked head down his back. A bare tan face with a heavy brow and blue eyes, and huge tan hands and flat feet.
+# Thorg, Viking
+viking = A stocky warrior in a horned steel helmet with a nose guard, with a huge bushy red beard and blue eyes. A silver chainmail shirt, a red cloak over his shoulders and gold bands on his bare forearms; in one pose he raises a round blue and white shield. During attacks, he swings a big square-headed steel hammer.
+# Vikki, Vul
+vul = An upright, white-furred figure with a fox-like head, tinged pale blue, with tall pointed ears, a long snout, amber eyes and a bushy tail. A green wrap crosses her chest over a dark grey sash, with brown bracers, and she holds a tall, thin pale staff banded in dark grey.
+# Khaled, Bear
+bear = A big brown bear rearing up on its hind legs, forepaws raised, its mouth open to show its teeth and a pink tongue.
+# Boar Spirit
+boar_spirit = A ghostly boar, low and bristly, made of translucent cyan light with a bright cyan outline.
+# Elk (Elk Spirit)
+elk_spirit = A ghostly elk with tall branching antlers, made of translucent cyan light with a bright cyan outline.
+# Owl Spirit
+owl_spirit = A small ghostly owl in flight, wings raised, made of translucent cyan light with a bright cyan outline.
+# Hadi, Falcon
+falcon = A falcon in flight with its wings spread wide: a dark slate head, a yellow beak, speckled grey and brown feathers and yellow talons stretched forward.
+# Mishmish, Monkey
+monkey = A tan monkey on all fours, with a pinkish face, a pale belly and a long curling tail.
+# Cana, Wolf
+wolf:summon.Cana = A lean wolf on all fours, grey-brown along the back and pale tan below, with a bushy dark tail, pale eyes and bared teeth.
+# Ka, Sabertooth
+sabertooth:summon.Sabertooth = A big prowling cat, tawny orange with dark brown stripes, with two long curved white fangs, a yellow eye and a short tail.
+# Red Imp
+imp_red:summon.BoundRedImp = A small, plump red imp with short horns, big pointed ears, yellow eyes and a fanged grin, small dark bat wings and a pointed tail, holding a pitchfork with a grey head.
+# Imp Mage
+imp_mage:summon.BoundMageImp = A small, plump blue imp with a glowing magenta gem on its forehead, pointed ears, bat wings and a purple collar, holding a wand tipped with a glowing magenta orb.
+# Dark Imp
+imp_dark:summon.BoundDarkImp = A small, plump purple imp with short dark horns, big pointed ears, small dark red bat wings and a curling tail.
+# Zombie (Pale Servant)
+zombie:summon.PaleServant = A grey-skinned zombie with a patchy, peeling scalp and one red eye, in a torn pale blue shirt and green trousers, shambling with both arms stretched forward; in one pose it rises from a pool of red.
+# Nurse
+nurse = A nurse in a white cap marked with a red cross, with dark blue hair in bunches and rosy cheeks. A short white nurse's dress and white shoes; in some poses the nurse holds a brown clipboard.
+# KillBot
+killbot = A boxy robot like an old tin toy, pale steel-blue, with two round red eyes and two thin antennae on its square head. A panel of blue lights and three red plus-shaped buttons on its chest, orange claw hands and blocky legs.
+# Healing Wisp
+healing_wisp:summon.HealingWisp = A soft, round glow of pale green light, with no other shape.
+# Songbird
+healing_wisp:summon.Songbird = A soft, round glow of pale green light, with no other shape: the same picture as the Healing Wisp.
+# Medical Drone
+deployable_drone:summon.MedicalDrone = A small grey metal ball with a glowing green eye-light at the front and a band of green light around its middle.
+# Energy Drone
+deployable_drone:summon.EnergyDrone = A small grey metal ball with a glowing blue eye-light at the front and a band of blue light around its middle.
+# Shield Drone
+deployable_drone:summon.ShieldDrone = A small grey metal ball with a glowing white eye-light at the front and a band of white light around its middle.
+# Amplifier Drone
+deployable_drone:summon.AmplifierDrone = A small grey metal ball with a glowing red eye-light at the front and a band of red light around its middle.
+# Accelerator Drone
+deployable_drone:summon.AcceleratorDrone = A small grey metal ball with a glowing yellow eye-light at the front and a band of yellow light around its middle.
+# Paralysis Drone
+deployable_drone:summon.ParalysisDrone = A small grey metal ball with a glowing purple eye-light at the front and a band of purple light around its middle.
+# Volatile Drone
+deployable_drone:summon.VolatileDrone = A small grey metal ball with a black eye at the front and a black band around its middle.
+drone:summon.VolatileDrone = A small grey metal ball with a black eye at the front and a black band around its middle.
+# Utility Drone
+deployable_drone:summon.UtilityDrone = A small grey metal ball whose eye-light and middle band keep changing colour, cycling through green, blue, white, red, yellow and purple.
+# Snow Drone
+deployable_drone:summon.SnowDrone = A pale blue six-sided metal pod with dark blue panels and a blue cross-shaped light on its face, a cyan jet glowing beneath it.
+# Wizzar Drone
+deployable_drone:summon.WizzarDrone = A gold and brown flying machine with stubby finned wings on either side, a blue gem like an eye at its centre, and a cyan jet glowing beneath it.
+# Seb, Bard
+bard = A bearded man under a big floppy maroon cap with a red braided tassel trailing behind, blue eyes, and a maroon cape over his shoulders. Puffy off-white sleeves, a dark grey vest with a gold buckle, dark trousers and boots; he holds a brown lute across his chest. During attacks, he swings the lute like a club.
+# Selyse, Druid
+druid = A green hood with tall, pale branching antlers rising from it, and a glowing orange band across her brow. A green cloak edged in pale gold over a ragged tan skirt and brown boots; she grips a tall gnarled wooden staff, its head glowing green when she casts.
+# Valeriya, Dryad
+dryad = A slender woman with pale sage-green skin and a long, tangled mane of golden-olive hair sprouting green leaves. A short dress of green leaves, leafy bands at her wrists and ankles, and brown hands and feet. During attacks, she lashes a green vine whip.
+# Alexandre, Musketeer
+musketeer = A wide brown cavalier hat with one side of the brim turned up, over long dark hair, a pointed beard and a moustache. A blue tabard bearing a white cross over puffy off-white sleeves, black gloves and black boots. During attacks, he wields a slim fencing foil and a long musket.
+# William, Paladin
+paladin = A knight in heavy silver plate armor, his face showing under a helmet with a red stripe over the crown and two tall prongs rising at its sides. A red cape and a brown belt; in some poses he raises a kite shield marked with a red cross. During attacks, he wields a steel longsword with a gold crossguard.
+# Xorkzi, Pursuer
+pursuer = A bulky figure with a large, hairless grey-beige head, ridged like bone, and small red eyes. Dark navy armor plates cover him from shoulders to boots, picked out with thin gold stripes. During attacks, he fires a small bronze pistol.
+# Kenjiro, Samurai
+samurai = Clad head to toe in red lacquered samurai armor, his face masked in red below the eyes, with a tall two-pronged bronze crest rising from the helmet. Dark brown sleeves and gauntlets, a red sash trailing behind, and a sword sheathed at his hip with a gold guard. During attacks, he draws a curved steel katana.
+# Raidne, Siren
+siren = A mermaid with pale blue skin, long dark green hair and red eyes. A blue top trimmed in gold, gold bands on her arms, and a scaly jade-green tail curling up behind her in place of legs; in some poses she sinks into a pool of dark blue water up to her eyes.
+# Lucien, Shaman
+shaman = A bare-chested, muscular man under a bleached animal skull with curling brown horns, yellow eyes glowing beneath it. A shaggy pale blue fur mantle and a dark navy loincloth; he carries a bone staff topped with a small skull and red cloth, and a glowing purple charm dangles from his other hand.
+# Gabrielle, Spellblade
+spellblade = A young woman with long, bright magenta hair and green eyes. Steel plate armor covers her from shoulders to boots, a pink gem sits at her belt, and a purple skirt and cape hang below. During attacks, she wields a glowing cyan sword.
+# Abraham, Vampire Hunter
+vampire_hunter = A dark brown wide-brimmed hat over long silver-white hair, and a red bandana covering his nose and mouth. A long dark brown coat over a belt of brown pouches, dark trousers and black boots; in some poses he holds up a silver cross. During attacks, he lashes a leather whip and fires stakes from a small brown launcher.
+# Minerva, Witch
+witch = A woman with long dark blue hair streaked pale blue, green eyes and purple eye shadow. A close-fitting black dress leaves her arms bare, gold bangles circle her wrists, and she holds a tall wooden staff crowned with a silver crescent moon and a purple gem.
+# Michael, Woodsman (his usual form)
+wolfman_human = A burly man with shaggy brown hair, a full brown beard and amber eyes. A red and black checked flannel shirt with orange suspenders, blue jeans rolled at the ankles, and brown work boots. During attacks, he swings a hatchet.
+# Michael, Woodsman, wolf form (under Midnight Curse)
+wolfman = A hulking brown werewolf hunched on bent legs, with a long snout, a black nose, orange eyes and bared white fangs. Shaggy brown fur covers him down to his clawed hands and feet; he wears only blue jeans, ragged below the knee.
+# Viper, Wraith
+wraith = A slim figure sealed head to toe in a smooth indigo bodysuit, with glowing cyan lines tracing over it and red eyes glowing through the hood. The hilt of a sword strapped across her back shows over one shoulder. During attacks, she wields a glowing cyan energy blade.
+# Kazuo, Yakuza
+yakuza = A stocky man with slicked-back black hair and a short dark beard. A purple shirt with a red, orange and green print hangs open over his bare chest, with black trousers and black shoes. During attacks, he wields a katana with a red-edged blade and a black submachine gun.
+# Graham, Banker
+banker = An old man, bald on top with white tufts at the sides, bushy white eyebrows, green eyes and a fat brown cigar in his mouth, its tip glowing red in some poses. A black suit with a white shirtfront and white cuffs, black trousers and shoes. During attacks, he swings a grey money bag marked with a dollar sign.
+# Varyn, Blood Mage
+blood_zealot = A pale, bare-chested man with long silver-white hair and red eyes, his chest and arms covered in dark red scars. Baggy red trousers, red bands at his wrists, bare feet, and a dagger tucked in his belt.
+# Rene, Bokor
+bokor = A tall dark top hat with a gold band and a long red feather, over a face marked white and black like a skull. Long brown hair falls behind; a black tailcoat with a purple cravat, off-white sleeves, black boots, and a wooden cane topped with a yellowed skull.
+# Jacques, Chef
+chef = A tall pleated white chef's hat over dark hair, blue eyes and a thin, curled black moustache. A white double-breasted chef's jacket, black trousers and black shoes. During attacks, he swings a black frying pan.
+# Lila, Charmer
+snake_charmer = A woman with long, dark wavy hair, a gold circlet across her brow and a pink veil over her nose and mouth. A pink top and flowing pink trousers trimmed in gold, gold bands at her wrists and ankles and bare feet; a bright green snake drapes over her shoulders and stretches along her outstretched arm.
+# Olive, Chemist
+chemist = A woman with dark brown skin, brown hair in a bun and big red-rimmed glasses. A white lab coat over a teal top, dark trousers and pale blue rubber gloves; in some poses she holds up a flask of green liquid.
+# Illia, Devil
+devil = A woman with long dark red hair streaked orange, two tall ridged grey horns rising from her head, pointed ears and yellow eyes. A dark navy outfit with a gold belt and dark bands on her forearms; her shoulders and feet are bare.
+# Eligor, Fallen
+fallen_angel = A bare-chested, muscular man with long dark blue hair and blue eyes, dark grey feathered wings folded at his back. A tan loincloth, pale wraps on his forearms and bare feet; he holds a tall dark steel spear upright, and a grey shield in some poses.
+# Eligor, Fallen, in flight (under Flight)
+fallen_angel+flight = A bare-chested, muscular man with long dark blue hair and blue eyes, hovering with his knees drawn up, two great dark grey feathered wings spread wide behind him. A tan loincloth, pale wraps on his forearms and bare feet; he holds a tall dark steel spear upright.
+# Charlie, Firefighter
+firefighter = A red firefighter's helmet with a gold badge on the front, over shaggy brown hair and blue eyes. A tan turnout coat and trousers banded with bright yellow reflective stripes, black gloves and black boots. During attacks, he swings a red fire axe and aims an orange fire hose with a black nozzle.
+# Rock, Golem
+golem = A hulking figure built entirely of pale sandstone blocks, with a domed head, a heavy brow over a small dark eye, and massive blocky fists. Its eyes glow blue when it casts.
+# Kate, Gunslinger
+gunslinger = A black wide-brimmed cowboy hat with a tan band, over wavy red hair and blue eyes. A long black duster coat over a dark green shirt and a red neckerchief, a brown gun belt with a holster, black trousers and boots. During attacks, she draws two revolvers, one silver and one gold.
+# Dave, Hellbinder
+hellbinder = A deep red hooded robe trimmed in orange, its edges patterned in dark blue checks, frames a dark-skinned face with glowing cyan eyes and a white beard. A glowing purple amulet hangs above a black belt; when he casts, pale blue lightning flickers beside him.
+# Emmy, Rune Scribe
+rune_scribe = A young woman with long, wavy teal hair, a pink clip at one side, and green eyes. A white robe with silver shoulders and blue rune-like markings down the front, a pink sash, pink cuffs at her wrists, and a purple skirt beneath.
+# Mathias, Steam Engineer (his usual form)
+steam_lord = A tall black top hat and round brass goggles with dark blue lenses, over a bushy brown moustache and beard. A brown waistcoat with gold buttons over white shirtsleeves, dark trousers and boots, a brass rod in one hand, and a green boiler tank strapped to his back with grey pipes curling from it.
+# Mathias, Steam Engineer, in the Steam Mech
+steam_lord_mech = Mathias rides in the open cockpit of a squat two-legged walking machine, his top hat and goggles showing above the rim. Its body is plated in brown wooden planks, with two thick black cannon barrels rimmed in orange pointing forward, a green boiler and grey tanks at the back, and pipes looping between them.
+# Edgard, Vampire
+vampire = A pale man with slicked-back blue-black hair, blue eyes and two white fangs. A black cape with a high, red-lined collar over a black suit, a white shirt and a thin red tie; one pale hand reaches forward.
+# Tank, Brawler
+brawler = A big, bald, bare-chested man with a heavy gut, green eyes and a thick dark goatee. Black gloves, faded blue jeans and brown boots.
+# Echinos, Cerean
+cactus = A walking cactus: a tall, ribbed yellow-green body dotted with spines, two round lobes on top, arms curving upward and two stubby legs. Small dark eyes and a downturned mouth; in some poses pink flowers bloom on her head and arms.
+# Echinos, Cerean, rooted (under Take Root)
+cactus@22 = A walking cactus seen side-on: a tall, ribbed yellow-green body dotted with spines, two round lobes on top, arms held close against her body, and stubby legs pressed together with the feet planted flat. A small dark eye; in some poses pink flowers bloom on her head and arms.
+# EXU-5, Combat Bot
+combat_bot = A khaki robot rolling on a single black wheel, its round body marked with a small red cross and its arm joints dark green. A black box-shaped head with a glowing red visor, and a tall grey panel on its back tipped with red lights. During attacks, the panel swings forward over its head as a gun barrel.
+# Daniela, Cop
+cop = A navy peaked police cap with a gold badge, brown hair tied back, and brown eyes. A blue-grey short-sleeved uniform shirt with a gold badge and shoulder patch, a black belt with a gold buckle, navy trousers and black shoes. During attacks, she wields a black pistol, a pump shotgun and a yellow taser.
+# SK04-A, Cyborg
+cyborg = A bare-chested, muscular man with shaggy red-brown hair, a steel plate over the top of his head and glowing red eyes. One arm is segmented grey steel; blue tubing runs down the other to a black metal fist. Dark blue trousers and black boots. During attacks, the black fist becomes a gun barrel.
+# Chance, Gambler
+gambler = An upright, cat-like figure with tawny orange fur, tall pointed ears, green eyes and a long tail. An open black vest over an off-white shirt, navy trousers with a red stripe down the side, and bare furry feet.
+# Viggo, Gladiator
+gladiator = A bare-chested, muscular man under a bronze helmet with a grilled visor and a tall red crest. A pale blue loincloth with a brown belt, a grey armored sleeve on one arm and strapped brown sandals; a round bronze shield in some poses, and bareheaded with short brown hair when walking. During attacks, he wields a short steel sword.
+# Sandeep, Guru
+guru = A bald man with long grey hair falling from the back of his head, and a short grey beard. A loose saffron-yellow tunic with a necklace of red, green and blue beads, baggy white trousers and bare feet.
+# Haven, Inquisitor
+inquisitor = A tall, pointed red hood marked with a column of white stripes frames a smooth gold mask with glowing cyan eyes. Long, flowing red robes with a gold belt, and a huge dark grey sword held point-down in front of them, almost their full height.
+# Otto, Inventor
+inventor = An old man with a shock of wild, spiky white hair, bushy white eyebrows and a high forehead. A white lab coat with black buttons and a black belt, long dark violet rubber gloves and matching boots. During attacks, he fires ray guns, one glowing green and one glowing blue.
+# Rupert, Judge
+judge = A long, pale grey judge's wig of tight rolled curls falls past his shoulders, around a clean-shaven face with green eyes. A black robe with a white collar and two blue bands at the throat, and black shoes. During attacks, he swings a wooden gavel.
+# Jackson, Juggernaut
+juggernaut = A broad man with short dark hair, sealed from the neck down in bulky white power armor with glowing orange lights at the shoulder and knee. A large olive-green power pack rides on his back, and he hefts a huge olive-green cannon under one arm; in battle, its blue lights and the pack's brighten as his Nuclear Battery charges.
+# Luna, Lumian
+lumian = A small figure made entirely of glowing white light edged in bright blue, with spiky flares rising from her head like a flame. Her face is just two small blue eyes, and her body tapers into wispy legs.
+# Warden, Sentry Bot
+sentrybot = A tall, silver-white canister of a robot with a domed top, a flared base and short stubby feet. A round sensor sits on top between two thin antennae, a red band with yellow lights circles its upper body, and a small red emblem marks its front. During attacks, a small grey gun pops out of its side.
+# Carmen, Space Marine
+space_marine = A woman with short, tousled red hair and dark purple shadow above her eyes. Glossy green segmented armor covers her from neck to boots, cinched with a black belt and straps. During attacks, she fires a bulky olive-green rifle with blue lights.
+# Husk
+append/husk = The whole figure is tinted pale lavender, and small purple sparks rise from it.
+append/husk_downed = The whole figure is tinted pale lavender.
+# Hologram
+append/hologram = The whole figure is tinted cyan.
+# Dark Mirror copy
+append/dark_mirror = The whole figure is tinted pink-magenta.
+# Spirit (Draw Soul)
+append/spirit = The whole figure is tinted cyan.
+# Spirit Walk
+append/spirit_walk = The whole figure is tinted cyan.
+# Banished
+append/banished = The whole figure is darkened to a deep purple, inside a faint orange column of light with a glowing red pentagram.
+# Frozen by Freeze Ray or Cryo Shot
+append/frozen = The whole figure is tinted a cool blue.
+# Annihilator
+cultist_gun = A heavy purple laser cannon on a splayed grey four-legged stand, its long grey barrel banded with blue light. A cultist braces it from behind: shaved head with a purple crest, a red mark on the brow, red eyes, bare arms and a purple vest.
+# Annltr Mk2, shielded (class AnnihilatorMk2; full name Annihilator Mk2)
+cultist_gun_mk2+shield = A heavy purple laser cannon on a splayed grey four-legged stand, its barrel banded with three blue lights. The gunner behind it wears a yellow cap with a red brim, with red eyes, bare arms and an orange-red vest. A see-through dome of pale blue light covers it.
+# Annltr Mk2 (class AnnihilatorMk2; full name Annihilator Mk2)
+cultist_gun_mk2 = A heavy purple laser cannon on a splayed grey four-legged stand, its barrel banded with three blue lights. The gunner behind it wears a yellow cap with a red brim, with red eyes, bare arms and an orange-red vest.
+# Anointed, shielded
+anointed+shield = A bald, bare-chested and heavily muscled cultist, purple markings painted across the scalp and face, with red eyes. Baggy purple trousers with an orange sash, dark boots, and a tall silver staff topped with a purple crystal. A pale, see-through capsule with a rounded top encloses the whole figure.
+# Anointed
+anointed = A bald, bare-chested and heavily muscled cultist, purple markings painted across the scalp and face, with red eyes. Baggy purple trousers with an orange sash, dark boots, and a tall silver staff topped with a purple crystal.
+# Armor Drn (class ArmoredDrone; full name Armored Drone)
+armored_drone = A round grey sphere of heavy armor plates, split by a cross-shaped seam, hovering on two blue jet flames.
+# Armored Engi (class ArmoredEngineer)
+armored_engineer = A hulking suit of rounded grey plate armor with a dark visor slit, a purple stripe down the helmet and chest, and a purple and orange belt. During attacks, it swings a big red pipe wrench or fires a grey launcher from the shoulder.
+# AutoSaw
+autosaw = A bluish-silver robot with a big, rounded skull of a head, a round black eye and a wide grinning jaw. It wears a red and black checked flannel shirt with orange suspenders, and blue jeans over metal feet. During attacks, it swings an orange chainsaw.
+# Avatar
+cultist_caster_captain = A cultist in a long hooded robe of orange-red, trimmed with a gold and purple checked border, the hood framing a pale face with red eyes. Dark boots; when guarding, a purple glow outlines the body.
+# Beastrager
+cultist_rogue = A stocky cultist with a shaved head, a dark purple crest of hair and a red mark on the brow, with red eyes. A purple sleeveless tunic edged in orange and gold, bare muscled arms, purple trousers and dark boots. During attacks, cracks a long brown whip.
+# Giant Blob (class BigBlob)
+big_blob = A huge, glossy mound of bright blue goo, built of bulging lobes stacked into a bell shape, its base spreading in drips. It has no face or limbs.
+# Big Shroom (class BigShroom)
+big_shroom = A squat cluster of pale grey-white mushroom flesh with a scowling face, narrow yellow eyes under a heavy brow, and stubby feet; a smaller second face peers from its side. Two big tan caps spotted with purple sit on top.
+# Hell Bat (class Biter)
+biter = A tan-brown bat with wide, ragged leathery wings, two pointed ears, and a single large red eye in the middle of its face above two white fangs. Clawed feet and a thin tail dangle below.
+# Blue Blob (class Blob)
+blob@0 = A glossy, bell-shaped mound of bright blue goo, its bulging lobes catching the light and its base spreading in drips. It has no face or limbs.
+# Dark Blob (class BlobDark)
+blob@5 = A glossy, bell-shaped mound of deep violet goo outlined in black, with bulging lobes and a base spreading in drips. It has no face or limbs.
+# Flesh Blob (class BlobFlesh)
+blob@8 = A lumpy, bell-shaped mound of raw pink and red flesh, creased and split, with dark purple veins winding over it. It has no face or limbs.
+# Frozen Blob, frozen (class BlobFrozen)
+blob@6 = A bell-shaped blob frozen solid: a lumpy mound of icy white and pale blue, glossy like packed ice. It has no face or limbs.
+# Frozen Blob, thawed (class BlobFrozen)
+blob@7 = A glossy mound of bright light-blue goo, with no face or limbs.
+# Green Blob (class BlobGreen)
+blob@2 = A glossy, bell-shaped mound of green goo, its bulging lobes catching the light and its base spreading in drips. It has no face or limbs.
+# Spiked Blob (class BlobGrey)
+blob@3 = A bell-shaped mound of dull grey goo studded all over with small dark spikes and round knobs. It has no face or limbs.
+# Prism Blob (class BlobPrism)
+blob@9 = A glossy, bell-shaped mound of goo in three upright bands side by side: yellow, a see-through dusky red, and blue. It has no face or limbs.
+# Red Blob (class BlobRed)
+blob@4 = A glossy, bell-shaped mound of dusky red goo, slightly see-through, its base spreading in drips. It has no face or limbs.
+# Yellow Blob (class BlobYellow)
+blob@10 = A glossy, bell-shaped mound of bright yellow goo, its bulging lobes catching the light and its base spreading in drips. It has no face or limbs.
+# Brambler
+brambler = Thick green vines studded with pale green thorns, twisting up and wrapping tightly around two broken upright chunks of tree trunk, one tall and one short. Loose tendrils curl at its base and top.
+# Broodmother
+broodmother = A giant spider, glossy dark navy blue, with a huge round abdomen marked by red stripes. Long jointed legs tipped in red, and a cluster of red eyes and red fangs at the front of her head.
+# Egg (class BroodmotherEgg)
+broodmother_egg = A round, glossy grey-green egg with a pale cream rim and a white highlight, sitting on the ground.
+# Bunyip
+bunyip = A long, low beast lying in shallow blue water, shaggy brown fur running down its back over dark grey-green scaly skin. Its broad head has a dark round snout, a glowing orange eye, and a wide red mouth of jagged teeth with two long white tusks.
+# CENCOM, shielded (class Cencom)
+cencom@5+shield = A tall, dark grey server cabinet stacked with blue server units dotted with tiny red lights. A black screen across its front shows a green face, two arched eyes and a zigzag mouth; when it acts, the screen fills with green code. A see-through cylinder of pale blue light encloses it.
+# CENCOM (class Cencom)
+cencom@5 = A tall, dark grey server cabinet stacked with blue server units dotted with tiny red lights. A black screen across its front shows a green face, two arched eyes and a zigzag mouth; when it acts, the screen fills with green code.
+# CENCOM, blue screen, shielded (class Cencom)
+cencom@11+shield = A tall, dark grey server cabinet stacked with blue server units dotted with tiny red lights. The screen across its front glows bright blue with a white sad face; when it acts, the screen fills with green code. A see-through cylinder of pale blue light encloses it.
+# CENCOM, blue screen (class Cencom)
+cencom@11 = A tall, dark grey server cabinet stacked with blue server units dotted with tiny red lights. The screen across its front glows bright blue with a white sad face; when it acts, the screen fills with green code.
+# fwall.node, shielded (class CencomAttackNode)
+ai_node:enemy.CencomAttackNode+shield = A floating four-pointed star of deep red light that pulses and flickers. A small see-through cylinder of pale blue light encloses it.
+# fwall.node (class CencomAttackNode)
+ai_node:enemy.CencomAttackNode = A floating four-pointed star of deep red light that pulses and flickers.
+# maint.node, shielded (class CencomHealNode)
+ai_node:enemy.CencomHealNode+shield = A floating four-pointed star of bright green light that pulses and flickers. A small see-through cylinder of pale blue light encloses it.
+# maint.node (class CencomHealNode)
+ai_node:enemy.CencomHealNode = A floating four-pointed star of bright green light that pulses and flickers.
+# net.node, shielded (class CencomSupportNode)
+ai_node:enemy.CencomSupportNode+shield = A floating four-pointed star of blue light that pulses and flickers. A small see-through cylinder of pale blue light encloses it.
+# net.node (class CencomSupportNode)
+ai_node:enemy.CencomSupportNode = A floating four-pointed star of blue light that pulses and flickers.
+# Champion
+cultist_champion = A bald, shirtless, heavily muscled cultist, his scalp, face and arms covered in purple tattoo markings, with red eyes. Baggy golden-yellow trousers with a purple and red waistband, gold armbands and dark boots.
+# Champion, wreathed
+cultist_champion+wreath = A bald, shirtless, heavily muscled cultist, his scalp, face and arms covered in purple tattoo markings, with red eyes. Baggy golden-yellow trousers with a purple and red waistband, gold armbands and dark boots. A ring of small orange and yellow flames flickers all around him.
+# Chill Fist (class ChillFist)
+chill_fist = A bald, shirtless, heavily muscled cultist with a crest of icy blue hair and glowing blue markings over the scalp, face and arms, with red eyes. Purple trousers with a blue stripe, dark armbands and boots.
+# Chrono Drn (class ChronoDrone; full name Chrono Drone)
+chrono_drone = A round grey drone whose face is a red lens circled in black, joined by thin lines to three small red lights above and to either side. It hovers on two blue jet flames.
+# Crawler
+zombie@2 = The upper half of a grey-skinned zombie, propped up in a pool of red blood: a cracked bald head, one glowing red eye, and a torn pale blue shirt, one arm reaching forward.
+# Cryo Trt (class CryoTurret; full name Cryo Turret)
+cryo_turret = A squat grey hatch set in the floor, with a blue gun on a ribbed metal post rising out of it. Its long grey barrel is banded in blue at the tip.
+# Acolyte (class CultistCaster)
+cultist_caster = A cultist in a long hooded robe of deep purple, trimmed with an orange and gold border, the hood framing a pale face with red eyes. Dark boots; when guarding, a purple glow outlines his body.
+# Initiate (class CultistInitiate)
+initiate = A bald, shirtless cultist, muscular but plain, with a small purple and red mark on the brow and red eyes. Purple trousers, dark armbands and dark boots.
+# Lancer (class CultistLancer)
+cultist_lancer = A cultist in a purple hood and short cape trimmed in orange and gold, the hood framing a pale face with red eyes. Bare arms, a purple robe below, and a tall dark staff topped with a glowing violet blade.
+# Mech (class CultistMech)
+cultist_mech = A squat purple walking mech on two thick bent legs with grey joints and splayed feet. A bald cultist with a purple mark on the brow and red eyes sits in the open cockpit, between big boxy shoulder pods with round launcher tubes and orange vents.
+# Shredder (class CultistShredder)
+shredder = A towering purple walking mech with a cultist pilot in its open cockpit. One long arm ends in a huge round silver saw blade held out in front; an orange canister and grey hoses hang at its hip, and a thin antenna rises behind.
+# Brute (class CultistTank)
+cultist_tank = A bald, shirtless, heavily muscled cultist with purple tattoo markings over the scalp, face and arms, and red eyes. Baggy purple trousers with an orange and gold waistband, dark armbands and boots.
+# Death Worm (class DeathWorm)
+death_worm@0 = A huge segmented red worm rising out of a mound of sand and rubble, its body curving over at the top. Its round mouth is edged with petal-like red lips and white fangs pointing inward.
+# Death Worm, burrowed (class DeathWorm)
+death_worm@2 = A low mound of sand and rubble.
+# Deathcap
+deathcap = A tall, thin pale mushroom with a broad, flat brown cap fringed in green. Just under the cap is a small pale face with green eyes and a tiny mouth, and the stalk ends in a green mossy base.
+# General (class DemonGeneral; full name Demon General)
+demon_general = A towering red-skinned demon with curved black horns, glowing yellow eyes, a fanged grin and wide bat wings. Bare-chested and muscled, with a gold belt over a ragged olive loincloth and clawed feet, it holds a long-handled grey axe and a spiked grey shield bearing an orange skull.
+# Demon Terror (class DemonTerror)
+demon_terror = A hunched crimson beast with curved black horns, glowing yellow eyes and fire glowing in its open jaws. Bat wings fold along its back over a row of grey spikes; long clawed hands reach forward, and a thick tail curls up behind.
+# Devastator, shielded
+devastator@0+shield = A towering purple walking mech with a cultist pilot in its open cockpit. Its long arm ends in a grey cannon tipped with a three-pronged claw; red missile pods sit on both shoulders and a cyan panel glows on its chest. A cyan outline of energy traces its shape.
+# Devastator
+devastator@1 = A towering purple walking mech with a cultist pilot in its open cockpit. Its long arm ends in a grey cannon tipped with a three-pronged claw; red missile pods sit on both shoulders and a dark teal panel sits on its chest.
+# Devoted
+devoted = A cultist with a shaved head, a dark purple crest, a gold band on the brow and glowing yellow eyes. A purple sleeveless tunic trimmed in pale gold, bare arms and dark boots; he holds a tall staff topped with a glowing orange-gold blade.
+# Dominator
+cultist_tank_captain = A bald, shirtless, heavily muscled cultist with purple tattoo markings over his scalp, face and arms, and red eyes. Baggy orange-red trousers with a purple and gold waistband, orange armbands and dark boots.
+# Drone
+drone = A grey domed drone with a dark blue eye in the middle of its banded body and two thin antennas with blue tips. It hovers on three blue jet flames.
+# Engineer
+engineer = A cultist in a yellow cap with a red brim, with red eyes and purple tattoo lines on the face. A yellow short-sleeved shirt under purple overalls, and dark boots. During attacks, it swings a big red pipe wrench or fires a grey launcher from the shoulder.
+# Eradicator
+eradicator:enemy.Eradicator = A heavy orange-red laser cannon on a splayed grey four-legged stand, its long grey barrel banded with blue light. The gunner behind it wears a yellow cap with a red brim, with red eyes, bare arms and an orange-red vest.
+# Erad Mk2, shielded (class EradicatorMk2; full name Eradicator Mk2)
+eradicator+shield = A heavy orange-red laser cannon on a splayed grey four-legged stand, its long grey barrel banded with blue light, worked by a gunner in a yellow cap with a red brim and an orange-red vest. A see-through dome of pale blue light covers it.
+# Erad Mk2 (class EradicatorMk2; full name Eradicator Mk2)
+eradicator:enemy.EradicatorMk2 = A heavy orange-red laser cannon on a splayed grey four-legged stand, its long grey barrel banded with blue light, worked by a gunner in a yellow cap with a red brim and an orange-red vest.
+# Caster (class ExCultistCaster)
+ex_cultist_caster = A bald figure with purple tattoo marks on the scalp and blue eyes, in a plain grey robe tied at the waist.
+# Strong Man (class ExCultistTank)
+ex_cultist_tank = A bald, heavily muscled figure with purple tattoo markings over the scalp, face and arms, and blue eyes. A grey sleeveless undershirt, grey-khaki trousers and dark boots.
+# Fate Wvr, shielded (class FateWeaver; full name Fate Weaver)
+fate_weaver+barrier = A tall, thin figure with a pale green octopus head, tentacles hanging over the mouth, and dark eyes. A high crimson collar, a long deep blue robe trimmed in red over purple and red skirts, a magenta gem at the belt; long pale green clawed fingers hold up a small magenta hourglass. A huge curve of faint violet light, edged in bright pink, arches over the enemy party.
+# Fate Wvr (class FateWeaver; full name Fate Weaver)
+fate_weaver = A tall, thin figure with a pale green octopus head, tentacles hanging over the mouth, and dark eyes. A high crimson collar, a long deep blue robe trimmed in red over purple and red skirts, a magenta gem at the belt; long pale green clawed fingers hold up a small magenta hourglass.
+# Flame Fist (class FlameFist)
+flame_fist = A bald, shirtless, heavily muscled cultist with a crest of fiery red-orange hair and glowing red and orange markings over the scalp, face and arms, with red eyes. Purple trousers with an orange stripe, dark armbands and boots.
+# Flame Fist, wreathed (class FlameFist)
+flame_fist+wreath = A bald, shirtless, heavily muscled cultist with a crest of fiery red-orange hair and glowing red and orange markings over the scalp, face and arms, with red eyes. Purple trousers with an orange stripe, dark armbands and boots. A ring of small orange and yellow flames flickers all around the figure.
+# Forest Heart (class ForestHeart)
+forest_heart@0 = A tall column of thick woven green vines that swells into a great round mass, the swelling encased in two huge curved slabs of brown bark.
+# Forest Heart, bark broken (class ForestHeart)
+forest_heart@1 = A tall column of thick woven green vines that swells into a great round mass of tightly woven vines.
+# Forest Heart, torn open (class ForestHeart)
+forest_heart@2 = A tall column of thick woven green vines that swells into a great round mass of tightly woven vines, a dark, ragged hole gaping in its middle. Two soft green lights glow and flicker about it.
+# Gorgeworm
+gorgeworm = A huge, pale olive-cream maggot with a segmented body, purple spots along its back and small dark holes along its side. Its front end is a gaping round red mouth full of small white teeth, opening in a star of fleshy red flaps.
+# Egg (class GorgewormEgg)
+gorgeworm_egg = A flat, pale grey-green oval capsule with a cream rim and a white highlight, lying low on the ground.
+# Guardian, shielded
+guardian@2+shield = A headless robot dog: a long, flat body of black machinery under yellow armor panels, yellow upper legs and black lower legs, a dark gun barrel on its back and a thin antenna. A tall, curved, see-through blue energy shield stands in front of it.
+# Guardian
+guardian@0 = A headless robot dog: a long, flat body of black machinery under yellow armor panels, yellow upper legs and black lower legs, a dark gun barrel on its back and a thin antenna.
+# Deadwood (class HauntedTree)
+haunted_tree = A gnarled, dead brown tree with bare twisting branches and spreading roots. A face twists out of the trunk: two dark hollow eyes and a wide, jagged mouth gaping open.
+# Heat Wave (class HeatWave)
+tesla_coil:enemy.HeatWave = A tall copper rod on a grey metal base set in a brown wooden block, topped with a polished grey metal sphere. When it acts, a blue glow outlines the sphere.
+# Hvy Drone (class HeavyDrone; full name Heavy Drone)
+heavy_drone = A chunky, angular grey drone with a six-sided top, gun pods on both sides and a dark blue eye in the middle of its hull. It hovers on three blue jet flames.
+# Heavy Mk2 (class HeavyDroneMk2; full name Heavy Drone Mk2)
+heavy_drone2 = A chunky, angular grey drone with a six-sided top, bulky gun pods on both sides, two thin antennas with blue tips, and a dark blue eye in the middle of its hull. It hovers on a wide row of five blue jet flames.
+# Hell Flame, small (class HellFlame)
+flame@0 = A small, low living flame of red, orange and yellow around a white-hot core, its tips flickering and throwing off sparks.
+# Hell Flame, tall (class HellFlame)
+flame@5 = A tall blaze of red, orange and yellow around a white-hot core, its tips flickering and throwing off sparks.
+# Hell Pit (class HellPit)
+hell_pit = A long, low ring of dark maroon boulders around a pit of fire, red-orange light glowing up from inside it.
+# Hellbriar
+hellbriar = A single pale green-grey vine studded with red thorns, rising from the ground and curling over at the top, where it wraps around a pale skull.
+# Holo Drn (class HoloDrone; full name Holo Drone)
+holo_drone = A rounded grey drone banded with panel lines, with one large dark blue lens in the middle and two smaller dark blue lenses above it. It hovers on three blue jet flames.
+# Horn Beast (class HornBeast)
+horn_beast = A tall, lean, tan-brown beast on four long legs with dark hooves and a thin tufted tail. It has no head: its long neck sweeps up and back into one huge curved horn with a silver cutting edge.
+# Husk Mstr (class HuskMaster; full name Husk Master)
+cultist_rogue_captain = A stocky cultist with a shaved head, a dark purple crest of hair and a red mark on the brow, with red eyes. An orange-red sleeveless tunic edged with a purple and gold border, bare muscled arms, orange-red trousers and dark boots. During attacks, he cracks a long brown whip.
+# Husk Mind, shielded (class HuskMind)
+husk_mind+shield = A shirtless figure in purple trousers hangs by shackled wrists inside a tall cream-coloured frame, a grey metal cap on the head wired to a glowing purple ring above, with red eyes. Purple crystals crown the frame and spike up around its base. A see-through pale blue cylinder encloses it.
+# Husk Mind (class HuskMind)
+husk_mind = A shirtless figure in purple trousers hangs by shackled wrists inside a tall cream-coloured frame, a grey metal cap on the head wired to a glowing purple ring above, with red eyes. Purple crystals crown the frame and spike up around its base.
+# Barricade (class IceSpikes)
+ice_spikes = A fan of tall, sharp ice spikes, white and pale blue edged in bright blue, splaying upward from one base.
+# Icy Thrall (class IcyThrall)
+icy_thrall = A zombie made entirely of ice, pale blue and white from head to foot, with one dark eye and both arms stretched straight out in front.
+# Red Imp (class Imp)
+imp_red = A small red imp with pointed ears, short dark horns, yellow eyes and a fanged grin, small dark red bat wings, a round belly and a pointed tail. It holds a grey trident on a wooden shaft.
+# Imp Bomber, three bombs (class ImpBomber)
+imp_bomber@0 = A small orange imp with pointed ears, short dark horns, a wide grin, a round belly and a curling tail, its clawed hands spread. Three round black bombs with lit fuses float around his head.
+# Imp Bomber, two bombs (class ImpBomber)
+imp_bomber@2 = A small orange imp with pointed ears, short dark horns, a wide grin, a round belly and a curling tail, its clawed hands spread. Two round black bombs with lit fuses float around his head.
+# Imp Bomber, one bomb (class ImpBomber)
+imp_bomber@3 = A small orange imp with pointed ears, short dark horns, a wide grin, a round belly and a curling tail, its clawed hands spread. One round black bomb with a lit fuse floats beside his head.
+# Imp Bomber, no bombs (class ImpBomber)
+imp_bomber@4 = A small orange imp with pointed ears, short dark horns, a wide grin, a round belly and a curling tail, its clawed hands spread.
+# Imp Champ (class ImpChampion)
+imp_champion = A small blue-grey imp in a round grey helmet marked with a red spot, with yellow eyes, a fanged grin and small dark blue wings. He holds a short grey sword and a grey shield.
+# Dark Imp (class ImpDark)
+imp_dark = A small violet imp with short dark red horns, glowing pale yellow eyes under heavy lids, a thin smile, small dark red bat wings, a round belly and a curling tail.
+# Imp Mage (class ImpMage)
+imp_mage = A small steel-blue imp with a magenta gem on its brow, yellow eyes and a toothy grin, wearing a purple collar and a short purple skirt. It holds a short wooden wand topped with a glowing magenta orb.
+# Toxic Imp (class ImpToxic)
+imp_toxic = A small bright green imp with dark green horns and bat wings, yellow eyes, an open grin, a round belly and a curling tail, its clawed hands raised.
+# Disciple (class Incanter)
+cultist_support = A cultist in a purple hood and a sleeveless purple tunic, both trimmed with an orange and gold border, the hood framing a pale face with red eyes. Bare arms, purple trousers and dark boots.
+# Invoker
+cultist_support_captain = A cultist in an orange-red hood and a sleeveless orange-red tunic, both edged with a purple and gold checked border, the hood framing a pale face with red eyes. Bare arms, orange-red trousers and dark boots.
+# King Shroom (class KingShroom)
+king_shroom = A tall, pale grey-white tangle of mushroom stalks with several squinting faces set into it, yellow slit eyes over frowning mouths. Big tan caps spotted with purple crown the top, and smaller caps sprout around its sides and base.
+# King Terror (class KingTerror)
+king_terror = A hunched purple-grey alien beast with a long, smooth head marked by glowing green slits, and a fanged jaw tinged green. A row of glowing yellow-green spines runs down its back, and its claws and the tip of its long curling tail glow green.
+# Kraken
+kraken = A huge crimson octopus head rising from the water, with a narrowed orange eye, a round dark opening below it, and several thick tentacles curling up from the front.
+# Tentacle (class KrakenTentacle)
+tentacle:enemy.KrakenTentacle = A single thick crimson tentacle rising from the water and curving over at the tip, its inner side lined with pale pink suckers.
+# Living Snow (class LivingSnow)
+snow_monster@0 = A lumpy mound of white snow shaped into a huge scowling face: a heavy brow over dark eyes and a gaping dark blue mouth, its base spreading into a drift.
+# Living Snow, burrowed (class LivingSnow)
+snow_monster@2 = A flat drift of white snow.
+# Icy Hand (class LivingSnowHand)
+snow_monster_hand = A giant hand of packed white and pale blue snow rising out of a drift, its fingers curled into claws reaching forward.
+# Mad Brute (MadCultist)
+mad_cultist = A hulking, shirtless brute whose head is pale grey and streaked with purple, with dark sunken eyes and a mass of pale teal tendrils hanging from his face. Purple tattoos run down his muscled arms; a red and gold belt, purple trousers and dark blue boots.
+# Maggot
+maggot@0 = A long, pale cream maggot lying flat, its plump body ridged into segments that narrow toward the tail, with small forked mouthparts at the front end.
+# Maggot, cocoon
+maggot@2 = A long dark olive-green cocoon lying flat, ridged into segments that narrow toward one end.
+# Magma Beast, shell (MagmaBeast)
+magma_beast@2 = A huge four-legged beast of hardened brown rock, with curved horns, a snarling jaw full of fangs, blunt spikes down its back, a long upturned tail and heavy clawed feet.
+# Magma Beast, cracked (MagmaBeast)
+magma_beast@3 = A huge four-legged beast of brown rock split by a web of glowing orange-red cracks, with curved horns, a snarling jaw full of fangs, blunt spikes down its back, a long upturned tail and heavy clawed feet.
+# Magma Beast, molten (MagmaBeast)
+magma_beast@0 = A huge four-legged beast of molten rock glowing orange and yellow, with curved horns, a snarling jaw full of fangs, blunt spikes down its back, a long upturned tail and heavy clawed feet.
+# Magma Pup (MagmaPup)
+magma_pup@0 = A squat, stocky four-legged beast of molten rock glowing orange and yellow, with a broad snarling head, bared teeth, a thick neck, a short upturned tail and clawed feet.
+# Magma Pup, shell (MagmaPup)
+magma_pup@2 = A squat, stocky four-legged beast of hardened brown rock, with a broad snarling head, bared teeth, a thick neck, a short upturned tail and clawed feet.
+# Mammoth
+mammoth = A towering woolly mammoth covered in shaggy golden-brown fur, rearing up with one front leg raised. Its trunk curls up over its head, and two long, pale curved tusks sweep out in front.
+# Man Trap (ManTrap)
+man_trap = A giant green flytrap head: a huge gaping mouth lined with pale yellow-green fangs, set in a circle of broad dark green leaves. Two eyes on stalks rise from the top, and pale green vines curl out on every side.
+# Mech Mk II, shielded (MechMk2)
+mech_mk2@0+shield = A squat purple walking mech on two bent legs, with an open cockpit where a bald pilot with red eyes sits. Orange rocket pods with twin round barrels ride on both shoulders, a glowing blue panel sits below the cockpit, and yellow and red lights line its legs. A cyan outline of energy traces its shape.
+# Mech Mk II (MechMk2)
+mech_mk2@1 = A squat purple walking mech on two bent legs, with an open cockpit where a bald pilot with red eyes sits. Orange rocket pods with twin round barrels ride on both shoulders, a dark teal panel sits below the cockpit, and yellow and red lights line its legs.
+# Med Green Blob (MedBlobGreen)
+med_blob_green = A large heap of glossy bright green slime, piled in rounded lumps that slump and spread at the base, with no face or limbs.
+# Med Red Blob (MedBlobRed)
+med_blob_red = A large heap of glossy, dusky salmon-red slime, piled in rounded lumps that slump and spread at the base, with no face or limbs. The same shape as the Med Green Blob, recoloured.
+# Mimic
+mimic = A gaunt, stick-thin figure of dark violet-grey, slightly hunched, with arms so long its clawed fingers hang past its knees. A small round head with pointed ears and two white, glaring eyes.
+# Mind Master, warded (MindMaster)
+mindmaster+ward = A pale grey-skinned figure with a short purple topknot, red eyes and red markings on the forehead. A long orange-red robe trimmed with gold and purple, a purple gem at the collar, and dark blue boots; a thin, curved arc of glowing blue light stands in front of the figure. When guarding, a purple glow outlines the body. During attacks, a brown whip lashes from one hand.
+# Mind Master (MindMaster)
+mindmaster = A pale grey-skinned figure with a short purple topknot, red eyes and red markings on the forehead. A long orange-red robe trimmed with gold and purple, a purple gem at the collar, and dark blue boots; when guarding, a purple glow outlines the body. During attacks, a brown whip lashes from one hand.
+# Cursed Mirror (Mirror)
+mirror = An oval mirror of pale lavender glass in an ornate carved frame of orange-red, topped by a horned demon's face. Long bony spines spread from the top like the ribs of bat wings, and curled scrollwork hangs below.
+# Morel
+morel = A tall morel mushroom: a pointed tan cap honeycombed with cream ridges, with glowing green eyes and a dark open mouth. The cap sits on a short pale stalk that swells into a mottled yellow-green base.
+# The Twins, both heads asleep (Mutant)
+mutant@0 = A hulking, heavily muscled giant with sallow yellow-tan skin and two bald heads, both with eyes shut: a scowling one on its neck and a smaller one slumped against its shoulder. Ragged blue cut-off trousers and bare feet.
+# The Twins, smaller head awake (Mutant)
+mutant@1 = A hulking, heavily muscled giant with sallow yellow-tan skin and two bald heads: a scowling one on its neck with eyes shut, and a smaller one raised beside it, eyes open and glaring. One fist rests on its hip; ragged blue cut-off trousers and bare feet.
+# The Twins, larger head awake (Mutant)
+mutant@2 = A hulking, heavily muscled giant with sallow yellow-tan skin and two bald heads: a larger one on its neck, eyes open and glaring, and a smaller one slumped against its shoulder with eyes shut. Ragged blue cut-off trousers and bare feet.
+# Obelisk
+obelisk = A tall, narrow pillar of pale grey stone ending in a pyramid point and widening in steps toward its base. A column of carved symbols runs down its face.
+# Oculo, warded
+oculo+ward = A big bloodshot eyeball with a bright purple iris, wrapped in red veins. It stands on a twisting stalk of red veins that splits into root-like feet, and a thin, curved arc of glowing blue light rises in front of it.
+# Oculo
+oculo = A big bloodshot eyeball with a bright purple iris, wrapped in red veins. It stands on a twisting stalk of red veins that splits into root-like feet.
+# Pain Worm (PainWorm)
+pain_worm = A thick, dark purple-grey worm, coiled on the ground and rearing up in an S-curve, its tail end curling up behind. Bright red tendrils drip from the open mouth at its tip.
+# Parasite
+parasite = A hunched, shaggy creature of dark purple-blue, lumpy and dripping, on thick legs. One long arm reaches forward with clawed fingers; small white eyes sit above a gaping round mouth edged in red and full of jagged teeth.
+# Phantom
+phantom = A flat black silhouette with a pale grey outline: two upright horns, a narrow head, broad shoulders, and a body that tapers into a fading wisp instead of legs. No face.
+# Plague Fist (PlagueFist)
+plague_fist = A hulking, shirtless brute, bald, with bright green veins spreading over the scalp, face and one arm, and red eyes. A red and gold belt, purple trousers, purple wristbands and dark blue boots.
+# Blue Pod (Pod)
+pod@0 = An upright green seed pod, ribbed from tip to base and dotted with glowing light-blue spots, sitting in a rosette of broad bright green leaves.
+# Reaper
+reaper = A tall hooded figure in a long dark blue-black robe that pools on the ground, the face lost in the hood's shadow. Pale tan hands grip a scythe: a brown wooden shaft and a grey curved blade arching over the hood.
+# R3X (RoboDog)
+robodog = A low, four-legged robot: a long body of green armor plates over dark grey machinery, on thin dark grey legs. A gun turret with a long barrel sits on its back beside a thin antenna.
+# Rock Beast (RockMonster)
+rock_monster = A towering golem built of grey-green stone blocks, hunched forward with a small head sunk between massive shoulders. One huge stone fist is raised high above its head; the other hangs near the ground.
+# Ructorana
+ructorana = A huge, squat toad with warty olive-brown skin, a swollen pale cream throat and belly, and two bulging red-brown eyes on top of its head.
+# Sabertooth
+sabertooth = A big cat with tawny orange fur and dark brown stripes, prowling low with its head forward and yellow-orange eyes. Two long white fangs curve down from its upper jaw.
+# Sandman
+sandman = A hunched figure in a shapeless brown hooded robe, with a bald grey head and glowing red eyes. One grey hand lets pale sand trickle to the ground; the other drags a pale cream sack.
+# Sapper
+sapper = A burly, bald figure with purple and orange markings on the head and red eyes. Dark purple overalls over a bare chest, gold shoulder pads under the straps, and dark blue boots. During attacks, a red pipe wrench swings from one hand.
+# Sapper Drone, 3 (SapperDrone)
+sapper_drone@0 = A round grey pod hovering on two blue jets, capped by a bright red dome. A small dark screen on its front shows a red 3.
+# Sapper Drone, 2 (SapperDrone)
+sapper_drone@6 = A round grey pod hovering on two blue jets, capped by a bright red dome. A small dark screen on its front shows a red 2.
+# Sapper Drone, 1 (SapperDrone)
+sapper_drone@12 = A round grey pod hovering on two blue jets, capped by a bright red dome. A small dark screen on its front shows a red 1.
+# Scorpion
+scorpion = A giant scorpion with a dark grey segmented body and tail, orange legs and big rust-brown pincers tipped in black. The tail arches high over its back to a brown bulbous stinger.
+# Shard
+shard = A large starburst of pale blue crystal: sixteen long, needle-thin spikes radiating from a glowing white centre, with no body or face.
+# Shardlet (Shardling)
+shardling = A small starburst of pale blue crystal: eight thin spikes radiating from a glowing white centre.
+# Shardling (ShardlingMed)
+shardling_med = A mid-sized starburst of pale blue crystal: eight spikes radiating from a glowing white centre, the upright and level ones thickened near the middle.
+# Shroom
+shroom = A little mushroom creature with a big tan cap dotted with pink-purple spots. Beneath it, a stubby pale blue-white body with a scowling face and yellow eyes, and wiggly arms and legs caught mid-stride.
+# Shroom-235 (Shroom235)
+shroom_235 = A giant mushroom on long, bent stalk legs, its broad tan cap blotched dark red and dripping at the rim, with glowing green eyes beneath. Mossy green clumps form its feet and one fist, green sprouts dot its body, and a long serrated pale blade juts across its shoulder.
+# Sin, Pride face (SinBoss)
+sin_boss@0 = A large white mask with no body, with pointed corners at the brow, a broad smug grin and narrowed eyes.
+# Sin, Sloth face (SinBoss)
+sin_boss@1 = A large pale blue mask with no body, its eyes shut and its mouth hanging open in a yawn.
+# Sin, Gluttony face (SinBoss)
+sin_boss@2 = A large purple mask with no body, with fat round cheeks and a red tongue lolling from a toothy grin.
+# Sin, Envy face (SinBoss)
+sin_boss@3 = A large green mask with no body, with narrowed eyes and a sour frown.
+# Sin, Greed face (SinBoss)
+sin_boss@4 = A large gold mask with no body, with a blue gem set in the brow and a wide toothy smile.
+# Sin, Lust face (SinBoss)
+sin_boss@5 = A large pink mask with no body, with heavy-lidded eyes and full red lips.
+# Sin, Wrath face (SinBoss)
+sin_boss@6 = A large red mask with no body, with short horns, glowing yellow eyes and bared teeth in a snarl.
+# Slasher (SlasherDemon)
+slasher_demon = A lanky red demon crouched on long, spindly limbs, with short black horns, pointed ears, glowing yellow eyes and a wide toothy grin. It wears a ragged brown loincloth, and a long curved pale blade juts from one hand.
+# Soul Fist (SoulFist)
+soul_fist = A hulking, shirtless brute with ashen grey-beige skin, red eyes, and glowing magenta markings streaking the bald scalp, face and one arm. A red and gold belt, purple trousers, purple wristbands and dark blue boots.
+# Soul Master (SoulMaster)
+soulmaster = A pale grey-skinned man with a short purple topknot, red eyes and red markings on the forehead. A long dark purple robe trimmed with orange and red, and dark blue boots; when guarding, a purple glow outlines his body. During attacks, he lashes a brown whip.
+# Spark Fist (SparkFist)
+spark_fist = A hulking, shirtless brute with glowing golden-orange markings streaking the bald scalp, face and one arm, and red eyes. A red and gold belt, purple trousers, purple wristbands and dark blue boots.
+# Spiderling
+spiderling = A small, glossy dark navy-blue spider with a round abdomen and eight long, thin legs.
+# Spirit Well (SpiritWell)
+spirit_vortex = A round hole of deep indigo darkness with a ragged, glowing bright blue rim that keeps shifting shape.
+# Storm Caller (StormCaller)
+stormcaller = A figure in a deep purple hooded robe with bright gold trim around the hood, sleeves and hem, the face inside the hood lit by glowing yellow eyes. Dark blue boots; when guarding, a purple glow outlines the body.
+# Stranger
+stranger = A figure in a long, plain grey hooded robe tied with a dark cord, a slate-grey cloth over his nose and mouth so only a red eye shows beneath the hood. Bare hands and sandals.
+# Sun Seeker (SunSeeker)
+sunseeker = A tall sunflower: a big golden-yellow flower head with a small olive-green face in its brown centre, yellow eyes under dark brows. Broad green leaves line its long stalk, and pale yellow-green roots spread at its base.
+# Swarmer
+swarmer = A red, bat-winged flying demon with one big bloodshot eye in the middle of its head and two white tusks below it. Wide leathery red wings, clawed feet and a thin, curling tail.
+# Technician
+technician = A burly figure in a dark purple cap and dark purple overalls over a bare chest, with red eyes and purple markings on the face. Gold shoulder pads under the overall straps, and dark blue boots. During attacks, a red pipe wrench swings from one hand.
+# Tentacle
+tentacle:enemy.Tentacle = A tall, curving dark crimson tentacle, two rows of pink suckers running up its inner edge to a tapering, curled tip. It rises from a circle of pale blue water at its base.
+# Terror
+terror = A dark grey-purple alien creature standing hunched on clawed hind legs, with an elongated head, a jaw of white teeth and glowing yellow-green spines down its back. Its claws and the tip of its long, curling tail glow the same yellow-green.
+# Machine (TeslaCoil)
+tesla_coil:enemy.TeslaCoil = A steel sphere on top of a copper-coloured rod, set in a steel collar on a squat brown base. When it acts, a pale blue glow surrounds the sphere.
+# Thrall, axe (ThrallAxe)
+thrall_red = A skeleton soldier with a bony grin, in a grey round helmet with a raised cross ridge, grey plates on the shoulders, forearms and shins, ragged red cloth at the chest and waist, and dark red-brown boots; when guarding, it raises a round wooden shield with a red boss. During attacks, a steel double-bladed axe on a long handle swings from one hand.
+# Thrall, spear (ThrallSpear)
+thrall_yellow = A skeleton soldier with a bony grin, in a flat-topped grey helmet marked with a cross, grey plates on the shoulders, forearms and shins, ragged golden-yellow cloth at the chest and waist, and dark red-brown boots; when guarding, it raises a round wooden shield with a red boss. During attacks, a wooden spear with a steel point thrusts from one hand.
+# Thrall, sword (ThrallSword)
+thrall_green = A skeleton soldier with a bony grin, in a smooth round grey helmet, grey plates on the shoulders, forearms and shins, ragged green cloth at the chest and waist, and dark red-brown boots; when guarding, it raises a round wooden shield with a red boss. During attacks, a rusty, curved short sword swings from one hand.
+# Tombstone
+tombstone = A grey stone gravestone with a rounded top and carved lettering, standing slightly tilted, with a faint pale blue glow at its foot.
+# Green Pod (ToxicPod)
+pod@2 = An upright green seed pod, ribbed from tip to base and dotted with dull olive-yellow spots, sitting in a rosette of broad bright green leaves. The Blue Pod's shape with different spots.
+# Mech Bot (TrainingBot)
+training_bot@3 = A training dummy of polished silver metal: a cylindrical head with two red cross-shaped eyes, a smooth armless barrel of a body, on a narrow post with a round foot.
+# Anmly Bot (TrainingBotAnomaly)
+training_bot@2 = A training dummy of orange-brown wood: a cylindrical head with a single question-mark shape for a face, a barrel body with two pairs of peg arms stacked on each side, on a narrow post with a round foot.
+# Beast Bot (TrainingBotBeast)
+training_bot@4 = A training dummy of orange-brown wood with a face of carved dots, peg arms, and a ragged grey-brown fur pelt draped over its shoulders, on a narrow post with a round foot.
+# Demon Bot (TrainingBotDemon)
+training_bot@6 = A training dummy painted deep red, with two small horns at the top of its head, a grinning face of carved teeth, and peg arms, on a narrow post with a round foot.
+# Human Bot (TrainingBotHuman)
+training_bot@0 = A training dummy of orange-brown wood: a cylindrical head with a carved frowning face, a barrel body with a short peg arm on each side, on a narrow post with a round foot.
+# Plant Bot (TrainingBotPlant)
+training_bot@7 = A training dummy of golden-brown wood with peg arms and two bright green leaves sprouting from its head, on a narrow post with a round foot.
+# Undead Bot (TrainingBotUndead)
+training_bot@5 = A training dummy of mottled, sickly yellow-green wood, with a hollow, sunken face and peg arms, on a narrow post with a round foot.
+# Troll
+troll = A huge green troll with a pot belly, pointed ears, heavy jowls and small yellow eyes, shaggy orange-brown hair falling over its face. It wears a ragged red-brown loincloth with a silver buckle and grips a gnarled tree branch, a few leaves still on it, as a club.
+# UltraDrone
+ultra_drone = A large grey spherical drone hovering on four blue jets, with three small red lights across its top, a round cross-marked plate on its front and a short antenna. Ribbed gun pods hang on both sides.
+# Venom Queen (VenomQueen)
+venomqueen = A huge spider with a glossy dark navy body, a massive round abdomen streaked with bright green, and long jointed legs tipped with green claws. A cluster of glowing green eyes and fangs sits at the front of its head.
+# Xendros (Villain)
+villain = A man with a wild mane of spiky blue-grey hair and red eyes, facing forward. A dark purple high-collared jacket with orange-striped shoulders and a purple X-shaped mark on the chest, purple trousers, and bare feet.
+# Xendros, transformed (Villain)
+xendros_boss = A great purple sphere of flesh covered in dozens of bloodshot red eyes, one large eye in the middle, with a pair of dark purple bat-like wings spread wide.
+# Cyborg (VillainCyborg)
+villain_cyborg = A man with spiky blue-grey hair, half his face replaced by silver metal with a glowing red eye. One arm and both legs are silver machinery, and a dark purple jacket with orange trim hangs open over metal ribs. During attacks, his metal arm fires bursts of bright blue energy; in some, blue jets fire from his feet.
+# Demonic (VillainFire)
+villain_fire = A man with red skin, two curved grey horns rising through wild mauve-grey hair, and glowing yellow eyes. A dark purple jacket trimmed in bright yellow, red clawed hands and bare red feet.
+# Mutated (VillainMutant)
+villain_mutant = A hunched, bulky man with sickly yellow-green skin, shaggy dark green hair and small orange eyes. A ragged dark purple jacket and trousers torn at the edges, and bare feet.
+# Industrialist (VillainSuit)
+villain_suit = A broad man with slicked-back blue-grey hair and red eyes, in a black business suit with a white shirt, a purple tie and black shoes. During attacks, he swings a grey money bag marked with a dollar sign.
+# Undead (VillainUndead)
+villain_undead = A gaunt, stooped man with ashen grey skin, lank blue-grey hair hanging over his face and one glowing red eye. A ragged, faded grey-purple jacket and trousers, and bare feet.
+# Void Crawler (VoidCrawler)
+void_zombie@2 = The upper half of a purple-skinned zombie in a torn orange spacesuit with blue trim, slack-jawed, dragging itself along by one outstretched arm.
+# Voidshade (VoidShade)
+voidshade = A black shadow creature shaped like a great fish, outlined in purple: a big head with one pale lavender eye, gaping jaws of jagged teeth, spiky fins along its back and a forked tail. Its underside dissolves into smoky dark wisps.
+# Void Zombie (VoidZombie)
+void_zombie@0 = A shambling zombie with purple skin and a slack, gaping jaw, both arms reaching forward, in a torn orange spacesuit with blue trim, a round blue patch on the shoulder, and dark boots.
+# WRDN Bot (WardenBot)
+warden_bot = A white and grey robot shaped like a rounded canister, with a round camera lens on a short stalk on top, two thin antennae and a wide, flared base. A red band of light circles its middle; when casting, the band glows yellow.
+# Wasp
+wasp = A giant wasp striped bright yellow and black, hovering on pale translucent wings, with long thin antennae and orange legs dangling beneath. Its striped abdomen curls down to a pointed tip.
+# Will-o'-the-Wisp (WillOWisp)
+willowisp = A small, glowing ball of bright blue light, paler at its centre.
+# Wolf
+wolf = A lean grey-brown wolf with a darker back, pale cream legs and belly and a bushy tail, prowling with its head low, a pale blue eye and teeth bared.
+# Woodwraith, see-through
+woodwraith+ethereal = A hulking mound of dense green leaves draped over a twisted frame of tan roots and branches, with dark hollows among the leaves near its top. One long branch arm reaches out with twig fingers, and gnarled roots form its feet. The whole figure is half see-through, the ground behind showing through it.
+# Woodwraith
+woodwraith = A hulking mound of dense green leaves draped over a twisted frame of tan roots and branches, with dark hollows among the leaves near its top. One long branch arm reaches out with twig fingers, and gnarled roots form its feet.
+# Xendros (Xendros)
+xendros@0 = A man with spiky blue-grey hair and red eyes, in a dark purple outfit, standing inside a pod: cream discs below and above him, joined by a curved ribbed arm, around a pale blue glass tube. Beside it stands a narrow gauge topped with a purple crystal.
+# Xendros, floating (Xendros)
+xendros@4 = A man with spiky blue-grey hair and red eyes, in a dark purple outfit, floating inside a pod: cream discs below and above him, joined by a curved ribbed arm, around a pale blue glass tube. Beside it stands a narrow gauge topped with a purple crystal.
+# Xendros, gauge empty (Xendros)
+append/soul_pod_gauge_empty = The narrow gauge beside the Soul Pod, topped with a purple crystal, is dark and empty.
+# Xendros, gauge green (Xendros)
+append/soul_pod_gauge_green = The narrow gauge beside the Soul Pod, topped with a purple crystal, glows green in its lower part.
+# Xendros, gauge yellow (Xendros)
+append/soul_pod_gauge_yellow = The narrow gauge beside the Soul Pod, topped with a purple crystal, is lit yellow about halfway up.
+# Xendros, gauge orange (Xendros)
+append/soul_pod_gauge_orange = The narrow gauge beside the Soul Pod, topped with a purple crystal, is lit orange most of the way up.
+# Xendros, gauge red (Xendros)
+append/soul_pod_gauge_red = The narrow gauge beside the Soul Pod, topped with a purple crystal, is lit red to the top.
+# Xendros, gauge flashing (Xendros)
+append/soul_pod_gauge_flashing = The narrow gauge beside the Soul Pod, topped with a purple crystal, is full of red, a white mark flashing in it.
+# Zap Turret (ZapTurret)
+zap_turret = A gold gun turret with a grey barrel banded in gold, raised on a ribbed grey column out of a square grey metal hatch in the ground.
+# Zombie
+zombie@0 = A shambling zombie with grey skin, a bald and patchy scalp, one red eye and a gaping jaw, both arms stretched forward. A torn pale blue shirt and ragged green trousers.
+# Oozing Zombie (ZombieToxic)
+toxic_zombie = A shambling zombie with dark purple skin covered in glowing yellow-green sores, both arms stretched forward, and ragged olive-green trousers.
+# Punching clown toy (in place of a hero under Alt Reality)
+standin/punch_clown = A clown-shaped punching toy with a rounded base. A white face with a red nose, a wide red grin and a green diamond painted around the eye, red tufts of hair at the sides and a blue tuft on top; a green shirt with dark buttons above a big blue base dotted with yellow and orange spots.
+# Yukiko, Assassin
+silhouette/assassin = A slim figure with a spiky ponytail sprouting high at the back of the head, arms held close at the sides.
+# Big Dan, Biker
+silhouette/biker = A stocky, wide-shouldered figure with thick arms bent at the elbows and fists held low in front, legs set apart.
+# Maximus, Blacksmith
+silhouette/blacksmith = A broad, thick-armed figure with a rounded head and hair hanging down the back of the neck, standing square on short legs.
+# Javed, Immortal
+silhouette/immortal = A stout figure in a rounded head wrap, gripping beside the body a tall upright shaft that reaches from the ground to far overhead.
+# Amenemhet, Jackal Priest
+silhouette/jackal = A tall figure with two long pointed ears rising from the head, holding upright a staff topped with a looped cross.
+# Samuel, Lawbringer
+silhouette/lawbringer = A stocky figure under a wide-brimmed hat whose brim curls up at both ends, a long coat flaring out at the hips.
+# Seth, Lizardman
+silhouette/lizardman = A hunched, heavy-bodied figure leaning forward on bent legs, a big blunt-snouted head with no neck, and a long tail curving up behind.
+# Darius, Marine
+silhouette/marine = A muscular figure with a smooth, round head and broad shoulders, thick arms hanging at the sides, standing square.
+# Harry, Medic
+silhouette/medic = A compact, sturdy figure in a round helmet with a narrow rim, arms held a little forward, feet planted apart.
+# Jack, Pirate
+silhouette/pirate = An upright, narrow-shouldered figure under a very wide, flat brim whose corners jut out front and back, legs close together.
+# Ambroise, Plague Doctor
+silhouette/plague_doctor = A hunched figure under a wide-brimmed, flat-crowned hat, a long curved point jutting forward below the brim, a small boxy lantern hanging from one hand.
+# Buzzard, Raider
+silhouette/raider = A wiry figure with a spiky crest of hair standing up along the top of the head and a jagged, spiked piece on one shoulder.
+# Slade, Rocker
+silhouette/rocker = A lean figure standing straight, a long, thin shaft angling up and back past one shoulder and ending in a knob.
+# Rafael, Sentinel
+silhouette/sentinel = A stocky, broad-shouldered figure with hair swept back from the brow, gripping a tall upright pole that rises far above the head.
+# Carlos, Super Soldier
+silhouette/super_soldier = A broad-shouldered figure with a flat-topped head, one fist held out in front, legs short and set apart.
+# Claire, Genius
+silhouette/genius = A slim, upright figure with a short ponytail jutting from the back of the head, arms held at the sides.
+# Asariel, Angel
+silhouette/angel = A slender figure with long hair, a tall, rounded shape rising behind the shoulders and reaching down past the hips.
+# Ghalib, Beastmaster
+silhouette/beastmaster = A heavy-set figure with a round, smooth head and broad shoulders, one fist held forward at the waist.
+# Curtis, Boxer
+silhouette/boxer = A stocky figure with short, flat-topped hair, one oversized fist raised in front of the chest and the other at the hip.
+# Chuckles, Clown
+silhouette/clown = A figure with a huge, bushy mound of hair, a round shape floating up on a string from one hand, and long, flat shoes.
+# Sophia, Diva
+silhouette/diva = A slender figure with thick, wavy hair falling to the middle of the back, arms held close, standing very straight.
+# Ramesh, Doctor
+silhouette/doctor = A compact figure with short hair and a small disc on a band at the forehead, arms bent with fists at the waist.
+# Zane, Fire Mage
+silhouette/fire_mage = A figure in a long, straight robe, long hair down the back, the forked tip of an upright staff just above the head.
+# Igneo, Fire Spirit
+silhouette/fire_spirit_small = A squat, round-bellied shape with a narrow neck and a flared rim on top, with no arms, legs or head.
+# Eztli, Jaguar
+silhouette/jaguar = A tall figure under a big headdress with a snouted top and points fanning up and back, a long cape trailing behind.
+# Ralf, Jester
+silhouette/jester = A figure under a floppy hat with two points drooping out to either side, puffed shoulders, and shoes with curled-up toes.
+# Keekuko, ???
+silhouette/keekuko = A short, rounded figure about two-thirds the usual height, with a big round head and a bulge at the back, raised off the ground.
+# Leon, Knight
+silhouette/knight = An upright figure in a closed helmet topped by a plume that curls back, with broad, rounded shoulders and thick legs.
+# Krethik, Lich
+silhouette/lich = A narrow-shouldered figure with a bare, rounded head and a long robe falling straight down, its ragged hem just clear of the ground.
+# Paul, Linebacker
+silhouette/linebacker = A wide figure with a small round head sunk between hugely broad, squared-off shoulders, fists held out in front.
+# Oksana, Magician
+silhouette/magician = A slender, long-legged figure with long hair down the back and a thin wand angled down and out from one hand.
+# Baptiste, Mime
+silhouette/mime = A slim, narrow-shouldered figure standing very straight, hands held low at the sides, feet close together.
+# Wensho, Monk
+silhouette/monk = A stocky figure with a smooth, round head, a fist held forward at the waist, and feet set wide apart.
+# Alpha, Morph
+silhouette/morph = A smooth, plain humanoid outline with a round head and no hair, clothing or gear, arms hanging loosely at the sides.
+# Cain, Maelstrom
+silhouette/maelstrom = A bulky figure in a rounded helmet with a ridge along the top, broad shoulders, and a cape flaring out behind the legs.
+# Lydia, Priestess
+silhouette/priestess = A slender, upright figure with a smooth, rounded head shape, hands held out a little at the waist, the outline widening toward the feet.
+# Blueberry, Pixie
+silhouette/pixie = A figure with spiky hair, hovering well off the ground with legs dangling, two pairs of thin, see-through wings fanning out behind.
+# Iana, Ranger
+silhouette/ranger = A slim figure with long, thick hair falling down the back past the shoulders, arms bent with hands held low in front.
+# Agent, Secret Service
+silhouette/secret_service = A trim, upright figure with short, neat hair and square shoulders, fists held at the waist, feet together.
+# Zeke, Wrestler
+silhouette/wrestler = A broad, barrel-chested figure with a big mane of hair swept back over the neck, thick arms bent at the sides.
+# Kiara, Banshee
+silhouette/banshee = A slim figure with long hair hanging over the front and back, the lower body fading away, with no feet.
+# Odrak, Barbarian
+silhouette/barbarian = A heavy-shouldered figure with long, shaggy hair hanging past the neck, one fist thrust forward at the waist.
+# Og, Caveman
+silhouette/caveman = A hunched, heavy figure with wild hair spiking out in all directions, a thick club raised at an angle in front.
+# Brand, Cleric
+silhouette/cleric = A sturdy figure with hair falling to the shoulders, a rounded plate on one shoulder, and arms bent with hands at the waist.
+# Drex, Cursed
+silhouette/undead = A figure with a large, smooth, round head, wide jagged shoulders, and thin arms held a little out from the sides.
+# Caleb, Dark Knight
+silhouette/dark_knight = A bulky figure in a closed helmet with two short spikes on top, wide shoulders and thick, blocky limbs.
+# George, General
+silhouette/general = A stocky figure in a round, domed helmet with a short brim, fists held at the waist and feet planted.
+# Elgeon, Ice Mage
+silhouette/ice_mage = An upright figure in a long, straight robe reaching the feet, the forked tip of a staff poking up just above the head.
+# MU-21, Med Bot
+silhouette/med_bot = A flat, boxy head above a wide, rounded torso with short jointed arms, balanced on a single wheel instead of legs.
+# Ishikawa, Ninja
+silhouette/ninja = A compact, close-fitting outline with a smoothly hooded head, broad shoulders, and fists held low at the sides.
+# Sovras, Necromancer
+silhouette/necromancer = A slender, narrow-shouldered figure with a rounded hooded head and a straight, slim body reaching the ground, hands held at the waist.
+# Jed, Pioneer
+silhouette/pioneer = A sturdy, thick-set figure under a round cap that bulges at the back, fists held at the waist, on short legs.
+# Korr, Sasquatch
+silhouette/sasquatch = A hunched figure with a pointed crown to the head, long arms hanging down to the knees, and thick, bent legs.
+# Thorg, Viking
+silhouette/viking = A short, broad figure in a rounded helmet with two small points on top, thick arms, and one fist held forward.
+# Vikki, Vul
+silhouette/vul = A lean, upright figure with two tall pointed ears and a long snout, a bushy tail behind, gripping a tall upright staff.
+# Seb, Bard
+silhouette/bard = A figure under a big, floppy cap with a long braided tassel trailing down behind, and a cape hanging from the shoulders.
+# Selyse, Druid
+silhouette/druid = A slim figure gripping a tall, knotted staff upright in front, its crooked top rising above the head, with a ragged hem below the knees.
+# Valeriya, Dryad
+silhouette/dryad = A slender figure with a long, tangled mane of hair, small points sticking out of it, arms held a little out at the sides.
+# Alexandre, Musketeer
+silhouette/musketeer = A straight-backed, square-shouldered figure with a small pointed beard, standing with feet together and arms held close.
+# William, Paladin
+silhouette/paladin = A sturdy figure in a helmet with two tall prongs rising from its sides, broad, rounded shoulders and thick legs.
+# Xorkzi, Pursuer
+silhouette/pursuer = A bulky figure with a large, smooth, bulging head and heavy, rounded shoulders, standing square on thick legs.
+# Kenjiro, Samurai
+silhouette/samurai = A broad figure in a helmet with a tall two-pronged crest, wide flaring shoulder plates, and a sash trailing out behind.
+# Raidne, Siren
+silhouette/siren = A figure with long hair falling down the back, the body ending in a thick tail that curls up behind, with no legs.
+# Lucien, Shaman
+silhouette/shaman = A broad figure under a horned headdress with horns curling down the back, a small charm dangling on a cord from one hand.
+# Gabrielle, Spellblade
+silhouette/spellblade = A slim figure with long, thick hair sweeping down the back to the waist, squared shoulders, and a cape hanging behind.
+# Abraham, Vampire Hunter
+silhouette/vampire_hunter = A tall figure under a wide, flat-brimmed hat, a long coat flaring wide down to the ankles.
+# Minerva, Witch
+silhouette/witch = A slim figure with long, straight hair falling down the back to the waist, standing upright with arms held close.
+# Michael, Woodsman
+silhouette/wolfman_human = A burly figure with shaggy hair and a full beard jutting from the jaw, thick arms held at the sides.
+# Viper, Wraith
+silhouette/wraith = A slim, close-fitting figure with a smooth hooded head, the hilt of a sword jutting up behind one shoulder.
+# Kazuo, Yakuza
+silhouette/yakuza = A stocky figure with hair slicked smoothly back, broad shoulders, and fists held low at the sides, standing straight.
+# Graham, Banker
+silhouette/banker = A round-headed figure with tufts of hair sticking out at the sides, short legs, and arms held a little out from the body.
+# Varyn, Blood Mage
+silhouette/blood_zealot = A lean figure with long, straight hair falling past the shoulders, baggy trousers ballooning out below the waist.
+# Rene, Bokor
+silhouette/bokor = A figure under a tall hat with a long feather sweeping back, long hair behind, a knob-topped cane held upright in front.
+# Jacques, Chef
+silhouette/chef = An upright, broad-bodied figure standing square, arms bent with fists at the hips, feet planted close together.
+# Lila, Charmer
+silhouette/snake_charmer = A slender figure with long, wavy hair falling down the back, one arm stretched straight out in front at shoulder height.
+# Olive, Chemist
+silhouette/chemist = A slight figure with hair gathered in a bun at the back of the head, arms held close at the sides.
+# Illia, Devil
+silhouette/devil = A tall, slender figure with long hair flowing down the back to the waist, standing upright with arms held close to the body.
+# Eligor, Fallen
+silhouette/fallen_angel = A broad-shouldered figure with long hair falling behind, gripping upright a tall spear whose pointed head rises far above.
+# Charlie, Firefighter
+silhouette/firefighter = A sturdy figure standing upright, a long brim sweeping out at the back of the head, fists held at the waist.
+# Rock, Golem
+silhouette/golem = A hulking, lumpy figure with a domed head set low between massive shoulders, huge blocky fists held forward.
+# Kate, Gunslinger
+silhouette/gunslinger = A slim figure with wavy hair falling to the shoulders, arms bent with hands at the hips, legs set apart.
+# Dave, Hellbinder
+silhouette/hellbinder = A figure under a deep, rounded hood that rises above the head, the outline falling straight and wide to the feet.
+# Emmy, Rune Scribe
+silhouette/rune_scribe = A slim figure with long, wavy hair falling down the back, arms held at the sides, and a long skirt reaching the ankles.
+# Mathias, Steam Engineer
+silhouette/steam_lord = A figure in a tall, flat-topped hat, pipes curling out behind the back, and a long rod held down at one side.
+# Edgard, Vampire
+silhouette/vampire = A figure with slicked-back hair and a tall, pointed collar rising behind the head, one hand reaching forward.
+# Tank, Brawler
+silhouette/brawler = A heavy, round-bellied figure with a big, smooth, round head and thick arms, fists held out in front.
+# Echinos, Cerean
+silhouette/cactus = A tall, column-shaped body with two round lobes on top, an arm curving upward on each side, and two stubby legs.
+# EXU-5, Combat Bot
+silhouette/combat_bot = A boxy head on a round body, a tall slab rising from the back above the head, balanced on a single wheel.
+# Daniela, Cop
+silhouette/cop = A trim, straight-backed figure in a peaked cap with a short front brim, arms held at the sides, feet together.
+# SK04-A, Cyborg
+silhouette/cyborg = A broad figure with shaggy hair spiking up at the top, one thick arm ending in a heavy, blocky shape held low in front.
+# Chance, Gambler
+silhouette/gambler = A lean, upright figure with two tall pointed ears, a short muzzle, and a long thin tail hanging behind the legs.
+# Viggo, Gladiator
+silhouette/gladiator = A broad-chested figure in a rounded, wide-brimmed helmet topped by a tall curved crest, thick arms held at the sides.
+# Sandeep, Guru
+silhouette/guru = A round-shouldered figure, bald on top with long hair falling from the back of the head, in a loose tunic and baggy trousers.
+# Haven, Inquisitor
+silhouette/inquisitor = A tall figure under a sharply pointed hood, a huge sword held point-down in front, its blade reaching to the ground.
+# Otto, Inventor
+silhouette/inventor = A narrow, upright figure with a large head, arms held close to the body with wide cuffs flaring at the elbows.
+# Rupert, Judge
+silhouette/judge = A figure whose long, full wig falls in a thick mass past the shoulders, standing upright with hands held at the sides.
+# Jackson, Juggernaut
+silhouette/juggernaut = A very wide, bulky figure with a large rounded pack on the back and a long, thick shape jutting far forward at the waist.
+# Luna, Lumian
+silhouette/lumian = A soft-edged figure with spiky flares rising from the head like a flame, the body tapering into thin, wispy legs.
+# Warden, Sentry Bot
+silhouette/sentrybot = A tall canister shape with a domed top, a round knob on top between two thin antennae, widening to a flared base.
+# Carmen, Space Marine
+silhouette/space_marine = A trim, upright figure with short, tousled hair sticking out at the back, arms bent at the sides, feet set apart.

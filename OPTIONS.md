@@ -1,6 +1,6 @@
 # Chronophone options
 
-How to change Chronophone's settings and keys. This guide is for version 0.9.8.
+How to change Chronophone's settings and keys. This guide is for version 0.9.81.
 
 ## The settings menu
 
@@ -49,7 +49,7 @@ Settings that are on or off take 1 for on and 0 for off.
   history keeps.
 - **update_check** (0 or 1, default 1): 1 asks GitHub once each time the game
   starts whether a newer Chronophone has been released, and if one has, says
-  so after the greeting ("Chronophone 0.9.9 is available."). It sends nothing
+  so after the greeting ("Chronophone 0.9.82 is available."). It sends nothing
   about you or your game, and nothing is downloaded. If the computer is
   offline or GitHub doesn't answer, nothing is said. 0 never asks.
 
@@ -165,6 +165,20 @@ Settings that are on or off take 1 for on and 0 for off.
   the nodes the party can still reach. Any of battle, elite, boss,
   reinforcement, rescue, camp, vendor and unknown, separated by commas.
 
+## The descriptions file
+
+The words X says are in `Chronophone_descriptions.txt`, beside `lime.dll`.
+Each line is a picture's name, ` = `, and the words, for example
+`magma_beast@2 = A huge four-legged beast of hardened brown rock...`.
+The part before ` = ` names the picture: the game's file name, then `@` and
+a frame where one picture holds several forms, `:` and a class where units
+share a picture, and `+` and a state such as `+shield`. Lines starting with
+`silhouette/` are the outlines on All Heroes, and lines starting with
+`append/` are added after a unit's words while their look is drawn, such as
+a husk's lavender tint. Lines starting with `#` name the unit. You can
+correct the words in any text editor (save as UTF-8); the mod reads the file
+again at the next press of X. An update to the mod replaces the file.
+
 ## Changing a key
 
 Each key is a line in `Chronophone.ini`, the action's name, then `=`, then
@@ -216,6 +230,12 @@ Everywhere:
   with points and how many; in town, on All Heroes, the class of every hero
   with points.
 - `key_settings = ctrl+o`: open or close the settings menu.
+- `key_describe = x`: what the selected unit looks like. On All Heroes, a
+  mission setup card or list, the party menu and the status, Skills and
+  Relics screens, the hero selected; a hero not yet rescued, as its outline.
+  In battle, the unit on the battle status screen; else the unit the last
+  quick check or panel line read, until the selection moves; else the
+  target; else the hero whose turn it is.
 
 In battle:
 

@@ -16,9 +16,10 @@
 #include <string.h>
 #include <string>
 #include <vector>
+#include <map>
 
 #define TBA_NAME "Chronophone"
-#define TBA_VERSION "0.9.8"
+#define TBA_VERSION "0.9.81"
 
 typedef void *value;
 typedef void *(*LoaderFn)(const char *);
@@ -223,6 +224,12 @@ bool update_parse_version(const std::string &s, int v[3]);   // "v0.9.8" or "0.9
 int update_compare(const int a[3], const int b[3]);
 bool update_read_release(const std::string &json, std::string &tag, bool &has_tag, bool &draft, bool &prerelease);   // the release's own top-level fields; false when the answer is not one JSON object
 std::string update_line_for(int status, const std::string &body, const char *current, std::string &why);   // the line to say ("" for none) and the log's words
+
+// ---- describe.cpp: the describe key (X, key_describe; owner, 2026-12-08, item 61): what the selected unit looks like ----
+// The words are in Chronophone_descriptions.txt beside the library ("key = words" lines; dev\describe_gen.py makes it).
+int desc_parse(const std::string &text, std::map<std::string, std::string> &out, int *dups, int *bad);   // the file's lines into a table; the keys taken
+std::string desc_lookup(const std::map<std::string, std::string> &t, const std::string &keys, const std::string &appends, std::string *found_key);   // the first of keys held ("|" between), then each append held; "" for none
+void describe_say(const std::string &keys, const std::string &appends);   // the readers' "describe" record: the words said (the file read again if it changed)
 
 // ---- settings_menu.cpp: the settings menu (owner, 2026-12-07; key_settings, Ctrl+O) ----
 bool settings_menu_open();

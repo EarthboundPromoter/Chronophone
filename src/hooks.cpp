@@ -42,6 +42,17 @@ static const Target targets[] = {
     // key ("Zane revived." 213 frames after its record, heard in play); now its own frame looks.
     { HOOK_BATTLE,      "timegame.Character.handleAllyRevived",  "battle: a fighter revived (its allies told)" },
     { HOOK_BATTLE,      "timegame.Character.handleEnemyRevived", "battle: a fighter revived (its foes told)" },
+    // (2026-12-08, item 61) an enemy's drawn form changing, so that the form line ("Magma Beast changes form.",
+    // describe.hx) is said in the frame of the change (dev\visual_descriptions\enemy_form_changes.md): the one-frame
+    // setter most forms go through (the Magma Beast, the Maggot, the Imp Bomber...; also called once as every figure is
+    // made, which the readers note without a line) and the setters of their own
+    { HOOK_BATTLE,      "timegame.actors.CharacterActor.setupBasicCharacterAnimations", "battle: an enemy's form changing (the one-frame setter)" },
+    { HOOK_BATTLE,      "timegame.actors.enemy.ActorForestHeart.setupBasicCharacterAnimations", "battle: the Forest Heart's form changing" },
+    { HOOK_BATTLE,      "timegame.actors.enemy.ActorSinBoss.changeFace", "battle: Sin's face changing" },
+    { HOOK_BATTLE,      "timegame.actors.enemy.ActorBlob.changeColor", "battle: the Frozen Blob thawing" },
+    { HOOK_BATTLE,      "timegame.actors.enemy.ActorMutant.setHead#outer", "battle: the Twins' heads waking" },
+    { HOOK_BATTLE,      "timegame.actors.enemy.ActorHellFlame.grow", "battle: the Hell Flame growing" },
+    { HOOK_BATTLE,      "timegame.actors.enemy.ActorXendros.setFloating", "battle: the Soul Pod's Xendros rising" },
     // battle: moments whose own object is noted too (the number being shown, the floating word, the fighter's effects)
     { HOOK_DAMAGE,      "timegame.Damage.createBattleDamage", "battle: each hit, heal and miss as its number appears" },
     { HOOK_WORD,        "timegame.ui.RisingText.new",         "battle: floating words" },
