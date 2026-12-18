@@ -6,6 +6,7 @@
 // unchanged. It reads nothing and speaks nothing; the pump does the reads at the frame's end. MinHook
 // (third_party\minhook) places the hook; the small stub below saves the registers the game's function
 // needs, calls the note function, restores them and continues into the game's function.
+// One hook is not note-only: THE MUSIC GROUP below, a fix for a crash in the game's own version 0.9.5.
 #include "mod.h"
 #include "MinHook.h"
 
@@ -397,12 +398,51 @@ void hooks_take_notes(std::vector<ObjNote> &objs, std::vector<ArgNote> &args)
 
 long hooks_take_flags() { return InterlockedExchange(&hook_flags, 0); }
 
+// ---- THE MUSIC GROUP: a fix for the game's own crash in its version 0.9.5 (2026-12-18) ----
+// The one hook that does more than note. The game's 0.9.5 SoundManager.playMusic stops the playing track
+// (stopMusic, line 195), which tears it down, and then takes it out of the music group (musicGroup.remove, line 196).
+// The removal sets the torn-down track's volume, and the game stops with "Null Object Reference"
+// (FlxSound.updateTransform, from FlxSound.set_group). It happens whenever the music changes while a track plays, as
+// when a save loads onto the mission map. The game's 0.9.4 stopped the track and left it in the group.
+// So at stopMusic's entry the mod takes the playing track out of the music group first, as the game's own
+// handlePlaylist does before its stop (line 218). The stop then runs as the game wrote it, and playMusic's
+// removal finds nothing left to remove. If a later version of the game takes the track out before its stop, it is
+// already out here, and the removal does nothing. Nothing is said.
+#define MUSIC_STOP "timegame.SoundManager.stopMusic"
+static void (*music_stop_orig)();
+static volatile long music_ungrouped, music_faults;
+static void music_ungroup(void *)
+{
+    value sm = hx_resolve_class("timegame.SoundManager");
+    if (hx_is_null(sm)) return;
+    // the playing track is SoundManager.music, a FlxSound (read in the game; _currentlyPlaying is a StringMap)
+    value track = hx_field(sm, "music"), group = hx_field(sm, "musicGroup");
+    if (hx_is_null(track) || hx_is_null(group)) return;
+    value remove = hx_field(group, "remove");
+    if (hx_is_null(remove)) return;
+    hx_call1(remove, track);
+    InterlockedIncrement(&music_ungrouped);
+}
+static void music_stop_hook()
+{
+    long before = music_ungrouped;
+    std::string ex = hx_guard(music_ungroup, 0);
+    // the game's stop at once: taking the track out of the group sets its volume without the group's (the music
+    // volume), so nothing slow, a log line included, comes between the two (the merge review, 2026-12-18)
+    music_stop_orig();
+    if (!ex.empty() && InterlockedIncrement(&music_faults) <= 3)
+        log_line("FAULT", "music: the game raised an error while the playing track was taken out of the music group (%s); its stop ran after it as written", ex.c_str());
+    if (before == 0 && music_ungrouped == 1)
+        log_line("music", "the playing track taken out of the music group before the game stops it (the game's 0.9.5 crash on a change of music); logged once");
+}
+
 void hooks_register_names()
 {
     names_want("Type.resolveClass");
     for (auto &t : targets) names_want(t.name);
     for (auto &t : holds) names_want(t.name);
     for (auto &t : arg_targets) names_want(t.name);
+    names_want(MUSIC_STOP);
 }
 
 // The stub: on entry the registers hold the game function's own arguments. Save them, call note(id, rcx, rdx),
@@ -560,5 +600,17 @@ bool hooks_install(std::string &missing)
         log_line("FAULT", "the hold is not complete: its hooks are taken off again and the map walk is not offered");
     }
     hold_placed = hold_all;
+    // the music group (above). Not one of the mod's features: a game version without the function is not reported
+    // as anything missing, only logged.
+    {
+        unsigned long long rva = names_rva(MUSIC_STOP);
+        const char *why = 0;
+        void *target = rva ? g.base + rva : 0;
+        if (!rva) why = "not found in this version of the game";
+        else if ((st = MH_CreateHook(target, (void *)&music_stop_hook, (void **)&music_stop_orig)) != MH_OK) why = MH_StatusToString(st);
+        else if ((st = MH_EnableHook(target)) != MH_OK) why = MH_StatusToString(st);
+        if (why) log_line("hooks", "hook on %s not placed: %s (the fix for the game's 0.9.5 crash on a change of music)", MUSIC_STOP, why);
+        else log_line("hooks", "hook on %s placed at rva %llx (the fix for the game's 0.9.5 crash on a change of music: the playing track leaves the music group before the game stops it)", MUSIC_STOP, rva);
+    }
     return all;
 }

@@ -1,6 +1,6 @@
 # Chronophone options
 
-How to change Chronophone's settings and keys. This guide is for version 0.9.81.
+How to change Chronophone's settings and keys. This guide is for version 0.9.82.
 
 ## The settings menu
 
@@ -49,7 +49,7 @@ Settings that are on or off take 1 for on and 0 for off.
   history keeps.
 - **update_check** (0 or 1, default 1): 1 asks GitHub once each time the game
   starts whether a newer Chronophone has been released, and if one has, says
-  so after the greeting ("Chronophone 0.9.82 is available."). It sends nothing
+  so after the greeting ("Chronophone 0.9.83 is available."). It sends nothing
   about you or your game, and nothing is downloaded. If the computer is
   offline or GitHub doesn't answer, nothing is said. 0 never asks.
 
