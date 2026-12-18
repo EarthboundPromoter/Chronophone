@@ -19,7 +19,7 @@
 #include <map>
 
 #define TBA_NAME "Chronophone"
-#define TBA_VERSION "0.9.82"
+#define TBA_VERSION "0.9.83"
 
 typedef void *value;
 typedef void *(*LoaderFn)(const char *);

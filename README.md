@@ -1,6 +1,6 @@
 # Chronophone
 
-**Version 0.9.82 — beta**
+**Version 0.9.83 — beta**
 
 A screen-reader mod for **Time Break Chronicles**. It speaks the menus,
 dialogue, scenes, mission map and battles through your screen reader (via
@@ -41,13 +41,13 @@ it. Your `Chronophone.ini`, map marks and logs are kept.
 The installer is not code-signed, so Windows may show "Windows protected your
 PC" when you run it. Choose More info, then Run anyway.
 
-**By hand.** Extract `Chronophone-0.9.82.zip` from the same release into the
+**By hand.** Extract `Chronophone-0.9.83.zip` from the same release into the
 game folder, the one containing `TimeBreak.exe`. That adds `lime.dll`,
 `prism.dll`, `Chronophone_descriptions.txt` and a `Chronophone` folder. No
 game files are changed, and no loader is needed: the game picks up `lime.dll`
 by itself.
 
-Either way, the mod announces "Chronophone 0.9.82" when the game starts.
+Either way, the mod announces "Chronophone 0.9.83" when the game starts.
 
 **Updates.** Once per launch the mod asks GitHub whether a newer version is
 out, and says so if one is. Nothing about you is sent. Turn it off in the

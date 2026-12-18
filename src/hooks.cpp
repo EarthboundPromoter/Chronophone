@@ -6,7 +6,8 @@
 // unchanged. It reads nothing and speaks nothing; the pump does the reads at the frame's end. MinHook
 // (third_party\minhook) places the hook; the small stub below saves the registers the game's function
 // needs, calls the note function, restores them and continues into the game's function.
-// One hook is not note-only: THE MUSIC GROUP below, a fix for a crash in the game's own version 0.9.5.
+// Three hooks are not note-only: THE MUSIC GROUP below, fixes for two faults in the game's own version 0.9.5 (a crash on
+// a change of music, and music that stops after one song).
 #include "mod.h"
 #include "MinHook.h"
 
@@ -433,7 +434,64 @@ static void music_stop_hook()
     if (!ex.empty() && InterlockedIncrement(&music_faults) <= 3)
         log_line("FAULT", "music: the game raised an error while the playing track was taken out of the music group (%s); its stop ran after it as written", ex.c_str());
     if (before == 0 && music_ungrouped == 1)
-        log_line("music", "the playing track taken out of the music group before the game stops it (the game's 0.9.5 crash on a change of music); logged once");
+        log_line("music", "the playing track out of the music group before the game stops it, taken out here if the game had not yet (the game's 0.9.5 crash on a change of music); logged once");
+}
+
+// The song that ends (2026-12-18, the owner: "Track plays to conclusion, the next track never gets queued in", and on a
+// battle won, the victory fanfare plays and the won-battle song never comes). In 0.9.5 every song plays once, and the
+// game starts the next from the ended song's own end: flixel's FlxSound.stopped (line 612) calls the sound's onComplete,
+// which is SoundManager.handlePlaylist, and only after that tidies the sound (cleanup with its autoDestroy). handlePlaylist
+// stops the ended song and starts the next through FlxG.sound.play, which reuses the first dead sound in flixel's list:
+// most often the object that just ended, since the music's object comes first in that list. flixel's tidy-up then runs
+// on that object and stops the new song, and with its onComplete gone nothing starts another. (ran, 2026-12-18: with this
+// group off, the main menu's song ended and the music object stood revived, not playing; the game's own code, which the
+// load crash had kept anyone from hearing.) The battle's "victory" music is a playlist of the same kind (BattleState
+// calls playMusic("victory")), its fanfare the intro.
+// So while the playing music's own stopped runs, a handlePlaylist call waits, and runs as soon as stopped has returned:
+// flixel is done with the old object before the game takes it for the next song. Only the music's own end waits; any
+// other call runs at once, as the game wrote it. Nothing is said.
+#define SOUND_STOPPED "flixel.system.FlxSound.stopped"
+#define MUSIC_NEXT "timegame.SoundManager.handlePlaylist"
+static void (*sound_stopped_orig)(void *, void *);   // stopped(?_): the sound, and its unused event
+static void (*music_next_orig)();
+struct SongEnd { void *sound; int held; SongEnd *outer; };
+static SongEnd *song_end;                             // the stopped running now, innermost first (the game's thread only)
+static volatile long music_next_moved;
+struct SongEndScope {                                 // restores song_end however stopped leaves, a game error included
+    SongEnd e;
+    SongEndScope(void *sound) { e.sound = sound; e.held = 0; e.outer = song_end; song_end = &e; }
+    ~SongEndScope() { song_end = e.outer; }
+};
+static void music_is_ending(void *flag)
+{
+    value sm = hx_resolve_class("timegame.SoundManager");
+    if (hx_is_null(sm)) return;
+    *(bool *)flag = (void *)hx_field(sm, "music") == song_end->sound;
+}
+static void music_next_hook()
+{
+    if (song_end) {
+        bool ending = false;
+        std::string ex = hx_guard(music_is_ending, &ending);
+        if (!ex.empty() && InterlockedIncrement(&music_faults) <= 3)
+            log_line("FAULT", "music: the game raised an error while the mod checked whether the playing music had ended (%s); its next song runs at once, as the game wrote it", ex.c_str());
+        if (ending) { song_end->held++; return; }
+    }
+    music_next_orig();
+}
+static void sound_stopped_hook(void *sound, void *ev)
+{
+    int held;
+    {
+        SongEndScope s(sound);
+        sound_stopped_orig(sound, ev);
+        held = s.e.held;
+    }
+    for (; held > 0; held--) {
+        music_next_orig();
+        if (InterlockedIncrement(&music_next_moved) == 1)
+            log_line("music", "the music's next step ran after flixel finished with the song that ended (the game's 0.9.5 music that stops after one song); logged once");
+    }
 }
 
 void hooks_register_names()
@@ -442,7 +500,7 @@ void hooks_register_names()
     for (auto &t : targets) names_want(t.name);
     for (auto &t : holds) names_want(t.name);
     for (auto &t : arg_targets) names_want(t.name);
-    names_want(MUSIC_STOP);
+    names_want(MUSIC_STOP); names_want(SOUND_STOPPED); names_want(MUSIC_NEXT);
 }
 
 // The stub: on entry the registers hold the game function's own arguments. Save them, call note(id, rcx, rdx),
@@ -528,6 +586,18 @@ static void *make_hold_stub(int idx, void ***slot_out)
     return s;
 }
 
+// one hook of the music group (above). Not one of the mod's features: a game version without the function is not
+// reported as anything missing, only logged. Each of the three stands alone: placed without the others, it does no harm.
+static void music_place(const char *name, void *detour, void **orig, const char *what)
+{
+    unsigned long long rva = names_rva(name); const char *why = 0; MH_STATUS st;
+    void *target = rva ? g.base + rva : 0;
+    if (!rva) why = "not found in this version of the game";
+    else if ((st = MH_CreateHook(target, detour, orig)) != MH_OK) why = MH_StatusToString(st);
+    else if ((st = MH_EnableHook(target)) != MH_OK) why = MH_StatusToString(st);
+    if (why) log_line("hooks", "hook on %s not placed: %s (%s)", name, why, what);
+    else log_line("hooks", "hook on %s placed at rva %llx (%s)", name, rva, what);
+}
 bool hooks_install(std::string &missing)
 {
     MH_STATUS st = MH_Initialize();
@@ -602,15 +672,11 @@ bool hooks_install(std::string &missing)
     hold_placed = hold_all;
     // the music group (above). Not one of the mod's features: a game version without the function is not reported
     // as anything missing, only logged.
-    {
-        unsigned long long rva = names_rva(MUSIC_STOP);
-        const char *why = 0;
-        void *target = rva ? g.base + rva : 0;
-        if (!rva) why = "not found in this version of the game";
-        else if ((st = MH_CreateHook(target, (void *)&music_stop_hook, (void **)&music_stop_orig)) != MH_OK) why = MH_StatusToString(st);
-        else if ((st = MH_EnableHook(target)) != MH_OK) why = MH_StatusToString(st);
-        if (why) log_line("hooks", "hook on %s not placed: %s (the fix for the game's 0.9.5 crash on a change of music)", MUSIC_STOP, why);
-        else log_line("hooks", "hook on %s placed at rva %llx (the fix for the game's 0.9.5 crash on a change of music: the playing track leaves the music group before the game stops it)", MUSIC_STOP, rva);
-    }
+    music_place(MUSIC_STOP, (void *)&music_stop_hook, (void **)&music_stop_orig,
+                "the fix for the game's 0.9.5 crash on a change of music: the playing track leaves the music group before the game stops it");
+    music_place(SOUND_STOPPED, (void *)&sound_stopped_hook, (void **)&sound_stopped_orig,
+                "the fix for the game's 0.9.5 music that stops after one song: the music's next song waits until flixel is done with the one that ended");
+    music_place(MUSIC_NEXT, (void *)&music_next_hook, (void **)&music_next_orig,
+                "the fix for the game's 0.9.5 music that stops after one song: the music's next song waits until flixel is done with the one that ended");
     return all;
 }
