@@ -568,6 +568,9 @@ static int dir_of(int sym)
     }
     return -1;
 }
+// THE DOUBLED BUTTON (polish review 2026-12-10, item 20): every fresh direction press the watch sees, counted (keys_dir_presses, below)
+static volatile long dir_presses;
+static void dir_press(int d) { InterlockedIncrement(&dir_presses); hooks_dir_key(d, true); }
 // the left stick as the game's digital directions: each axis pushed past half way is a direction pressed, back near
 // the centre it is let go (the game's own digital stick turns at half way)
 static void stick_dir(int axis, int v)
@@ -576,7 +579,7 @@ static void stick_dir(int axis, int v)
     int s = v > PAD_HALF ? 1 : (v < -PAD_HALF ? -1 : (side[axis] && v < PAD_QUARTER && v > -PAD_QUARTER ? 0 : side[axis]));
     if (s == side[axis]) return;
     if (side[axis]) hooks_dir_key(axis ? (side[axis] < 0 ? 0 : 1) : (side[axis] < 0 ? 2 : 3), false);
-    if (s) hooks_dir_key(axis ? (s < 0 ? 0 : 1) : (s < 0 ? 2 : 3), true);
+    if (s) dir_press(axis ? (s < 0 ? 0 : 1) : (s < 0 ? 2 : 3));
     side[axis] = s;
 }
 // THE DOUBLED LINE (the 2026-12-05 review, B2). The watch marks a direction fresh when SDL queues its press, but the
@@ -628,13 +631,38 @@ bool keys_dir_pending(int d)
     InterlockedOr(&dir_waited, 1L << d);
     return true;
 }
+// THE DOUBLED BUTTON (polish review 2026-12-10, item 20). The game can read one press twice: on mission setup
+// PartySelectState.update reads Up or Down on the hero cards with a plain just-pressed question and hands the focus
+// to a button, and on the next frame the button's Chrome.update asks the repeat-delay form, which has no delay entry
+// for the held key yet and so answers as for a fresh press (2026-12-08 202251 seq 17632 to 17634: "Continue. Move on
+// to select reserves." then a bare "Continue" one frame later, cutting off the help). The readers' edge repeat took
+// that second answer for a press at the list's end. So the watch counts every fresh direction press (dir_press: an
+// arrow or W A S D key down, not a held key's repeat; the d-pad; the left stick past half way), and the pump hands the
+// count to the readers each frame (tba_navPress): a selection is said again only when the count has moved since a
+// selection's line was last said (core.hx, tba_navRead). Key and d-pad presses still waiting in SDL's queue are not
+// yet the game's and are left out (only peeked, as dir_waiting does), so a press queued behind the frame the game is
+// running counts in the frame the game reads it; the stick's pushes count when SDL queues them. Tied to the presses
+// themselves; no time is measured.
+long keys_dir_presses()
+{
+    long n = dir_presses;
+    if (sdl_peep) {
+        unsigned char q[24][56];
+        int k = sdl_peep(q, 24, 1 /* SDL_PEEKEVENT */, SDL_KEYDOWN, SDL_KEYDOWN);
+        for (int i = 0; i < k && i < 24; i++) if (!q[i][13] && dir_of(*(int *)(q[i] + 20)) >= 0) n--;
+        k = sdl_peep(q, 24, 1, SDL_CONTROLLERBUTTONDOWN, SDL_CONTROLLERBUTTONDOWN);
+        for (int i = 0; i < k && i < 24; i++) if (q[i][12] >= 11 && q[i][12] <= 14) n--;
+    }
+    return n;
+}
+
 
 
 // SDL calls this for every event it is about to queue, on the thread that raises it, with the very event it then
 // queues. It notes the event in the ring, and changes one thing only: a game controller's right stick (axes 2 and
 // 3) goes on to the queue, and so to the game, at the centre (THE RIGHT STICK IS TAKEN FROM THE GAME, at the top).
 // (2026-12-07) And while the settings menu is open, the presses it keeps from the game (THE SETTINGS MENU'S HOLD ON
-// INPUT, above).
+// INPUT, above). (2026-12-14) And, in the dev build's harness launches only, every real input event.
 static int watch(void *, void *ev)
 {
     unsigned type = *(unsigned *)ev; unsigned char *b = (unsigned char *)ev;
@@ -646,7 +674,7 @@ static int watch(void *, void *ev)
         if (sym == 0x400000E0) { if (posted) InterlockedOr(&ctrl_keys, 4); else if (!win_down(VK_RMENU)) InterlockedOr(&ctrl_keys, 1); }   // the left Ctrl, unless it is AltGr's (it comes with the right Alt down)
         else if (sym == 0x400000E4) InterlockedOr(&ctrl_keys, posted ? 8 : 2);
         bool mn = menu_live();                                                    // THE SETTINGS MENU'S HOLD ON INPUT: the press is the menu's alone, kept from the game below
-        if (!mn && !b[13] && dir_of(sym) >= 0) hooks_dir_key(dir_of(sym), true);  // EDGE REPEAT: a direction pressed (its own repeats are not)
+        if (!mn && !b[13] && dir_of(sym) >= 0) dir_press(dir_of(sym));            // EDGE REPEAT: a direction pressed (its own repeats are not), counted
         unsigned km = key_mods(*(unsigned short *)(b + 24), posted); bool cd = keys_ctrl_down();
         // THE PANEL REVIEW ON CTRL AND THE ARROWS: a fresh Up or Down with exactly Ctrl, under the panel lease, is the mod's until let go
         int pd = panel_dir_of(sym);
@@ -680,7 +708,7 @@ static int watch(void *, void *ev)
     case SDL_CONTROLLERBUTTONDOWN: {                                                // button
         note_pad(*(int *)(b + 8));
         bool mn = menu_live();
-        if (!mn && b[12] >= 11 && b[12] <= 14) hooks_dir_key(b[12] - 11, true);    // EDGE REPEAT: the d-pad (up, down, left, right)
+        if (!mn && b[12] >= 11 && b[12] <= 14) dir_press(b[12] - 11);              // EDGE REPEAT: the d-pad (up, down, left, right), counted
         put(type, b[12], 0);
         if (mn) menu_block(ev);                                                     // the settings menu's: kept from the game
         break;

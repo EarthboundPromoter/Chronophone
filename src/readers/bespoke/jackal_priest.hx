@@ -14,31 +14,6 @@
 // the cause in both forms when the fighter holds Draw Soul's effect or was Draw Soul's target just now:
 // "Leon revived, Draw Soul." (the census's "revived as a Spirit" is for the owner's ear).
 tba_mechAdd("Draw Soul", {takesControl: true});
-tba_bx_drawSoulRise = function(point, ctx, line) {
-  var r = line; var c = ctx.who;
-  if (ctx.kind == "revived" && c != null && StringTools.endsWith(r, " revived")) {
-    var fx = c.battleEffects == null ? [] : tba_fxList(c.battleEffects);
-    var ls = tba_lastSkill; var lsn = ls == null || tba_cn(ls) == "String" ? "" : Std.string(ls.get_name());
-    if (fx.indexOf("Draw Soul") >= 0 || (lsn == "Draw Soul" && tba_lastTarget == c)) r = r + ", " + tba_mechCause(tba_mech("Draw Soul"), "Draw Soul");
-  }
-  r;
-};
-tba_mechOn("record", tba_bx_drawSoulRise);
 
-// B68, Spirit Nexus (drafts-7): "While at maximum MP, Spirit Shield gives received MP to allies." Read
-// (SpiritNexus.onMPOverhealPassive, SpiritNexus.hx lines 43 to 68): while Amenemhet holds the Spirit Shield effect,
-// MP healing beyond his maximum makes a new number on each ally with damage, damageType, isRedirect, animDelay and
-// target, and NO skill, so S05 has no cause to name. The handler names the passive on an MP gain flagged redirected
-// whose fighter has an ally holding Spirit Nexus: "Leon regains 30 MP, Spirit Nexus."
-tba_bx_nexus = function(point, ctx, line) {
-  var r = line; var d = ctx.number; var t = ctx.who; var b = Reg.getBattleState();
-  if (r != "" && d != null && t != null && b != null && t.isDummy != true && Std.string(d.type) == "MPHealing" && Reflect.field(d, "isRedirect") == true && r.indexOf("Spirit Nexus") < 0) {
-    var src = null;
-    for (x in tba_fighters(b)) if (src == null && x != t && x.isDummy != true && tba_teamOf(b, x) == tba_teamOf(b, t) && Reflect.field(x, "allSkills") != null) for (s in x.allSkills()) if (src == null && s != null && Std.string(s.get_name()) == "Spirit Nexus") src = x;
-    if (src != null) r = r + ", " + tba_mechCause(tba_mech("Spirit Nexus"), "Spirit Nexus");
-  }
-  r;
-};
-tba_mechOn("number", tba_bx_nexus);
 
 "tba ok"

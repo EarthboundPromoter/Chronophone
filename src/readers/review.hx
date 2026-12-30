@@ -189,6 +189,12 @@ tba_rowWords = ["top", "middle", "bottom"];
 tba_ordWords = ["", "", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
 tba_reportOrder = 1;      // setting turn_order_reports: 0 off, 1 the new place, 2 how many places
 
+// (fix/banner-hide, 2026-12-23) why exists as well as visible: the game hides a chrome by its kill (FlxBasic.kill, vtable
+// 0x108), which clears exists and leaves visible set. The banner's hide is one (displaySkillName's closure L3700 and
+// displayCustomName's L3720, the same kill), and so is the action menu's at three places with no takeFocus first
+// (initBattleScript L2257, handleChainedBattle L3904, handlePostBattle L3924; hideActionChrome takes the focus, L1353, before
+// its kill). Every showing revives the chrome first (the review of fix/banner-hide). battle.hx's banner reads this test;
+// journal.hx tba_dvMenu keeps it inline, since the offline delivery test loads journal.hx alone
 tba_shown = function(o) { o != null && Reflect.field(o, "exists") != false && Reflect.field(o, "visible") != false; };
 // a fighter the battlefield shows: not an empty slot, not gone. (The figure's isHidden flag is not a test: the
 // game sets it while it fades a back-row fighter during another's animation, and no encounter keeps a fighter
@@ -203,66 +209,28 @@ tba_bleedText = function(c) {
   if (c != null && c.isDowned == true && tba_shown(bc)) { r = tba_trim(tba_lt(bc)); if (r == "" && Reflect.field(bc, "text") != null && !Std.is(Reflect.field(bc, "text"), tba_FlxText)) r = tba_trim(Std.string(bc.text)); }
   r;
 };
-tba_bleedObjs = []; tba_bleedSaid = [];
-// (Q7-6) a downed fighter who stands again with no revive record: ICU revives by its effect's end and writes none
-// (heard: "Leon loses ICU." then "Leon gains a free turn, ICU.", and nothing for his rising, which the game draws).
-// Said "Leon revived", with the effect he lost in the three seconds before as the cause ("Leon revived, ICU").
-tba_downSeen = []; tba_riseSaid = []; tba_lostRing = []; tba_riseB = null; tba_risePend = [];
-tba_riseCheck = function(out, b) {
-  if (tba_riseB != b) { tba_riseB = b; tba_downSeen = []; tba_riseSaid = []; tba_lostRing = []; tba_risePend = []; for (c in tba_fighters(b)) if (c.isDowned == true) tba_downSeen.push(c); }
-  else {
-    var now = FlxG.game.ticks; var keep = []; var fs = tba_fighters(b);
-    for (c in tba_downSeen) {
-      if (c.isDowned == true && c.isDead != true && fs.indexOf(c) >= 0) keep.push(c);
-      else if (c.isDead != true && c.isDowned != true && fs.indexOf(c) >= 0) tba_risePend.push([c, now]);
-    }
-    // (batch 3 merge, item 47) a fighter holding a `replaces` entry (battle.hx tba_replHas) stays on the list while dead
-    // too, so its standing again is seen whichever way the game gets there: Replacement keeps the same fighter object
-    // (Faceless.onDeathPassive, which Replacement.new builds on, calls no constructor and no Party.addMember: it puts the
-    // figure back with initBattlePosition, fades it in and gives the free turn at level 3, by the decompile's calls; the
-    // Q7-6 run saw the same object). A death seen at a look (heard in play, 2026-12-06) had dropped it from the list, so
-    // "Javed replaced, Replacement" came only when no look saw the death, and at levels 1 and 2 his return went unsaid.
-    // (Only while the battle runs: after the game's own end, nothing the game restores is a replacement.) Since the
-    // batch 3 review (finding 4) the replacement is said by its own use count where that can be read (battle.hx, THE
-    // REPLACEMENT BY ITS OWN COUNT), and this rule then stays silent for that stand (tba_replRisen); it speaks for a
-    // replacement only where the count cannot be read.
-    for (c in fs) if (keep.indexOf(c) < 0 && ((c.isDowned == true && c.isDead != true) || (c.isDead == true && b.postBattle != true && tba_replHas.indexOf(c) >= 0))) keep.push(c);
-    tba_downSeen = keep;
-    // (held 0.6 s: a revive record that comes a frame late says it instead)
-    var pk = [];
-    for (rp in tba_risePend) {
-      var c2 = rp[0]; var said = false; for (rs in tba_riseSaid) if (rs[1] == c2 && rs[0] >= rp[1] - 1000) said = true;
-      if (said || c2.isDead == true || c2.isDowned == true) { if (said && tba_replRisen.indexOf(c2) >= 0) tba_replRisen.splice(tba_replRisen.indexOf(c2), 1); }
-      else if (now - rp[1] < 600) pk.push(rp);
-      else if (tba_replRisen.indexOf(c2) >= 0) tba_replRisen.splice(tba_replRisen.indexOf(c2), 1);      // (review finding 4) its replacement was said by its count: this stand says nothing more
-      else {
-        var rc = ""; for (lr in tba_lostRing) if (lr[1] == c2 && rp[1] - lr[0] < 3000) rc = ", " + tba_mechCause(tba_mech(lr[2]), lr[2]);
-        // S39 (Q7-6): the Immortal's Replacement and the Secret Service's Faceless put the same fighter back at full HP
-        // after a death (no death, revive or join record; seen live): "Javed replaced, Replacement"
-        var rpw = tba_entryOn(c2, "replaces", false);
-        // (2026-12-07, item 47) the death it replaced is said first, as for anyone: "Javed dies." then "Javed replaced,
-        // Replacement." (battle.hx, REPLACED DEATHS: once per death, whichever way finds it first)
-        if (rpw != "") tba_replDeath(out, c2, false);
-        tba_riseSaid.push([now, c2]); tba_cline(out, tba_mechRecord("revived", c2, null, rpw != "" ? tba_name(c2) + " replaced, " + rpw : tba_name(c2) + " revived" + rc));
-        // (batch 3 merge) replaced and standing: a later death of this fighter is a new one, said again however it comes
-        if (rpw != "") { var rdn = tba_replDone.indexOf(tba_name(c2)); if (rdn >= 0) tba_replDone.splice(rdn, 1); }
-      }
-    }
-    tba_risePend = pk;
-    if (tba_riseSaid.length > 12) tba_riseSaid = tba_riseSaid.slice(tba_riseSaid.length - 12);
-  }
-  0;
-};
-// a drawn bleed-out count that changed: said as it changes
-tba_bleedCheck = function(out, b) {
-  for (c in tba_fighters(b)) {
-    var t = tba_bleedText(c); var at = tba_bleedObjs.indexOf(c);
-    if (at < 0) { if (t != "") { tba_bleedObjs.push(c); tba_bleedSaid.push(t); tba_endLines.push(tba_name(c) + ": bleed out " + t); } }
-    else if (tba_bleedSaid[at] != t) { tba_bleedSaid[at] = t; if (t != "") tba_endLines.push(tba_name(c) + ": bleed out " + t); }
-  }
-  0;
-};
+// (perf stage 6, tba_jr: tba_teamOf is copied in the dll, src\jreads.cpp Reads::team_of, its text pinned in src\jreads_pins.h; a change here changes both in one commit, else the copy is off; the dev build and the ride build, not a release)
+// (perf/look-checks-native step 17) src\jsync.cpp depart_quiet compares the sides as last looked with the reads family's copy
+// (jreads.cpp Reads::team_of, through Reads::unit_side; its pin above covers both)
 tba_teamOf = function(b, c) { b.team1.indexOf(c) >= 0 ? 1 : (b.team2.indexOf(c) >= 0 ? 2 : 0); };
+// the side (tba_teamOf: 1 the party, 2 the enemies) whose own effect list l is (a unit's party's battleEffects), or 0 when
+// no unit's party holds it. By team membership: a side's list can have no party, which tba_fxWho calls "someone" (the
+// 12-13 play logs' "All enemies gain Power Ballad"). A list found is kept for the battle (journal_effects.hx tba_jeSide,
+// journal_pictures.hx, links.hx tba_bondSideName)
+tba_sideLB = null; tba_sideLL = []; tba_sideLS = [];
+tba_sideOfList = function(l) {
+  var sd = 0; var b = Reg.getBattleState();
+  if (b != null && l != null) {
+    if (b != tba_sideLB) { tba_sideLB = b; tba_sideLL = []; tba_sideLS = []; }
+    var i = tba_sideLL.indexOf(l);
+    if (i >= 0) sd = tba_sideLS[i];
+    else {
+      for (c in tba_fighters(b)) if (sd == 0) { var pp = Reflect.field(c, "party"); if (pp != null && Reflect.field(pp, "battleEffects") == l) sd = tba_teamOf(b, c); }
+      if (sd != 0) { tba_sideLL.push(l); tba_sideLS.push(sd); }
+    }
+  }
+  sd;
+};
 // the fighter standing at a place of a side (0 to 5, a summon's 6 to 11), or null.
 // (2026-12-07, item 48, owner: "Immortal is showing as empty.") The battle after the Immortal's Replacement,
 // 2 said "empty, front row" while Tab, the targets and the map's 1 to 6 all found Javed there. The lookup took the first
@@ -304,12 +272,6 @@ tba_posWord = function(b, c) {
     var host = tba_atSlot(tba_teamOf(b, c) == 2 ? b.team2 : b.team1, p - 6);
     r = host != null ? "beside " + tba_name(host) : "beside the empty " + tba_slotWord(p - 6) + " place";
   }
-  r;
-};
-// one side's fighters in review order: front row top to bottom, then back row, each summon after the fighter it stands beside
-tba_fieldList = function(b, side) {
-  var r = []; var team = side == 2 ? b.team2 : b.team1; var order = [0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11];
-  for (s in order) { var c = tba_atSlot(team, s); if (c != null && tba_onField(c)) r.push(c); }
   r;
 };
 
@@ -381,21 +343,6 @@ tba_critShown = function(c) {
   }
   r;
 };
-// the change is said once, after the number that caused it: "Wensho critical", "Wensho no longer critical"
-tba_critWho = [];
-tba_critCheck = function(out, b) {
-  if (b.postBattle == true) tba_critWho = [];
-  else {
-    var now = [];
-    for (c in tba_fighters(b)) if (tba_critShown(c)) now.push(c);
-    if (tba_verbosity >= 2) {
-      for (c in now) if (tba_critWho.indexOf(c) < 0) tba_cline(out, tba_name(c) + " critical");
-      for (c in tba_critWho) if (now.indexOf(c) < 0 && c.isDead != true && c.isDowned != true && c.isCritical() != true && tba_fighters(b).indexOf(c) >= 0) tba_cline(out, tba_name(c) + " no longer critical");
-    }
-    tba_critWho = now;
-  }
-  0;
-};
 // ---- S25, stun build-up. The game draws it: one, two or three stars turn over a stunned fighter's head, more
 // stars for a longer stun (seen live: one star at a stun count of 15, two at 40, three at 90). Stun has no build-up:
 // Stun damage stuns at once, its counter (damage over max HP, times 250) standing in for the turn bar until it runs out
@@ -407,31 +354,6 @@ tba_stunStars = function(c) {
   var n = 0; var sp = c == null ? null : Reflect.field(c, "_sprite"); var ss = sp == null ? null : Reflect.field(sp, "stunStars");
   if (ss != null && tba_shown(ss) && c.isDead != true) for (f in ["star1", "star2", "star3"]) { var st = Reflect.field(ss, f); if (st != null && st.exists == true && st.visible == true) n++; }
   n;
-};
-tba_stunWho = []; tba_stunN = []; tba_stunDue = [];      // tba_stunDue: [fighter, ticks] a change waiting a quarter second, so the Stun number that caused it is said first
-tba_stunCheck = function(out, b) {
-  if (b.postBattle == true) { tba_stunWho = []; tba_stunN = []; tba_stunDue = []; }
-  else {
-    var now = FlxG.game.ticks;
-    for (c in tba_fighters(b)) {
-      var n = tba_stunStars(c); var at = tba_stunWho.indexOf(c);
-      if (at < 0) { tba_stunWho.push(c); tba_stunN.push(0); at = tba_stunWho.length - 1; }
-      var due = -1; var di = 0; while (di < tba_stunDue.length) { if (tba_stunDue[di][0] == c) due = di; di++; }
-      if (n == tba_stunN[at]) { if (due >= 0) tba_stunDue.splice(due, 1); }
-      else if (due < 0) tba_stunDue.push([c, now]);
-      else if (now - tba_stunDue[due][1] >= 250) {
-        // (2026-12-07, item 54) held, and said grouped by star count before the next battle line: "Raider A, Raider B
-        // stunned, 2 stars; Raider C stunned, 1 star.", "All enemies no longer stunned." (battle.hx, HELD AND GROUPED)
-        if (tba_verbosity >= 2) {
-          if (n > tba_stunN[at]) tba_stunHold(out, c, n);
-          else if (n == 0 && c.isDead != true && c.isDowned != true) tba_stunHold(out, c, 0);
-        }
-        tba_stunN[at] = n; tba_stunDue.splice(due, 1);
-      }
-    }
-    if (tba_stunDue.length > 0) out.push(["C", "resync", "6"]);
-  }
-  0;
 };
 // ---- the states the figure itself shows: downed with its bleed-out count, critical, asleep, stunned
 tba_stateParts = function(rec, c) {
@@ -465,22 +387,6 @@ tba_iconSets = function(c) {
       var e = [nm, ds.turns, dsc, sp];
       r.push(e);
     }
-  r;
-};
-// the stack number an effect picture draws on itself (a label among its children), or ""
-tba_iconNum = function(sp) { var r = ""; for (k in tba_kids(sp)) if (r == "" && Std.is(k, tba_Label) && tba_shown(k)) r = tba_trim(tba_lt(k)); r; };
-// the effect names for the short line: a name once, with a count when one icon carries it several times
-tba_effectNames = function(sets) {
-  var names = []; var counts = []; var icons = [];
-  for (s in sets) {
-    var at = names.indexOf(s[0]);
-    if (at < 0) { names.push(s[0]); counts.push(1); icons.push(s[3]); }
-    else if (icons[at] == s[3]) counts[at]++;
-  }
-  // where the picture draws its own stack number, that number is the count
-  var ni = 0; while (ni < names.length) { var dn = Std.parseInt(tba_iconNum(icons[ni])); if (dn != null && dn > 0) counts[ni] = dn; ni++; }
-  var r = []; var i = 0;
-  while (i < names.length) { r.push(counts[i] > 1 ? names[i] + " x" + counts[i] : names[i]); i++; }
   r;
 };
 // ---- A FIGHTER'S EFFECTS AS THE GAME LISTS THEM (2026-12-07, item 49 (1), the log review's first finding).
@@ -554,10 +460,16 @@ tba_fxRows = function(c) {
   for (e in recs) { var k = Std.string(e.skill.get_name()) + "|" + Std.string(Reflect.field(e, "flag")); var at = keys.indexOf(k); if (at < 0) { keys.push(k); var g = [e]; groups.push(g); } else groups[at].push(e); }
   var order = c != null && Reflect.field(c, "isEnemy") == true ? tba_fxKinds2 : tba_fxKinds1;
   var descs = tba_fxDescs(c);
+  // (polish item 36, owner 2026-12-10: "Yes they should.") a link names its partners from the holder's side, in place of
+  // its name and count: "protecting Lydia, Claire and Wensho" for "Protect x3", "protected by Leon", "Brute A's Dark Bond"
+  // (links.hx tba_bondListWords); a name whose records give no bond is said as before
+  var bw = [];
   for (kd in order) for (g2 in groups) if (tba_fxKind(g2[0]) == kd) {
     var nm = Std.string(g2[0].skill.get_name()); var dt = Reflect.field(g2[0], "durationTurns"); var di = descs[0].indexOf(nm);
-    var row = [g2.length > 1 ? nm + " x" + g2.length : nm, dt == null ? 0 : dt, di < 0 ? "" : descs[1][di], g2[0]];
-    rows.push(row);
+    var lw = tba_bondIs(nm) ? tba_bondListWords(c, nm) : "";
+    var row = [lw != "" ? lw : (g2.length > 1 ? nm + " x" + g2.length : nm), dt == null ? 0 : dt, di < 0 ? "" : descs[1][di], g2[0]];
+    if (lw == "" || bw.indexOf(nm) < 0) rows.push(row);
+    if (lw != "") bw.push(nm);
   }
   rows;
 };
@@ -568,12 +480,14 @@ tba_fxRows = function(c) {
 // every reader file.)
 tba_fxRowNames = function(c) { var r = []; for (w in tba_fxRows(c)) r.push(w[0]); r; };
 // a name as the status screen's Active Effects list draws it ("Rallying Pres.", "Rallying Pres. x2"), with the skill's
-// full name in place of the short one it was given to fit the row (the same words as tba_fxRows); anything else as it is
+// full name in place of the short one it was given to fit the row (the same words as tba_fxRows); anything else as it is.
+// (2026-12-11, item 53) The effect's box beside the list draws the short name too, before its source ("Snk Bite Coat
+// (from Iana)"): said "Snake Bite Coating (from Iana)".
 tba_fxFull = function(c, t) {
   var r = t;
   for (e in tba_fxRecs(c)) if (r == t) {
     var sn = Std.string(e.skill.get_shortName()); var fn = Std.string(e.skill.get_name());
-    if (sn != fn && sn != "" && sn != "null" && fn != "" && fn != "null" && (t == sn || StringTools.startsWith(t, sn + " x"))) r = fn + t.substr(sn.length);
+    if (sn != fn && sn != "" && sn != "null" && fn != "" && fn != "null" && (t == sn || StringTools.startsWith(t, sn + " x") || StringTools.startsWith(t, sn + " ("))) r = fn + t.substr(sn.length);
   }
   r;
 };
@@ -663,27 +577,6 @@ tba_counterEvent = function(b, w) {
 };
 tba_counterNote = function(c) { for (w in tba_counterWidgets(c)) { var at = tba_ctrSeenObjs.indexOf(w); var words = tba_widgetWords(w).join(", "); if (at < 0) { tba_ctrSeenObjs.push(w); tba_ctrSeenWords.push(words); } else tba_ctrSeenWords[at] = words; } 0; };
 
-// ---- one fighter's review line. Short: name, place, health, states, effect names, counters. Full: the same
-// with each icon's own description and turns left in place of the bare names.
-tba_fighterParts = function(rec, b, c, full) {
-  rec.push("label"); rec.push(tba_name(c)); rec.push("");
-  // the place in the formation only with place_words on (owner ruling 3); a summon's "beside Iana" names its host and stays
-  var pw = tba_posWord(b, c); if (!tba_placeWords && c.partyPosition != null && c.partyPosition < 6) pw = "";
-  if (pw != "") { rec.push("state"); rec.push(pw); rec.push(""); }
-  tba_healthParts(rec, b, c);
-  tba_stateParts(rec, c);
-  for (cw in tba_counterWords(b, c)) { rec.push("state"); rec.push(cw); rec.push(""); }
-  // (2026-12-07, item 49 (1)) the fighter's effect records as the game lists them, not the icon row (tba_fxRows)
-  var rows = tba_fxRows(c);
-  if (!full) { var en = []; for (w0 in rows) en.push(w0[0]); if (en.length > 0) { rec.push("state"); rec.push("effects: " + en.join(", ")); rec.push(""); } }
-  else if (rows.length == 0) { rec.push("state"); rec.push("no effects"); rec.push(""); }
-  else for (s in rows) {
-    var t = s[0]; if (s[1] != null && s[1] > 0) t += ", " + s[1] + (s[1] == 1 ? " turn" : " turns");
-    rec.push("word"); rec.push(""); rec.push("");
-    rec.push("text"); rec.push(s[2] == "" ? t : t + ": " + s[2]); rec.push("");
-  }
-  0;
-};
 
 // ---- THE QUICK CHECKS (Q7-KEYS, owner rulings of 2026-12-01). In battle, 1 to 6 read the allies' places and
 // Ctrl+1 to Ctrl+6 the enemies', from wherever focus sits, without moving it: one composed line per place, the
@@ -787,42 +680,7 @@ tba_turnStep = function(b, forward) {
 // from the last look: one turn on, the old head is gone and everyone else should follow in the same order. What
 // is compared is each fighter's entries by which of its turns they are, never the bare places, so a free turn
 // put in at the head, a fighter leaving, or a new last entry is not a move. The last place is ignored.
-tba_toSnap = null; tba_toMark = -1; tba_toPending = ""; tba_toFree = []; tba_toCauseChars = []; tba_toCauseWords = [];
-tba_orderKeys = function(chars, ids) {
-  var ords = tba_ordinals(chars); var r = []; var i = 0;
-  while (i < chars.length) { var id = ids.indexOf(chars[i]); if (id < 0) { ids.push(chars[i]); id = ids.length - 1; } r.push(id + "#" + ords[i]); i++; }
-  r;
-};
-tba_without = function(keys, id) { var r = []; for (k in keys) if (k.substr(0, k.indexOf("#")) != "" + id) r.push(k); r; };
-// how many of a fighter's entries a key list holds
-tba_keyCount = function(keys, id) { var n = 0; for (k in keys) if (k.substr(0, k.indexOf("#")) == "" + id) n++; n; };
-// which way a fighter moved between the two lists: 1 later, -1 earlier, 0 not moved (its first entry whose place among
-// the entries both lists hold changed, as the report itself measures it)
-tba_moveDir = function(ek, ck, ec, cc, id) {
-  var mk = ""; for (k in cc) if (mk == "" && k.substr(0, k.indexOf("#")) == "" + id && cc.indexOf(k) != ec.indexOf(k)) mk = k;
-  var d = mk == "" ? 0 : ck.indexOf(mk) - ek.indexOf(mk); d > 0 ? 1 : (d < 0 ? -1 : 0);
-};
-tba_stunShown = function(c) { var sp = c == null ? null : Reflect.field(c, "_sprite"); c != null && ((sp != null && tba_shown(sp.stunStars)) || (c.battleAI != null && c.battleAI.stunCounter > 0)); };
-// WHO MOVED (2026-12-07, item 49 (2): 11 of the night's 46 reports named a fighter who held its place). When
-// a fighter moves one place, past one other, taking either of the two away makes the orders agree, and the old rule
-// took the one earlier in the old order: the one passed, always said "back" ("Claire back to 2" when Iana's pet Cana
-// took a turn ahead of her; "Lydia back to 3" when Wensho, made faster, came ahead of her and into the strip twice).
-// Among the fighters that each explain the change alone, in order: one with a known cause (a turn-progress word said
-// over it, PROGRESS+ or PROGRESS-, battle.hx tba_wordLine); one with more entries in the strip than before (made
-// faster); the one who just acted; one moving back that the game draws stunned; one moving forward; then the old order.
-// Only a move of one place can be explained two ways, so a longer move is named as before.
-tba_pickMover = function(valid, causeIds, prevId, ids, ek, ck, ec, cc) {
-  var r = -1;
-  for (id in valid) if (r < 0 && causeIds.indexOf(id) >= 0) r = id;
-  if (r < 0 && valid.length > 1) {
-    for (id in valid) if (r < 0 && tba_keyCount(ck, id) > tba_keyCount(ek, id)) r = id;
-    if (r < 0 && prevId >= 0 && valid.indexOf(prevId) >= 0) r = prevId;
-    for (id in valid) if (r < 0 && tba_moveDir(ek, ck, ec, cc, id) > 0 && tba_stunShown(ids[id])) r = id;
-    for (id in valid) if (r < 0 && tba_moveDir(ek, ck, ec, cc, id) < 0) r = id;
-  }
-  if (r < 0 && valid.length > 0) r = valid[0];
-  r;
-};
+tba_toPending = ""; 
 // THE REPORT AT A HERO'S TURN (2026-12-07, item 49 (7), owner rule: same event, same lines). A report made as
 // a turn starts in which the player will choose (a hero of the party, not a summon, not on auto battle, under the
 // player's control: the turn's line comes with its menu) waits for that turn's line and is said inside it, whatever
@@ -839,115 +697,11 @@ tba_menuDue = function(b, sel) {
   if (ai != null) { var ctl = true; try { ctl = ai.canControl(); } catch (e:Dynamic) { ctl = true; } if (ctl == false) r = false; }
   r;
 };
-tba_orderCheck = function(out, b) {
-  var sel = b.selectedCharacter;
-  if (sel != null && b.postBattle != true) {
-    var s = tba_strip(b);
-    if (s.length > 1 && s[0][0] == sel) {
-      var cur = []; for (e in s) cur.push(e[0]);
-      // a new turn since the last look: the head is another fighter, or the same fighter with a new entry in the battle's turn list
-      var mark = b.battleTurns.length > 0 ? b.battleTurns[b.battleTurns.length - 1] : null; var line = "";
-      var same = tba_toSnap != null && tba_toSnap.length == cur.length; var si = 0;
-      if (same) while (si < cur.length) { if (cur[si] != tba_toSnap[si]) same = false; si++; }
-      var newTurn = tba_toSnap == null || cur[0] != tba_toSnap[0] || (!same && mark != tba_toMark && mark != null && mark.character == sel);
-      // a fighter new to the strip (a drone has no join record) has arrived: placed, not moved, until its first turn (ruling 3d)
-      if (tba_toSnap != null) for (c0 in cur) if (c0.isSummoned == true && tba_toSnap.indexOf(c0) < 0 && tba_toJoined.indexOf(c0) < 0) tba_toJoined.push(c0);
-      if (tba_toSnap != null && tba_reportOrder > 0 && !same) {
-        var exp = tba_toSnap.copy(); var prev = exp[0];
-        if (newTurn) exp.shift();
-        var cur2 = cur.copy(); var off = 0;
-        // a free turn is put in at the head: an insertion, not a move (its gain was already spoken)
-        var fi = tba_toFree.indexOf(cur2[0]);
-        if (exp.length > 0 && cur2[0] != exp[0] && fi >= 0) { cur2.shift(); off = 1; }
-        if (fi >= 0 && newTurn) tba_toFree.splice(fi, 1);
-        var ids = []; var ek = tba_orderKeys(exp, ids); var ck = tba_orderKeys(cur2, ids);
-        var ec = []; for (k in ek) if (ck.indexOf(k) >= 0) ec.push(k);
-        var cc = []; for (k in ck) if (ek.indexOf(k) >= 0) cc.push(k);
-        if (ec.join(",") != cc.join(",")) {
-          // who moved: the one fighter without whom both orders agree; fighters with a known cause are tried first, then the one who just acted
-          var cand = [];
-          for (cz in tba_toCauseChars) if (ids.indexOf(cz) >= 0 && cand.indexOf(ids.indexOf(cz)) < 0) cand.push(ids.indexOf(cz));
-          var causeIds = cand.copy();
-          if (ids.indexOf(prev) >= 0 && cand.indexOf(ids.indexOf(prev)) < 0) cand.push(ids.indexOf(prev));
-          var n = 0; while (n < ids.length) { if (cand.indexOf(n) < 0) cand.push(n); n++; }
-          // (2026-12-07, item 49 (2)) every fighter whose taking away alone makes the orders agree, then the likeliest
-          // of them (tba_pickMover); until now the first of them in this order was taken
-          var valid = []; for (id in cand) if (tba_without(ec, id).join(",") == tba_without(cc, id).join(",")) valid.push(id);
-          var mover = tba_pickMover(valid, causeIds, ids.indexOf(prev), ids, ek, ck, ec, cc);
-          if (mover < 0) line = "Turn order changed";
-          else {
-            var mk = ""; for (k in cc) if (mk == "" && k.substr(0, k.indexOf("#")) == "" + mover && cc.indexOf(k) != ec.indexOf(k)) mk = k;
-            if (mk != "") {
-              var was = ek.indexOf(mk) + off; var now = ck.indexOf(mk) + off; var mc = ids[mover];
-              // the last place churns as the strip's window slides: not reported
-              // a fighter that has just arrived (a summon, a copy) is placed, not moved: no report until it has had a turn
-              if (now != was && now < cur.length - 1 && ek.indexOf(mk) < exp.length - 1 && tba_toJoined.indexOf(mc) < 0) {
-                var later = now > was; var cause = "";
-                var ci = tba_toCauseChars.indexOf(mc); if (ci >= 0) cause = tba_toCauseWords[ci];
-                var msp = mc._sprite;
-                if (cause == "" && later && ((msp != null && tba_shown(msp.stunStars)) || (mc.battleAI != null && mc.battleAI.stunCounter > 0))) cause = "stunned";
-                // (2026-12-06, item 33, R12: "forward" and "back", as a player's testers preferred them) level 1 the new
-                // place, "Knight back to 7", "Knight forward to 3"; level 2 how far, "Knight back 3", "Knight forward 2".
-                // Level 1 keeps "to", so a place is never heard as a distance. (Before: "pushed to 7", "pushed back 3 places".)
-                line = tba_name(mc) + (cause == "" ? "" : " " + cause + ",") + (later ? " back" : " forward");
-                if (tba_reportOrder == 2) line += " " + Std.string(Math.abs(now - was));
-                else line += " to " + (now + 1);
-              }
-            }
-          }
-        }
-      }
-      if (newTurn || line != "") { tba_toCauseChars = []; tba_toCauseWords = []; }
-      // (2026-12-07, item 49 (12)) no report once the battle is decided ("Zane back to 7." after the last Red Blob died,
-      // "Claire back to 3." after the Broodmother's brood: battle.hx, THE BATTLE DECIDED); the strip is still remembered
-      if (line != "" && tba_battleDecided(b)) { out.push(["C", "log", "turn order report [" + line + "] not said: the battle is decided"]); line = ""; }
-      if (line != "") {
-        var wn = []; for (wc in tba_toSnap) wn.push(tba_name(wc)); var nn = []; for (wc in cur) nn.push(tba_name(wc));
-        out.push(["C", "log", "turn order report [" + line + "] new turn " + newTurn + "; was " + wn.join(", ") + "; now " + nn.join(", ")]);
-        // a report as a turn the player chooses in starts waits for that turn's line and is said in it (item 49 (7),
-        // tba_menuDue above); any other is said at once
-        if (newTurn && tba_menuDue(b, sel)) tba_toPending = line; else tba_cline(out, line);
-      }
-      var jh = tba_toJoined.indexOf(cur[0]); if (newTurn && jh >= 0) tba_toJoined.splice(jh, 1);
-      tba_toSnap = cur; tba_toMark = mark;
-    }
-  }
-  0;
-};
 tba_orderFlush = function(out) { if (tba_toPending != "") { tba_cline(out, tba_toPending); tba_toPending = ""; } 0; };
 
-// ---- live report: a fighter changing place (Shift and the skills built on it). Compared when a battle hook fired.
-tba_slotObjs = []; tba_slotPos = [];
 // Place words ("front top") are off by the owner's ruling 3 unless the setting place_words is on: a move is then
 // "Quinn and Zeke swap places" or "Quinn moves". The game putting the formation back after a won battle is not
 // a move in the fight and is not said.
 tba_placeWords = false;
-tba_slotCheck = function(out, b) {
-  var moved = []; var was = [];
-  for (c in tba_fighters(b)) {
-    var at = tba_slotObjs.indexOf(c);
-    if (at < 0) { tba_slotObjs.push(c); tba_slotPos.push(c.partyPosition); }
-    else if (tba_slotPos[at] != c.partyPosition) { var old = tba_slotPos[at]; tba_slotPos[at] = c.partyPosition; if (b.postBattle != true && c.partyPosition != null && c.partyPosition >= 0 && c.partyPosition < 6 && tba_onField(c)) { moved.push(c); was.push(old); } }
-  }
-  var parts = []; var done = [];
-  var i = 0;
-  while (i < moved.length) {
-    var c = moved[i];
-    if (done.indexOf(c) < 0) {
-      done.push(c);
-      if (tba_placeWords) parts.push(tba_name(c) + " moves to " + tba_posWord(b, c));
-      else {
-        // the fighter now standing where this one stood, if it came from this one's new place: a swap
-        var mate = null; var j = 0;
-        while (j < moved.length) { if (mate == null && j != i && done.indexOf(moved[j]) < 0 && tba_teamOf(b, moved[j]) == tba_teamOf(b, c) && moved[j].partyPosition == was[i] && was[j] == c.partyPosition) mate = moved[j]; j++; }
-        if (mate != null) { done.push(mate); parts.push(tba_name(c) + " and " + tba_name(mate) + " swap places"); }
-        else parts.push(tba_name(c) + " moves");
-      }
-    }
-    i++;
-  }
-  if (parts.length > 0) tba_cline(out, parts.join(", "));
-  0;
-};
 
 "tba ok"

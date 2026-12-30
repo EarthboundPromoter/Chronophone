@@ -16,5 +16,14 @@ tba_mechAdd("Honor Code", {deathCause: true});
 // now go through the table and S08's partner is also read from picture records (the picture's skill is Kazuo's), so
 // one link entry says it: "Leon gains Racketeer, to Kazuo."
 tba_mechAdd("Racketeer", {link: "to"});
+// (polish item 36, riders, owner 2026-12-10) a rider of Protect: folded into Kazuo's Protect line with "with" when it
+// lands on exactly the protected units at the same moment, else a separate bond line, "Kazuo's Racketeer on Leon.",
+// and its end while the Protect stays, "Kazuo's Racketeer on Leon ends." (links.hx, RIDERS)
+tba_mechAdd("Racketeer", {riderOf: "Protect"});
+// (polish fix 3, 2026-12-10) its picture may come a look after the Protect line (the game puts it up after Protect's
+// record lands, Racketeer.onNewAllyBattleEffectPassive lines 64 to 71, and again when the skill finishes): the Protect
+// line waits for it, at the latest to the action's end, so the two are one line, "[caster] protecting [unit], with
+// Racketeer." (links.hx, A RIDER THAT COMES LATE)
+tba_mechAdd("Racketeer", {riderLate: true});
 
 "tba ok"

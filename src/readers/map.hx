@@ -56,7 +56,9 @@ tba_mapRescueName = function(d) {
       var k = Type.resolveClass("timegame.characters." + key);
       if (k != null) {
         var def = Type.createEmptyInstance(k).characterDefinition();
-        if (def != null && def.className != null) { r = Std.string(def.className); var bn = Reflect.field(def, "battleName"); if (r.length > 11 && bn != null) r = Std.string(bn); }
+        // (2026-12-10, item 53, FULL NAMES in sync.hx) the class in full: the game draws its battleName for a class name
+        // over 11 letters ("Jackal Prst"); the mod says the className ("Jackal Priest")
+        if (def != null && def.className != null) r = Std.string(def.className);
       }
       tba_mapClassNames.set(key, r);
     }
@@ -97,9 +99,6 @@ tba_mapOwnTitle = function(e) {
   }
   r;
 };
-// the title the node's menu shows, whole (the dev tools' snapshots read it). Never said whole: its noun and what
-// only it carries are (tba_mapMenuNoun, tba_mapSpecific).
-tba_mapTitle = function(em, e) { var o = tba_mapOwnTitle(e); o != "" ? o : tba_mapGenTitle(em, e); };
 // the picture's word for a node (tba_mapKinds); a node drawn with its own picture is "Boss" (MapNode.new gives one
 // only from an encounter's "iconFrame", and in this build only bosses and mid-bosses have one); no picture "Unknown"
 tba_mapNoun = function(st, e) {

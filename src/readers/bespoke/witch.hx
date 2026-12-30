@@ -9,6 +9,9 @@
 // Love Potion, which S05 names: "Leon takes 50, Love Potion." The census's "for Minerva" is S11's unbuilt remainder
 // (who the damage came from).
 tba_mechAdd("Love Potion", {link: "with"});
+// (polish item 36, owner 2026-12-10: "Parasitic Bond and Love Potion the same" as Dark Bond) its bond is caster first,
+// "Minerva's Love Potion on Leon." (links.hx); its share keeps "for" in S11's second pass, as Dark Bond's does (`moves`)
+tba_mechAdd("Love Potion", {moves: true});
 
 // B140, Reagents: the reagent gained each turn is said by the class counter's own update (counter point), as drawn.
 

@@ -15,21 +15,35 @@
 // "#outer": when several functions share the name AND its lowest line (a one-line method with a closure in it),
 // that asks for the one placed highest in the executable, which is the method itself: the compiler places a
 // method's closures before it.
-struct Want { std::string name, key; bool last, outer; unsigned long long rva; unsigned line; int records; };
+struct Want { std::string name, key; bool last, outer; unsigned long long rva; unsigned line; int records; unsigned rec; };
 static std::vector<Want> wants;
 static volatile long scan_done;
 static int total_records;
+static std::vector<unsigned> recs_kept;
+bool names_is_record(unsigned rva) { return std::binary_search(recs_kept.begin(), recs_kept.end(), rva); }
+unsigned names_record_of(const char *fullName)
+{
+    for (auto &w : wants) if (w.key == fullName) return w.rva ? w.rec : 0;
+    return 0;
+}
 
 void names_want(const char *fullName)
 {
     for (auto &w : wants) if (w.key == fullName) return;
-    Want w; w.key = fullName; w.name = fullName; w.last = false; w.rva = 0; w.records = 0;
+    Want w; w.key = fullName; w.name = fullName; w.last = false; w.rva = 0; w.records = 0; w.rec = 0;
     size_t h = w.name.find("#last"); if (h != std::string::npos) { w.name.erase(h); w.last = true; }
     w.outer = false; h = w.name.find("#outer"); if (h != std::string::npos) { w.name.erase(h); w.outer = true; }
     w.line = w.last ? 0 : 0xffffffff; wants.push_back(w);
 }
 bool names_done() { return scan_done != 0; }
 int names_records() { return total_records; }
+// (the askers3 review, N1) how many function records carry a wanted name (a method and its closures), as the scan counted
+// them; 0 when not found or not wanted (hooks.cpp sig_install: a "#last" signal's)
+int names_count(const char *fullName)
+{
+    for (auto &w : wants) if (w.key == fullName) return w.records;
+    return 0;
+}
 unsigned long long names_rva(const char *fullName)
 {
     for (auto &w : wants) if (w.key == fullName) return w.rva;
@@ -68,6 +82,7 @@ static void scan_body()
         recs.push_back(rva); total_records++;
         for (size_t w = 0; w < wants.size(); w++) if (wants[w].name == full) { rec2want[rva].push_back((int)w); rec_line[rva] = (unsigned)(q[i + 4] & 0xffffffff); wants[w].records++; }
     }
+    recs_kept = recs;
     if (rec2want.empty()) return;
     // 2. the instructions that take a record's address (lea reg,[rip+disp32]), each placed in its enclosing
     //    function by the executable's own function table. A function is named by the FIRST record it refers to;
@@ -100,7 +115,7 @@ static void scan_body()
     for (auto &wr : wanted_refs) for (int wi : rec2want[wr.first]) {
         Want &w = wants[wi]; unsigned line = rec_line[wr.first]; int inlined = 0;
         for (unsigned fs : wr.second) {
-            if (first[fs].rec == wr.first) { if (w.last ? line >= w.line : (line < w.line || (w.outer && line == w.line && fs > w.rva))) { w.line = line; w.rva = fs; } }
+            if (first[fs].rec == wr.first) { if (w.last ? line >= w.line : (line < w.line || (w.outer && line == w.line && fs > w.rva))) { w.line = line; w.rva = fs; w.rec = wr.first; } }
             else inlined++;
         }
         if (inlined) log_line("names", "%s (line %u) is also copied inline into %d other place%s; a hook on it will not see those", w.name.c_str(), line, inlined, inlined == 1 ? "" : "s");

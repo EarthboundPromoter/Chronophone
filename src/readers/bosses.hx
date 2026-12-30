@@ -50,18 +50,12 @@ tba_bossSeen = [];         // fighters whose skills were looked through
 tba_fxW = [];              // effect watchers: [effect names, f]
 tba_fxAt = [];             // this battle: [fighter, effect name, watcher index, memo]
 tba_bossSnap = [];         // the fighters as the last look left them: [fighter, side, place, name as said]
-tba_bossFallen = [];       // S48: holders of a `fells: true` skill that died: [fighter, side, look, ticks]
 tba_bossDoomed = [];       // S50: fighters whose countdown effect just ended: [fighter, effect name, ticks]
 
 tba_bossWatch = function(cls, f) { tba_bossW.push([cls, f]); 0; };
+// an effect watcher: [names, f], the entry src\jsync.cpp fx_quiet reads
 tba_fxWatch = function(names, f) { tba_fxW.push([names, f]); 0; };
 tba_shortCn = function(o) { var n = tba_cn(o); n.substr(n.lastIndexOf(".") + 1); };
-// a fighter's side (1 the party, 2 the enemies); one no longer in a team keeps the side the last look saw it on
-tba_bossSide = function(b, c) {
-  var r = tba_teamOf(b, c);
-  if (r == 0) for (s in tba_bossSnap) if (r == 0 && s[0] == c) r = s[1];
-  r;
-};
 
 // the boss watchers and the effect watchers, as one "frame" handler
 // (Q7-7's merge: the point itself, tba_mechFrame, is in mechanics.hx, shared with enemies.hx; this handler keeps
@@ -69,11 +63,11 @@ tba_bossSide = function(b, c) {
 // the snapshot and look count after them)
 tba_bossFrame = function(point, ctx, line) {
   var b = ctx.battle;
-  if (b != tba_bossB) { tba_bossB = b; tba_bossLook = 0; tba_bossAt = []; tba_bossSeen = []; tba_fxAt = []; tba_bossSnap = []; tba_bossFallen = []; tba_bossDoomed = []; }
-  var r = b.postBattle == true ? "" : tba_bossWatchers(b);
+  if (b != tba_bossB) { tba_bossB = b; tba_bossLook = 0; tba_bossAt = []; tba_bossSeen = []; tba_fxAt = []; tba_bossSnap = []; tba_bossDoomed = []; }
+  // (nobody new, no watched unit or effect, and no effect added: no watcher has anything to look at)
+  var r = b.postBattle == true || !(tba_lkRost || tba_lkFx || tba_bossLook == 0 || tba_bossAt.length > 0 || tba_fxAt.length > 0) ? "" : tba_bossWatchers(b);
   // the fighters as this look leaves them, with side and place (S49's replacements compare the next look with these)
-  tba_bossSnap = [];
-  for (c in tba_fighters(b)) { var sn = [c, tba_teamOf(b, c), c.partyPosition, tba_name(c)]; tba_bossSnap.push(sn); }
+  if (tba_lkRost || tba_bossLook == 0) { tba_bossSnap = []; for (c in tba_fighters(b)) { var sn = [c, tba_teamOf(b, c), c.partyPosition, tba_name(c)]; tba_bossSnap.push(sn); } }
   tba_bossLook++;
   r;
 };
@@ -93,158 +87,48 @@ tba_bossWatchers = function(b) {
     if (r != null && Std.string(r) != "") lines.push(Std.string(r));
   }
   // the effect watchers
-  if (tba_fxW.length > 0) {
-    var seenNow = [];
-    for (c2 in now) if (c2.battleEffects != null && c2.battleEffects.effects != null) for (e in c2.battleEffects.effects) if (e != null && e.skill != null) {
-      var en = Std.string(e.skill.get_name()); var wj = 0;
-      while (wj < tba_fxW.length) {
-        if (tba_fxW[wj][0].indexOf(en) >= 0) {
-          var slot = null; for (fa in tba_fxAt) if (slot == null && fa[0] == c2 && fa[1] == en) slot = fa;
-          if (slot == null) { slot = [c2, en, wj, {first: true, opening: tba_bossLook == 0}]; tba_fxAt.push(slot); }
-          if (seenNow.indexOf(slot) < 0) {
-            seenNow.push(slot);
-            var r2 = ""; try { r2 = tba_fxW[wj][1](c2, e, b, slot[3]); } catch (ex2:Dynamic) { r2 = ""; }
-            slot[3].first = false;
-            if (r2 != null && Std.string(r2) != "") lines.push(Std.string(r2));
-          }
-        }
-        wj++;
-      }
-    }
-    // an effect gone: its watcher is told once with no effect, then the slot is dropped
-    var keep = [];
-    for (fa2 in tba_fxAt) {
-      if (seenNow.indexOf(fa2) >= 0) keep.push(fa2);
-      else { var r3 = ""; try { r3 = tba_fxW[fa2[2]][1](fa2[0], null, b, fa2[3]); } catch (ex3:Dynamic) { r3 = ""; } if (r3 != null && Std.string(r3) != "") lines.push(Std.string(r3)); }
-    }
-    tba_fxAt = keep;
-  }
+  if (tba_fxW.length > 0) tba_fxWatchRun(now, b, lines);
   lines.join("\n");
+};
+// (perf/look-checks-native step 15, 2026-12-23) THE EFFECT WATCHERS' WALK, lifted out of tba_bossWatchers as it was, line for
+// line, and called from the same place: for each unit of now, each effect record whose name a watcher lists, its slot in
+// tba_fxAt (found or made) and its watcher's line once a look; then each slot not seen told once with no record and dropped.
+// Its lines go on lines, as before.
+tba_fxWatchRun = function(now, b, lines) {
+  var seenNow = [];
+  for (c2 in now) if (c2.battleEffects != null && c2.battleEffects.effects != null) for (e in c2.battleEffects.effects) if (e != null && e.skill != null) {
+    var en = Std.string(e.skill.get_name()); var wj = 0;
+    while (wj < tba_fxW.length) {
+      if (tba_fxW[wj][0].indexOf(en) >= 0) {
+        var slot = null; for (fa in tba_fxAt) if (slot == null && fa[0] == c2 && fa[1] == en) slot = fa;
+        if (slot == null) { slot = [c2, en, wj, {first: true, opening: tba_bossLook == 0}]; tba_fxAt.push(slot); }
+        if (seenNow.indexOf(slot) < 0) {
+          seenNow.push(slot);
+          var r2 = ""; try { r2 = tba_fxW[wj][1](c2, e, b, slot[3]); } catch (ex2:Dynamic) { r2 = ""; }
+          slot[3].first = false;
+          if (r2 != null && Std.string(r2) != "") lines.push(Std.string(r2));
+        }
+      }
+      wj++;
+    }
+  }
+  // an effect gone: its watcher is told once with no effect, then the slot is dropped
+  var keep = [];
+  for (fa2 in tba_fxAt) {
+    if (seenNow.indexOf(fa2) >= 0) keep.push(fa2);
+    else { var r3 = ""; try { r3 = tba_fxW[fa2[2]][1](fa2[0], null, b, fa2[3]); } catch (ex3:Dynamic) { r3 = ""; } if (r3 != null && Std.string(r3) != "") lines.push(Std.string(r3)); }
+  }
+  tba_fxAt = keep;
+  0;
 };
 tba_mechOn("frame", tba_bossFrame);
 
-// ---- S49: arrivals with no skill record of their own, and fighters replaced in place ----
-// (read: BattleState.addParties is the one call behind every arrival here, LivingSnowForms.doPhase2, Nestled.onTurnStart,
-// PitSummoner.onBattleStart and handleCounterPassive, HatchSpiderling.proc, Metamorphosis.proc, Zombify, ShardShatter.doSplit;
-// the census observed that it writes a join record, and that it takes away whoever stands in a place it fills, silently.)
-tba_bossRecent = function(b) {
-  tba_lastSkill != null && tba_cn(tba_lastSkill) != "String" && tba_lastActor != null && b.battleTurns.length == tba_lastTurns && FlxG.game.ticks - tba_lastSkillAt < 4000;
-};
-// the record just before a join record in the battle's record list, passing over other joins (several fighters join
-// in a row), or null: what the arrival came with
-tba_bossJoinPrev = function(b, rec) {
-  var all = []; for (t in b.battleTurns) if (t != null && t.actions != null) for (x in t.actions) all.push(x);
-  var i = all.indexOf(rec) - 1; var r = null;
-  while (rec != null && i >= 0 && r == null) { if (all[i] != null && all[i].type != 6) r = all[i]; i--; }
-  r;
-};
-tba_bossJoin = function(b, c, rec, line) {
-  var r = line; var side = tba_teamOf(b, c); var now = tba_fighters(b); var recent = tba_bossRecent(b);
-  var prev = tba_bossJoinPrev(b, rec); var prevSkill = prev != null && prev.type == 0 ? prev.character : null;
-  // the cause: a skill a fighter of this side holds whose entry says joinCause, unless the arrival came straight after
-  // a skill record of another fighter of this side, which says what brought it ("Broodmother: Spawn Eggs." then "Egg A
-  // joins the battle."). (The join record's own skill is not used: whether join records carry one is not read, and hero
-  // summons' joins, heard plain, must not change.)
-  var holder = null; var cause = "";
-  // (Q7-7: the holders the last look saw on this side count too: the Hell Pit leaves the field in the same moment as
-  // its last wave, the General, arrives)
-  var pool = []; for (h0 in now) pool.push(h0); for (s0 in tba_bossSnap) if (s0[1] == side && pool.indexOf(s0[0]) < 0) pool.push(s0[0]);
-  for (h in pool) if (cause == "" && h != c && tba_bossSide(b, h) == side && Reflect.field(h, "allSkills") != null) for (hs in h.allSkills()) if (cause == "" && hs != null) {
-    var he = tba_mechOfSkill(hs); var jc = tba_mf(he, "joinCause");
-    if (jc != null && Std.string(jc) != "false") { holder = h; cause = Std.string(jc) == "true" ? tba_mechCause(he, Std.string(hs.get_name())) : Std.string(jc); }
-  }
-  if (cause != "" && prevSkill != null && prevSkill != holder && prevSkill != c && tba_teamOf(b, prevSkill) == side) cause = "";
-  // an enemy that stood in this place at the last look and is gone now with no death line, not a summon, is replaced
-  // when the arrival came with its own skill (Hatch, Metamorphosis, Shatter, Burst: the record just before, or the
-  // skill it announced just before) or it lay downed with a joinCause holder on its side (the Obelisk's Zombify).
-  // Others taken away by an arrival (a forced mixed party under a Giant Blob's split, acceptance 28) keep S30's
-  // departure line ("Blob A leaves, Burst").
-  var old = null;
-  if (side == 2) for (s in tba_bossSnap) if (old == null && s[0] != c && s[1] == side && s[2] == c.partyPosition && now.indexOf(s[0]) < 0 && tba_goneSaid.indexOf(s[0]) < 0 && s[0].isDead != true && s[0].isSummoned != true && (prevSkill == s[0] || (recent && tba_lastActor == s[0]) || (s[0].isDowned == true && cause != ""))) old = s;
-  if (old != null) {
-    // one line for both ends. The verb: the replaced fighter's own skill says it ("Hatch": "hatches into"); with no
-    // verb, "becomes" with that skill as the cause (Crawl), else with the joinCause (Zombify)
-    var verb = ""; var vc = cause; var osk = prevSkill == old[0] ? prev.skill : (recent && tba_lastActor == old[0] ? tba_lastSkill : null);
-    if (osk != null && tba_cn(osk) != "String") {
-      var ve = tba_mechOfSkill(osk); var vv = tba_mf(ve, "replaceVerb");
-      if (vv != null) verb = Std.string(vv);
-      else vc = tba_mechCause(ve, Std.string(osk.get_name()));
-    }
-    r = old[3] + " " + (verb == "" ? "becomes" : verb) + " " + tba_name(c) + (verb == "" && vc != "" ? ", " + vc : "");
-    tba_goneSaid.push(old[0]);
-  }
-  else if (cause != "" && r == tba_name(c) + " joins the battle") r += ", " + cause;
-  r;
-};
-
-// ---- S49 and S48: how a fighter goes ----
-// goneWord: the holder's own word in place of "dies" or "leaves" ("Shard shatters"). Otherwise S48's fall: a death
-// on a side whose boss died at an earlier look ("with Magma Beast"), or while a `fells` function holds ("Soul Pod").
-tba_bossGone = function(b, c, kind, line) {
-  var r = line; var nm = tba_name(c); var side = tba_bossSide(b, c);
-  if (StringTools.startsWith(r, nm + " " + kind)) {
-    var gw = ""; var fellsMe = false;
-    if (Reflect.field(c, "allSkills") != null) for (gs in c.allSkills()) if (gs != null) {
-      var ge = tba_mechOfSkill(gs); var gv = tba_mf(ge, "goneWord");
-      if (gv != null && gw == "") gw = Std.string(gv);
-      if (tba_mf(ge, "fells") == true) fellsMe = true;
-    }
-    if (gw != "") r = nm + " " + gw;
-    else if (kind == "dies") {
-      // a boss's own death: noted, so the deaths of its side that follow name it
-      if (fellsMe) { var fn = [c, side, tba_bossLook, FlxG.game.ticks]; tba_bossFallen.push(fn); }
-      var fw = tba_bossFell(b, c, side);
-      if (fw != "") r = nm + " dies, " + fw;
-    }
-  }
-  r;
-};
-tba_bossFell = function(b, c, side) {
-  var r = "";
-  // a boss of this side that died at an earlier look, in the last six seconds (BossLeader.onDeathPassive starts a
-  // timer, then calls Character.handleBleedOut on every other active member: read)
-  for (f in tba_bossFallen) if (r == "" && f[0] != c && f[1] == side && f[2] < tba_bossLook && FlxG.game.ticks - f[3] < 6000) r = "with " + tba_name(f[0]);
-  // a `fells` function that holds now, on a fighter of this side, the dying one too, for a death with no hit just
-  // before (the Soul Pod at full charge: XendrosPod.handleCounterPassive bleeds out its party, then Xendros himself)
-  if (r == "" && (tba_hitRing.length == 0 || tba_hitRing[tba_hitRing.length - 1] != c)) {
-    var pool = []; for (s in tba_bossSnap) if (s[1] == side) pool.push(s[0]);
-    if (pool.indexOf(c) < 0) pool.push(c);
-    for (h in pool) if (r == "" && Reflect.field(h, "allSkills") != null) for (hs in h.allSkills()) if (r == "" && hs != null) {
-      var he = tba_mechOfSkill(hs); var fv = tba_mf(he, "fells");
-      if (fv != null && fv != true && Std.string(fv) != "true") {
-        if (tba_cn(fv) == "String") fv = tba_mechFns.get(fv);
-        var yes = false; if (fv != null) { try { yes = fv(h, hs) == true; } catch (ex:Dynamic) { yes = false; } }
-        if (yes) r = tba_mechCause(he, Std.string(hs.get_name()));
-      }
-    }
-  }
-  r;
-};
 
 // ---- S50: a countdown that downs its carrier (Seal Fate, Doom Lance; bespoke/fate_weaver.hx watches them) ----
 // tba_bossDoomNames: the effect names whose end downs the carrier. The downed line names the countdown when the
 // carrier held one at the last look and holds it no more, or lost it in the last three seconds.
 tba_bossDoomNames = [];
-tba_bossDowned = function(b, c, line) {
-  var r = line; var dn = "";
-  var held = []; if (c.battleEffects != null && c.battleEffects.effects != null) for (e in c.battleEffects.effects) if (e != null && e.skill != null) held.push(Std.string(e.skill.get_name()));
-  for (fa in tba_fxAt) if (dn == "" && fa[0] == c && tba_bossDoomNames.indexOf(fa[1]) >= 0 && held.indexOf(fa[1]) < 0) dn = fa[1];
-  for (d in tba_bossDoomed) if (dn == "" && d[0] == c && FlxG.game.ticks - d[2] < 3000) dn = d[1];
-  if (dn != "" && r == tba_name(c) + " downed") r += ", " + tba_mechCause(tba_mech(dn), dn);
-  r;
-};
 
-// the record lines: joins (S49), dies and leaves (S49, S48), downed (S50)
-tba_bossRecord = function(point, ctx, line) {
-  var r = line; var c = ctx.who; var b = Reg.getBattleState();
-  if (b != null && c != null && r != null && r != "") {
-    if (ctx.kind == "joins") r = tba_bossJoin(b, c, ctx.record, r);
-    else if (ctx.kind == "dies" || ctx.kind == "leaves") r = tba_bossGone(b, c, ctx.kind, r);
-    else if (ctx.kind == "downed") r = tba_bossDowned(b, c, r);
-  }
-  r;
-};
-tba_mechOn("record", tba_bossRecord);
 
 // ---- shared enemy entries (the enemy census; class keys where the display name is shared or unsure) ----
 // S48: the Boss trait (BossLeader, display name "Boss": "When this enemy dies, all other enemies also die."; read).

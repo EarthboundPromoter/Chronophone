@@ -34,16 +34,8 @@ tba_bx_doomOf = function(c) {
   r;
 };
 // the gain line's words: "Seal Fate, downed after 3 turns"
-tba_bx_doomGain = function(point, ctx, line) {
-  var r = line;
-  if (point == "gain" && r != "") {
-    var e = tba_bx_doomOf(ctx.who); var n = tba_bx_doomCount(e);
-    if (n != null) r += (n == 1 ? ", downed after next turn" : ", downed after " + n + " turns");
-  }
-  r;
-};
-tba_mechAdd("Seal Fate", {fn: tba_bx_doomGain});
-tba_mechAdd("Doom Lance", {fn: tba_bx_doomGain});
+tba_mechAdd("Seal Fate", {after: "countdown"});
+tba_mechAdd("Doom Lance", {after: "countdown"});
 
 // each change of the number, and the effect's end (noted for the downed line)
 tba_fxWatch(tba_bossDoomNames, function(c, e, b, memo) {

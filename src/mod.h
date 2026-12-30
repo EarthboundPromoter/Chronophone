@@ -19,7 +19,7 @@
 #include <map>
 
 #define TBA_NAME "Chronophone"
-#define TBA_VERSION "0.9.83"
+#define TBA_VERSION "0.9.84"
 
 typedef void *value;
 typedef void *(*LoaderFn)(const char *);
@@ -42,7 +42,7 @@ extern Mod g;
 
 // ---- log.cpp ----
 void log_open();
-void log_line(const char *kind, const char *fmt, ...);
+void log_line(const char *kind, _Printf_format_string_ const char *fmt, ...);      // (sal.h: cl /analyze checks each call's arguments)
 void log_frame_end();       // once per frame, from the frame flip: the frame's lines go to the file in one write (a FAULT line goes at once)
 void log_exit();            // the process is ending: what is held, and a closing line
 std::wstring path_w(const std::string &utf8);   // a path held as UTF-8 text, for the wide Windows calls
@@ -57,7 +57,7 @@ struct Settings {
     int history_size;        // lines kept in the speech history
     int hp_on_highlight;     // later slices
     int combat_verbosity;    // battle speech detail 1 to 3
-    int combat_as_drawn;     // at combat_verbosity 2 and 3: 0 (default) every hit's number, 1 each number as the game draws it (owner, 2026-12-06)
+    int combat_as_drawn;     // at combat_verbosity 2 and 3: 0 every hit's number, 1 (default from 2026-12-12, ruling 12) each number as the game draws it (owner, 2026-12-06)
     int turn_order_reports;  // 0 no reports of turn-order changes, 1 the new place, 2 how many places
     int class_counters;      // 1 adds a hero's class counter to the full fighter line of the battle review (the game shows it only under the mouse)
     int place_words;         // 1 speaks where a unit stands in battle ("front top") in move reports, on targets and on the battle status screen, in place of "front" or "back"; 0 (default, owner ruling 3) leaves place words out
@@ -111,6 +111,7 @@ value hx_bool(bool b);
 std::string hx_to_string(value v);       // a Haxe String value to UTF-8 ("" for null or non-strings)
 value hx_field(value o, const char *name);
 value hx_call0(value f); value hx_call1(value f, value a); value hx_call2(value f, value a, value b);
+value hx_callN(value f, value *a, int n); bool hx_can_callN(); bool hx_can_bool();      // (perf/sync-native) n arguments; past two, only where the interface offers val_callN
 int hx_array_size(value a); value hx_array_i(value a, int i);
 value hx_array_new(); void hx_array_push(value a, value v);
 bool hx_is_null(value v);
@@ -121,7 +122,19 @@ value hx_resolve_class(const char *name);
 bool hx_console_init(std::string &why);  // the game's own compiled-in script interpreter
 std::string hx_eval(const std::string &src); // evaluate script text; result as text
 value hx_eval_value(const std::string &src);
+value hx_string_of(value v);              // (perf stage 6) the game's Std.string of a value, a String
 std::string hx_guard(void (*fn)(void *), void *arg); // runs fn; "" or what the game's exception said
+// (perf stage 2, 2026-12-14) a record's object made natively (pump.cpp THE RECORD STORE IN THE DLL): an empty anonymous object,
+// a field set or read by its id (made once from its name), a Float, a value's type (hxcpp's: 0 null, 1 Float, 2 Bool, 3
+// String, 5 Array, 0xff Int). hx_objects false: the interface does not offer the first two, and the store is not used
+bool hx_objects();
+value hx_obj_new();
+int hx_id(const char *name);
+void hx_set(value o, int id, value v);
+value hx_get(value o, int id);
+value hx_float(double d);
+int hx_type(value v);
+bool hx_push(value a, value v);         // a push, and whether it took: false on a list the readers made ([]), which val_array_push leaves as it was
 
 // ---- names.cpp: functions found by full name in the running executable ----
 void names_want(const char *fullName);
@@ -129,11 +142,14 @@ void names_scan();                        // runs once, on the game's thread, in
 bool names_done();
 unsigned long long names_rva(const char *fullName); // 0 when not found
 int names_records();
+int names_count(const char *fullName);              // (the askers3 review, N1) the records that carry a wanted name (a method and its closures); 0 when not found
+bool names_is_record(unsigned rva);                 // (hooks stage 1) rva is one of the function records the scan found
+unsigned names_record_of(const char *fullName);     // the record the found function names itself by (its frames on the game's stack carry it); 0 when not found
 
 // ---- hooks.cpp: a note-only call at the entry of a named game function ----
 // (HOOK_DIALOGSTATE, 2026-12-06: a dialogue screen being made, its object noted; after HOOK_ARGS so the readers' numbers
 // for the others stay as they were: 13 is an argument note, 14 a dialogue screen)
-enum { HOOK_POINTER = 0, HOOK_SUBSTATE, HOOK_DIALOG_NEW, HOOK_DIALOG_NEXT, HOOK_TYPEWRITER, HOOK_TOOLTIP, HOOK_ROLLDOWN, HOOK_BATTLE, HOOK_DAMAGE, HOOK_WORD, HOOK_EFFECT, HOOK_BUBBLE, HOOK_SCENE, HOOK_ARGS, HOOK_DIALOGSTATE, HOOK_COUNT };
+enum { HOOK_POINTER = 0, HOOK_SUBSTATE, HOOK_DIALOG_NEW, HOOK_DIALOG_NEXT, HOOK_TYPEWRITER, HOOK_TOOLTIP, HOOK_ROLLDOWN, HOOK_BATTLE, HOOK_DAMAGE, HOOK_WORD, HOOK_EFFECT, HOOK_BUBBLE, HOOK_SCENE, HOOK_ARGS, HOOK_DIALOGSTATE, HOOK_DRAWN, HOOK_COUNT };      // (HOOK_DRAWN: something drawn changed with no record of its own; it asks for a look and notes no object)
 // (2026-12-07, the batch 3 review's finding 7) a mark on one target's kind, above the kind's own bits: its calls are also
 // counted apart (hooks_take_steps). Only the volume sliders' change callback carries it; its kind stays HOOK_POINTER.
 #define HOOK_STEPS 0x100
@@ -142,7 +158,9 @@ bool hooks_install(std::string &missing);
 long hooks_take_flags();
 // root: the collector's root that holds the object from the note to the hand-off (0 when none was taken); the
 // pump hands the readers the root's value, never the bare address, and clears the root once it is handed on
-struct ObjNote { int id; void *obj; value *root; };
+// stamp (2026-12-10, hooks stage 1; the dev build only): the one order stamp every note takes, object, argument and
+// journal notes alike, so the pump hands them on in the order they were made
+struct ObjNote { int id; void *obj; value *root; long stamp; };
 void hooks_roots_init();                   // on the game's thread, once the interface is bound and before the hooks are placed
 void hooks_roots_clear();                  // every root let go: the mod's start-up failed and nothing noted will be handed on
 value hooks_note_value(void *obj, value *root);     // the value to hand on: the root's (current) one, or the bare address
@@ -151,10 +169,49 @@ extern volatile long note_rooted, note_unrooted;
 extern volatile long hook_counts[HOOK_COUNT];
 // argument notes: for the game's static routines (the floating pictures), a copy of chosen arguments of the call.
 // seq is how many object notes came before it this frame, so the two kinds can be handed on in their true order.
-struct ArgNote { int idx; long seq; void *obj[2]; value *root[2]; char text[112]; };
+// (2026-12-10, hooks stage 1; the dev build only) stamp, the shared order stamp (above), in place of seq
+struct ArgNote { int idx; long stamp; void *obj[2]; value *root[2]; char text[112]; };
 void hooks_take_notes(std::vector<ObjNote> &objs, std::vector<ArgNote> &args); // the game objects and argument notes noted this frame, each in order
 const char *hooks_arg_tag(int idx);
 extern volatile long argnote_taken, argnote_dropped, argnote_faults;
+extern volatile long objnote_overflow;     // (2026-12-10) object notes dropped because the ring was full (it had been silent)
+std::string hooks_argnote_why();           // (2026-12-11) the argument notes' drops by cause (ring full, shape check) and the most one frame asked for, for GET /argnote
+extern int settings_journal_replay_log;    // (settings.cpp, 2026-12-11, rebuild stage 2) "journal_replay_log": 1 (default) the replay inputs written (dev\REPLAY_INPUTS.md)
+bool hooks_journal_stacks();               // (hooks.cpp, rebuild stage 3b) both trait stack hooks are placed
+#define JN_FRAMES 24
+#define JN_BRACKET 12
+// (2026-12-11) 8192, as the argument notes' ring (hooks.cpp, THE RING'S SIZE): the trait stacks' hooks (BattleEffects.addIcon
+// and removeIcon) make one note a picture, and the late boss's phase change makes about 2100 in one frame (4540 reasoned at
+// the sixth phase change of a full run); it was 512
+#define JN_RING 8192
+// ==== capture-values (2026-12-12; dev\REBUILD_capture-values_2026-12-12.md) JN_CV: the values a note copies at the call (THE
+// COPIED VALUES, hooks.cpp): a Float or boxed argument (the letters f, F and d) and the fields the call is about to change, read before it
+// runs. NaN: not read. The readers get them as text after the note's last field (pump.cpp jn_hand)
+#define JN_CV 6
+// ==== end of capture-values' block ====
+struct JNote { long stamp, frame; int idx, flags; void *obj[2]; value *root[2]; int ival[2]; int depth, nfr, nbr; unsigned fr_rec[JN_FRAMES]; int fr_line[JN_FRAMES]; int br_idx[JN_BRACKET]; int br_fn[JN_BRACKET]; long tlink; int tdepth;
+               int ncv; double cv[JN_CV]; };      // (capture-values, 2026-12-12: the copied values, JN_CV above)
+std::string hooks_cv_text(const JNote &n);         // (capture-values) a note's copied values as text, "" when none (hooks.cpp; pump.cpp jn_hand)
+std::string hooks_cv_meta();                       // (capture-values) its native counts, " cv:..." (appended to the meta text the readers get)
+std::string hooks_pf_meta();                       // == perf == the notes the hooks left out, " pf:learn,hp" (before " cv:"; journal.hx tba_pfPart)
+bool hx_num_of(value v, double *out);              // (capture-values; hx.cpp) a boxed Int, Float or Bool's value, through the game's interface (no layout read)
+void hooks_take_journal(std::vector<JNote> &out);   // this frame's journal notes, in order (before hooks_take_notes, which changes the roots' bank)
+bool hooks_journal_live();                 // the journal's hooks are placed
+bool hooks_journal_stack();                // the stack copy passed its start-up check and is on
+const char *hooks_journal_kind(int idx);   // a journal note's kind ("fx.add", "turn.end", ...)
+long hooks_journal_dropped();             // (perf/sync-native) the journal's notes dropped so far (the ring full)
+const char *hooks_journal_fn(int idx);     // the hooked function's full name, as the bracket names it
+bool hooks_journal_placed(int idx);       // (perf/sync-native) its row's hook placed (a row with no function: true)
+std::string hooks_journal_meta();          // the native counters, as text: taken, dropped, faults, no stack, the mod's, timer starts linked, timer fires linked, object ring overflow, argument notes dropped, stack on
+extern volatile long jn_in_pump;           // the pump is running (pump.cpp): a note made now comes from a call the mod made
+const char *hooks_journal_recname(unsigned rva);   // a frame's record, by rva: its full name ("Class.method"), or "?"
+long hooks_journal_why(std::string &out);  // the stack check's latest words (the start-up check, or why the copy went off), and their number: the pump logs each new one
+void hooks_journal_pause();                // the readers' side failed too often: the hooks go on passing straight through, the old signal still given, no journal note made
+bool hooks_journal_paused();               // (2026-12-11, rebuild/fastfix-native) the pause above is on
+void hooks_journal_unwatch();              // (perf/sync-native step 2 (b)) a full reload that lifts no pause: the timers' watches let go, their links kept
+void hooks_journal_resume();               // (rebuild/fastfix-native) the pause lifted (pump.cpp, after a full reload of the readers): notes made again; the timer table and link cleared first
+bool hooks_journal_watch(long stamp);      // == perf stage 6 == THE TIMERS' ENDS (hooks.cpp): a reader waits on this timer; false, it has no link and is polled
+std::string hooks_journal_ends();          // (THE TIMERS' ENDS) the end notes made, by how, for the dev log
 // the hold on the game's direction, select and cancel questions (the pad's branch mode, owner ruling 4; the map walk
 // on Ctrl, 2026-12-02; the panel review on Ctrl and the arrows, 2026-12-06). It only ever answers "not pressed", and
 // only while its lease is fresh: hold_renew(), hold_keep_walk() or hold_keep_panel() must be called every frame. Under
@@ -187,7 +244,7 @@ bool keys_install();
 struct KeyDrain { bool any_input; bool cancel; bool focus_lost; bool look; std::vector<int> actions; std::vector<int> syms; };   // cancel: Escape or the pad's B pressed this frame; focus_lost: the game window lost the keyboard this frame; look: a held direction or page key repeated (the readers look, speech is not stopped)
 // ACT_READER_KEY + a key: handed to the readers. ACT_SETTINGS (2026-12-07): key_settings, the settings menu opened or
 // closed. ACT_MENU + a key: one of the settings menu's keys while it is open (settings_menu_key), below ACT_READER_KEY
-enum { ACT_HISTORY_PREV = 1, ACT_HISTORY_NEXT, ACT_HISTORY_NEWEST, ACT_REPEAT, ACT_SETTINGS, ACT_MENU = 500, ACT_READER_KEY = 1000 };
+enum { ACT_HISTORY_PREV = 1, ACT_HISTORY_NEXT, ACT_HISTORY_NEWEST, ACT_REPEAT, ACT_SETTINGS, ACT_RELOAD, ACT_MENU = 500, ACT_READER_KEY = 1000 };
 void keys_drain(KeyDrain &out, bool text_entry_active);
 // THE SETTINGS MENU'S HOLD ON INPUT (2026-12-07): while on, the drain hands every key to the menu, and the listener keeps
 // every key press, typed text, gamepad press and stick, and mouse press, wheel and motion from the game. It holds only
@@ -202,6 +259,7 @@ const char *keys_name_of(int action);   // the key bound to an action, as writte
 void keys_branch_mode(bool on);          // while on, the arrows, W A S D, Enter, Space, Escape and the pad's d-pad, A and B are handed to the readers as the branch mode's keys
 bool keys_ctrl_down();                   // a Ctrl key is held down now (the listener follows the two Ctrl keys' own presses and releases; Windows' own key state must agree; AltGr's left Ctrl never counts)
 bool keys_dir_pending(int d);            // a fresh press of direction d (0 up, 1 down, 2 left, 3 right) still waits in SDL's queue, not yet the game's (EDGE REPEAT, B2)
+long keys_dir_presses();                 // the fresh direction presses the game has had so far (keys, the d-pad, the left stick), less those still waiting in SDL's queue (EDGE REPEAT, the doubled button, 2026-12-10)
 bool keys_panel_kept(int d);             // the Up (d 0) or Down (d 1) arrow was pressed with Ctrl as the panel review's step and is still held down (Windows must agree)
 void keys_panel_forget();                // no arrow is the panel review's any more
 void keys_map_dirs(long dirs);           // the directions (1 up, 2 down, 4 left, 8 right) whose plain arrow the mod keeps from the game on the mission map for now (the readers' answer each frame; 0 off the map)
@@ -244,3 +302,4 @@ void pump_push_settings();                // the settings the readers follow han
 void pump_menu_opens();                   // the settings menu is opening: the branch mode, the walk's and the panel review's holds let go, quietly
 bool pump_branch_mode();                  // the mission map's branch mode is on
 
+inline void event_row(const char *, const std::string &) {}      // (a release keeps no such list)

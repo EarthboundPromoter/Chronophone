@@ -266,40 +266,6 @@ tba_dsQuick = function(b, side, n) {
 // a battle panel step (panels.hx tba_prKey): the unit of the line read, or none (the panel's own lines, tba_bpUnits)
 tba_dsPanelStep = function(st, at) { var b = Reg.getBattleState(); tba_dsLast = (b != null && st == b && at >= 0 && at < tba_bpUnits.length) ? tba_bpUnits[at] : null; 0; };
 
-// ---- THE FORM LINE (owner, 2026-12-08: "If the form changes, we might want to add a line 'changes form' composed per
-// enemy sprite. Character sprites don't need this since they are player initiated."). An enemy-side unit's form is its
-// picture and its idle pose's frame (tba_dsSheet, tba_dsFrame0 of "idle"): the form drawn when it stands, whatever
-// action plays. When it differs from the last look's, "Magma Beast changes form." is said, the same line for the same
-// change every time, at every battle speech level. A unit first seen (the battle's start, a newcomer) is only noted.
-// The looks come with the game's own events; the form setters are hooked so that the look comes in the very frame of
-// the change (hooks.cpp: setupBasicCharacterAnimations, Sin's changeFace, the Blob's changeColor, the Twins' setHead,
-// the Hell Flame's grow, the Soul Pod's setFloating, the Forest Heart's frame setter).
-// Not said where the change comes with a line of its own (Claude's reading of the owner's ruling, 2026-12-08: a shield
-// breaking is told by its effect's loss): Sin's faces (the banner's "Sin changes face: Wrath"); the Magma Pup's, the
-// Maggot's and the Living Snow's forms (each made and ended by an effect whose gain and loss are said: Rock Shell, Pupate,
-// Blizzard Form); the Magma Beast turning molten (its Rock Shell lost); the Guardian's, the Devastator's and the Mech Mk
-// II's frames (their shield lost); the Imp Bomber's bombs and the Sapper Drone's count (each throw and count is said:
-// the skill, the floating number; X gives what is left). Burrowing and kneeling are poses, not forms, and are not looked
-// at here.
-tba_fcQuietSheets = ["magma_pup", "maggot", "snow_monster", "sin_boss", "imp_bomber", "sapper_drone", "guardian", "devastator", "mech_mk2"];
-tba_fcQuiet = function(was, now) {
-  var sh = now.indexOf("@") >= 0 ? now.substr(0, now.indexOf("@")) : now;
-  tba_fcQuietSheets.indexOf(sh) >= 0 || now == "magma_beast@0";
-};
-tba_fcB = null; tba_fcWho = []; tba_fcKey = [];
-tba_formOf = function(c) { var sp = Reflect.field(c, "_sprite"); sp == null ? "" : tba_dsSheet(sp) + "@" + tba_dsFrame0(sp.animation, "idle"); };
-tba_formCheck = function(out, b) {
-  if (b.postBattle == true || b != tba_fcB) { tba_fcB = b; tba_fcWho = []; tba_fcKey = []; }
-  if (b.postBattle != true) for (c in b.team2) if (c != null && c.isDummy != true && c.isDead != true) {
-    var k = tba_formOf(c); var at = tba_fcWho.indexOf(c);
-    if (at < 0) { tba_fcWho.push(c); tba_fcKey.push(k); }
-    else if (k != tba_fcKey[at]) {
-      var was = tba_fcKey[at]; tba_fcKey[at] = k;
-      if (was != "" && k != "" && StringTools.endsWith(k, "@-1") == false && !tba_fcQuiet(was, k)) tba_cline(out, tba_name(c) + " changes form.");
-    }
-  }
-  0;
-};
 
 // ---- THE SLEEP TIMER (S25; settled 2026-12-08 from the code). Sleep damage adds to a unit's sleep timer
 // (BattleAI.sleepCounter, Character.hurt); any other hit, and a heal or MP restore, takes its amount off unless the game
@@ -319,33 +285,6 @@ tba_sleepLevel = function(c) {
     var fi = si.animation == null ? 0 : si.animation.frameIndex; n = fi + 1; if (n < 1) n = 1; if (n > 3) n = 3;
   }
   n;
-};
-tba_slB = null; tba_slWho = []; tba_slN = [];
-tba_sleepCheck = function(out, b) {
-  if (b.postBattle == true || b != tba_slB) { tba_slB = b; tba_slWho = []; tba_slN = []; }
-  if (b.postBattle != true) for (c in tba_fighters(b)) {
-    var n = tba_sleepLevel(c); var at = tba_slWho.indexOf(c);
-    if (at < 0) { tba_slWho.push(c); tba_slN.push(n); }
-    else { if (n > tba_slN[at] && tba_verbosity >= 2) tba_sleepHold(out, c, n); tba_slN[at] = n; }
-  }
-  0;
-};
-tba_sleepHold = function(out, c, n) {
-  tba_lineNote(tba_name(c) + " sleep timer " + n + " of 3");
-  tba_holdMark(out, "sleep", [c, n]);
-  0;
-};
-// the held rises said as one line, a part per level, highest first: "Brute A, Brute B sleep timer 2 of 3; Brute C sleep
-// timer 1 of 3."
-tba_sleepLines = function(b) {
-  var r = []; var segs = []; var n = 3;
-  while (n >= 1) {
-    var us = []; for (h in tba_sleepHeld) if (h[1] == n) us.push(h[0]);
-    if (us.length > 0) segs.push(tba_unitWho(b, tba_unitSort(b, us)) + " sleep timer " + n + " of 3");
-    n--;
-  }
-  if (segs.length > 0) r.push(tba_capFirst(segs.join("; ")));
-  r;
 };
 
 "tba ok"

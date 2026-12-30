@@ -12,10 +12,6 @@
 // DRAFTED WITHOUT THE GAME (2026-12-01). Facts marked "read" come from the decompile (Ghidra, read only); facts marked
 // "reasoned" are not seen. Nothing here has been run.
 
-// ---- the "frame" point (tba_mechFrame, mechanics.hx since Q7-7's merge): this file's frame handler says what it says
-// with tba_cline(ctx.out, ...) and may reword a line already in out (S26: the resist picture and the RESISTED word
-// carry no consult point of their own).
-tba_enTrace = null;      // dev: set to [] through the bridge to note each decision of this file's rules
 
 // the first effect record on fighter c whose own flag field is the text (the game's own marks: "confused", "taunt"), or null
 tba_enFlagged = function(c, flag) {
@@ -34,28 +30,13 @@ tba_enFxSay = function(e) { var n = Std.string(e.skill.get_name()); tba_mechCaus
 // is spent (removeResist), and the floating word RESISTED rises (hitfx.Resisted.proc, after a delay), already said
 // ("Cryo Trt A: resisted.", acceptance 06). The count itself is drawn beside an aimed-at figure ("Resist x2",
 // HitChanceText, already said on target rows) and as a row of the status screen's Active Effects list.
-// Added here: the count the fighter now holds, in the game's own form, on the picture line ("Armor Drn: Resist x3."
-// for Hardened's three at the opening) and on the RESISTED line with what was resisted, the skill just announced
-// ("Armor Drn: resisted, Chill, Resist x2."); "Resist x2" on the hero's turn line, not on review lines (Q7-7: their
+// Added here: the count the fighter now holds on the picture line ("Armor Drn: Resist now 3." for Hardened's three at
+// the opening) and on the RESISTED line with what was resisted, the skill just announced ("Armor Drn: resisted, Chill,
+// Resist now 2."; polish item 5, they had said "Resist x3"); "Resist x2" on the hero's turn line, not on review lines (Q7-7: their
 // effect list has it), not on a target row (the hit-chance words say it there) nor on the status screen (its list has the row).
 tba_enResistOf = function(c) { var n = c == null || c.battleEffects == null ? null : Reflect.field(c.battleEffects, "resists"); n == null ? 0 : n; };
+tba_jrEnResistOf0 = tba_enResistOf; tba_enResistOf = function(c) { var n = tba_jrEnResistOf0(c); tba_jrOn ? tba_jrResOf(c, n) : n; };      // (rebuild stage 2, tba_jr: a unit with a RESISTED word from the journal in this look has the count its add left, read at the hand-off, journal.hx THE FIRST FAMILY; the dev build and the ride build, not a release)
 tba_enResistWords = function(n) { tba_mechGet("resist count", "say", "Resist") + " x" + n; };
-tba_enRewordResist = function(out, b) {
-  for (rec in out) if (rec != null && rec.length >= 4 && rec[0] == "Q" && rec[1] == "combat" && rec[2] == "word") {
-    var t = Std.string(rec[3]); var done = false;
-    for (c in tba_fighters(b)) if (!done) {
-      var nm = tba_name(c);
-      if (t == nm + ": Resist") { done = true; var n = tba_enResistOf(c); if (n > 0) rec[3] = nm + ": " + tba_enResistWords(n); }
-      // (2026-12-06, review B4: the skill just announced is named only when this fighter was that action's target or one
-      // its records landed on, tba_actTouched; a resist elsewhere in that moment has no cause the mod is sure of, so
-      // none: "Leon: resisted, Split Arrow, Resist x3." in the middle of Iana's Split Arrow on the blobs is now "Leon:
-      // resisted, Resist x3.")
-      else if (t == nm + ": resisted") { done = true; var n2 = tba_enResistOf(c); rec[3] = t + (tba_actTouched(c) ? tba_recentCause(c, true) : "") + (n2 > 0 ? ", " + tba_enResistWords(n2) : ""); }
-      if (done && tba_enTrace != null) tba_enTrace.push("S26 " + t + " -> " + Std.string(rec[3]));
-    }
-  }
-  0;
-};
 tba_enResistState = function(c) {
   var r = ""; var n = tba_enResistOf(c);
   if (n > 0 && tba_cn(Reg.getBottomLevelState()) != "BattleStatusState") {
@@ -69,50 +50,7 @@ tba_enResistState = function(c) {
 // Resist x3, ...". The count stays on the hero's turn line, which lists no effects.)
 
 // =====================================================================================================
-// S51, HEROES UNDER AN ENEMY'S CONTROL. Read: Gaze.proc, StrangeSpores.proc, InvadeMind.proc, Carnage._handleTarget
-// and Madness._handleTarget each add an effect record whose own flag is "confused" (the same flag ZombieBurst uses);
-// its canTakeTurnEffect takes the turn from the player, and its onTurnStartEffect plays the turn through
-// BattleAI.handleSkill (a record by the hero, in its own turn, on an ally: "Zeke: Fight on Vikki.", heard under Gaze
-// in the census, with no word that he was made to). Added: that record names it, by the game's own flag, whatever
-// the skill: "Zeke: Fight on Vikki, confused, Gaze." If the game opens a menu for a confused hero after all (the
-// census's live question), the turn line says it instead ("Zeke's turn. HP ..., confused, Gaze") and the record
-// does not repeat it. The confused effect is remembered from the last look, in case the forced action ends it in
-// the same moment. Only the party's side: enemies made to act are S21's (Q7-6).
-// Taunts: read (Taunt._handleTarget, Entice, Boast, Barricade): the taunted fighter holds an effect of the
-// taunter's own Taunt skill flagged "taunt"; its gain is already "Zeke gains Taunt, to Deathcap." (S08's entry).
-// Added: the hero's turn line says "taunted by Deathcap".
-tba_enConfWho = []; tba_enConfWhat = []; tba_enConfB = null;
 tba_enConfusedNow = function(c) { var e = tba_enFlagged(c, "confused"); e == null ? "" : tba_enFxSay(e); };
-tba_enConfusedBy = function(c) {
-  var r = tba_enConfusedNow(c);
-  if (r == "") { var at = tba_enConfWho.indexOf(c); if (at >= 0) r = tba_enConfWhat[at]; }
-  r;
-};
-tba_enConfNote = function(b) {
-  if (tba_enConfB != b) { tba_enConfB = b; tba_enConfWho = []; tba_enConfWhat = []; }
-  for (c in b.team1) if (c != null && c.isDummy != true) {
-    var w = tba_enConfusedNow(c); var at = tba_enConfWho.indexOf(c);
-    if (at < 0) { tba_enConfWho.push(c); tba_enConfWhat.push(w); } else tba_enConfWhat[at] = w;
-  }
-  0;
-};
-tba_mechOn("skill", function(point, ctx, line) {
-  var r = line; var c = ctx.who; var b = Reg.getBattleState();
-  if (r != "" && b != null && c != null && c.isDummy != true && tba_teamOf(b, c) == 1) {
-    var cw = tba_enConfusedBy(c);
-    if (cw != "") {
-      var tg = ctx.target; var own = b.selectedCharacter == c;
-      var onAlly = tg != null && tg != c && tg.isDummy != true && tba_teamOf(b, tg) == 1;
-      var menuSaid = tba_turnChar == c && tba_turnCount == b.battleTurns.length;
-      if ((own || onAlly) && !menuSaid) {
-        var w = tba_mechGet("confused", "say", "confused") + ", " + cw;
-        r = r.indexOf(", out of turn") >= 0 ? StringTools.replace(r, ", out of turn", ", " + w) : r + ", " + w;
-        if (tba_enTrace != null) tba_enTrace.push("S51 " + r);
-      }
-    }
-  }
-  r;
-});
 tba_mechOn("turn", function(point, ctx, line) {
   var c = ctx.who; var ws = [];
   var cw = tba_enConfusedNow(c); if (cw != "") ws.push(tba_mechGet("confused", "say", "confused") + ", " + cw);
@@ -120,6 +58,9 @@ tba_mechOn("turn", function(point, ctx, line) {
   if (tb != null && tb != c && Reflect.field(tb, "battleEffects") != null) ws.push(tba_mechGet("taunted by", "say", "taunted by") + " " + tba_name(tb));
   // S26: the hero's own resist count
   var rw = tba_enResistState(c); if (rw != "") ws.push(rw);
+  // (polish item 37) a downed hero's extra turn from Last Gasp (DOWNED TRIGGERS below)
+  var lhp = c == null ? null : Reflect.field(c, "hp");
+  if (c != null && ((lhp != null && lhp <= 0) || c.isDowned == true) && tba_enHoldsClass(c, "timegame.traits.LastGasp")) ws.push(tba_mechGet("Last Gasp", "say", "Last Gasp"));
   ws.join(", ");
 });
 // what makes a hero play itself, named on S21's turn line ("Zeke's turn, uncontrolled, Zombie Burst"): read,
@@ -147,7 +88,8 @@ tba_mechAdd("Reprisal", {outOfTurn: "Lover's Trance"});
 // timer the decompile does not show): the summon's leaving or death line names it ("Cana leaves, Atomize").
 for (sq in ["Big Slam", "Toxic Slam", "Blazing Slam", "Drag Under", "Devour"]) tba_mechAdd(sq, {swallows: true});
 tba_mechAdd("Atomize", {removes: true});
-// the fighter holding a swallowing effect made by another fighter's skill on c, or null
+// the fighter holding a swallowing effect made by another fighter's skill on c, or null (its test of an effect, the
+// `swallows` of the entry for the effect's name, is tba_enSwHeld's too: keep the two alike)
 tba_enSwallower = function(c) {
   var r = null;
   if (c != null && c.battleEffects != null && c.battleEffects.effects != null) for (e in c.battleEffects.effects) if (r == null && e != null && e.skill != null && tba_mf(tba_mech(Std.string(e.skill.get_name())), "swallows") == true) {
@@ -155,20 +97,6 @@ tba_enSwallower = function(c) {
   }
   r;
 };
-tba_mechOn("gain", function(point, ctx, line) {
-  var r = line; var c = ctx.who;
-  if (r != "" && c != null && tba_mf(tba_mech(Std.string(ctx.name)), "swallows") == true) {
-    var u = null;
-    if (c.battleEffects != null && c.battleEffects.effects != null) for (e in c.battleEffects.effects) if (u == null && e != null && e.skill != null && Std.string(e.skill.get_name()) == Std.string(ctx.name)) { var su = Reflect.field(e.skill, "character"); if (su != null && su != c && Reflect.field(su, "battleEffects") != null) u = su; }
-    if (u != null) r += ", " + tba_mechGet("swallowed by", "say", "swallowed by") + " " + tba_name(u);
-  }
-  r;
-});
-tba_mechOn("lose", function(point, ctx, line) {
-  var r = line; var c = ctx.who; var b = Reg.getBattleState();
-  if (r != "" && c != null && b != null && tba_mf(tba_mech(Std.string(ctx.name)), "swallows") == true && tba_teamOf(b, c) == 1 && c.isDead != true && c.isDowned != true) r += ", " + tba_mechGet("released", "say", "released");
-  r;
-});
 tba_mechOn("state", function(point, ctx, line) { var u = tba_enSwallower(ctx.who); u == null ? "" : tba_mechGet("swallowed by", "say", "swallowed by") + " " + tba_name(u); });
 // (2026-12-07) the words of the swallowing effect on c (its cause words, "Big Slam"), or ""
 tba_enSwWords = function(c) {
@@ -176,20 +104,6 @@ tba_enSwWords = function(c) {
   if (u != null) for (e in c.battleEffects.effects) if (r == "" && e != null && e.skill != null && Reflect.field(e.skill, "character") == u && tba_mf(tba_mech(Std.string(e.skill.get_name())), "swallows") == true) r = tba_enFxSay(e);
   r;
 };
-tba_mechOn("number", function(point, ctx, line) {
-  var r = line; var d = ctx.number; var t = ctx.who;
-  if (r != "" && d != null && t != null && t.isDummy != true) {
-    var dsk = Reflect.field(d, "skill"); var nm = dsk == null ? null : dsk.get_name(); var ty = Std.string(d.type);
-    if ((nm == null || Std.string(nm) == "" || Std.string(nm) == "null") && ty != "Healing" && ty != "MPHealing" && ty != "Miss" && d.didMiss != true) {
-      var u = tba_enSwallower(t);
-      if (u != null) for (e in t.battleEffects.effects) if (e != null && e.skill != null && Reflect.field(e.skill, "character") == u && tba_mf(tba_mech(Std.string(e.skill.get_name())), "swallows") == true && r.indexOf(", " + tba_enFxSay(e)) < 0) r += ", " + tba_enFxSay(e);
-      // (2026-12-07, the batch 2 review's finding 5) spat out before this number was drawn: the swallowing noted when its
-      // record was read (battle.hx tba_swNote), so the last tick is worded as the ones before it
-      if (u == null) { var sw = tba_swTickWords(d); if (sw != "" && r.indexOf(", " + sw) < 0) r += ", " + sw; }
-    }
-  }
-  r;
-});
 
 // =====================================================================================================
 // S55, ENEMIES PROTECTED BY OTHER ENEMIES. Read: Protective.protectAlly and MechShield.onBattleStart use Protect
@@ -198,100 +112,64 @@ tba_mechOn("number", function(point, ctx, line) {
 // front (place minus 3) use a fresh Protect on the coward, in the attacker's turn; traits.Coward (the Sandman's and
 // Soul Master's, "Hide after being hit") makes its holder use Hide; AnointedBlessing.handleCounterEffect ends the
 // blessing once the party's active members are gone. Added: "Armor Drn: Protect on Sapper, Protective.", "Brute:
-// Protect on Engineer, Coward." (a new field, targetTrigger: the record's TARGET holds the passive), "Sandman: Hide,
+// Protect on Engineer, Coward.", "Sandman: Hide,
 // Coward.", "Anointed loses Anointed Blessing, its allies are down." Shares already name their guard (S11, Q7-5:
 // "Armor Drn takes 2, Protect for Sapper"). The enemy barriers join S09's shields (named on a hit the game marks
 // reduced); their amounts left are S09's remainder (Q7-6).
 tba_mechAdd("Protective", {trigger: "Protective", triggerFor: ["Protect"]});
-tba_mechAdd("Coward", {trigger: "Coward", triggerFor: ["Hide"], targetTrigger: "Coward", targetTriggerFor: ["Protect"]});
+tba_mechAdd("Coward", {trigger: "Coward", triggerFor: ["Hide"]});
 tba_mechAdd("Anointed Blessing", {fallCause: "its allies are down"});
+// (polish item 37, owner 2026-12-10: "Yes") the Broodmother's Mother's Rage (SpiderMother.handleCounterPassive, "counter
+// attack with Sweep Attack whenever a Spiderling or Egg is killed") names itself in place of "out of turn":
+// "Broodmother: Sweep Attack on Claire, Mother's Rage." (Shriek, whose trigger shares its name, keeps "out of turn".)
+tba_mechAdd("Mother's Rage", {trigger: "Mother's Rage", triggerFor: ["Sweep Attack"]});
 for (bq in ["Psi Barrier", "Mind Barrier", "Tentacle Shield", "Mech Shield", "Dome Shield", "Ward"]) tba_mechAdd(bq, {shields: true});
-// targetTrigger: a record made in another fighter's turn whose target holds a skill, trait or effect with this
-// field (and, with targetTriggerFor, only for those record skills) names it in place of "out of turn"
-tba_mechOn("skill", function(point, ctx, line) {
-  var r = line; var tg = ctx.target; var sk = ctx.skill;
-  if (r != "" && r.indexOf(", out of turn") >= 0 && tg != null && tg.isDummy != true && sk != null && tba_cn(sk) != "String") {
-    var sn = Std.string(sk.get_name()); var w = "";
-    var held = []; if (Reflect.field(tg, "allSkills") != null) for (s in tg.allSkills()) if (s != null) held.push(tba_mechOfSkill(s));
-    if (tg.battleEffects != null) for (n in tba_fxList(tg.battleEffects)) held.push(tba_mech(n));
-    for (he in held) if (w == "" && tba_mf(he, "targetTrigger") != null) { var tf = tba_mf(he, "targetTriggerFor"); if (tf == null || tf.indexOf(sn) >= 0) w = Std.string(he.targetTrigger); }
-    if (w != "") r = StringTools.replace(r, ", out of turn", ", " + w);
-  }
-  r;
-});
 
 // =====================================================================================================
-// S58, ENEMY DEATH AND DOWNED TRIGGERS. Read: the downed triggers are traits whose onDownedPassive runs the trait
-// itself through BattleAI.handleSkill on the opposing team (UnstableIce "Shatter", UnstableEnergy and Rupture
-// "Rupture", Unstable "Burnout", Discharge, UnleashSouls, ToxicBurst "Toxic Burst", UnstablePoison and FloralBurst
-// "Burst", GrowthSpores, ZombieBurst, and the Chrono Drone's Carnage), so the record is the fighter's own, made as it
-// falls; seen live (acceptance 06): "Cryo Trt A: Shatter on Zeke." came before "Cryo Trt A dies.", with no downed
-// record and nothing tying the two. Added, as a rule rather than entries: an enemy's skill record made while the
-// enemy stands at 0 HP, downed or dead (reasoned: the trigger runs because its HP reached 0; the turret was neither
-// downed nor dead at the banner) ends "as it falls", in place of "out of turn" or "automatic": "Cryo Trt A: Shatter
-// on Zeke, as it falls." A skill whose entry says fallTrigger: false is left alone. (ToxicBurst, GrowthSpores and
-// FloralBurst also fire from handleCounterPassive at an HP share, read; those records stand above 0 HP and are not
-// worded.)
-// Ally-death passives: read (SoulNexus.onAllyDeathPassive, ChampionNexus the same, SoulNexus.hx lines 69 and 138):
-// the banner (BattleState.displaySkillName), a stack of the buff, a free turn. The banner is said alone today; it
-// now names its owner and the death: "Champion: Champion Nexus, from Chill Fist's death." The buff and the free turn
-// are said by their own rules ("Champion gains a free turn, Champion Nexus.", S20).
-// Well of Souls: read (WellOfSouls.onTurnStart, lines 35 to 55: Character.handleBleedOut on downed allies, up to
-// three): a downed ally dies at the Spirit Well's turn start with no hit; that death names it: "Zombie dies, Well of
-// Souls." (Reactionary's free turn on an ally downed is already "X gains a free turn, Reactionary.", S20.)
-tba_enDeaths = []; tba_enDowned = [];
-tba_mechOn("skill", function(point, ctx, line) {
-  var r = line; var c = ctx.who; var b = Reg.getBattleState(); var sk = ctx.skill;
-  if (r != "" && b != null && c != null && c.isDummy != true && tba_teamOf(b, c) == 2 && sk != null && tba_cn(sk) != "String" && Std.string(tba_mf(tba_mechOfSkill(sk), "fallTrigger")) != "false") {
-    var hp = Reflect.field(c, "hp"); var falling = (hp != null && hp <= 0) || c.isDowned == true || c.isDead == true;
-    if (tba_enTrace != null) tba_enTrace.push("S58 " + r + " hp=" + Std.string(hp) + " downed=" + Std.string(c.isDowned) + " dead=" + Std.string(c.isDead));
-    if (falling) {
-      var w = tba_mechGet("as it falls", "say", "as it falls");
-      if (r.indexOf(", out of turn") >= 0) r = StringTools.replace(r, ", out of turn", ", " + w);
-      else if (r.indexOf(", " + tba_mechGet("automatic", "say", "automatic")) >= 0) r = StringTools.replace(r, ", " + tba_mechGet("automatic", "say", "automatic"), ", " + w);
-      else if (r.indexOf(", " + w) < 0) r += ", " + w;
-    }
+// ---- DOWNED TRIGGERS (polish item 37, owner 2026-12-10). A skill the downing itself sets off (the survey of
+// 2026-12-10: two paths, the downed hook after the downed record, or a counter hook at 0 HP before it; some units write
+// no downed record) is named "when downed" with what it reaches, in place of "out of turn" or "automatic": "Red Blob:
+// Burnout on all allies, when downed." (the record names only the first unit it reaches: "on Wensho"). Keyed by the
+// skill's class (names are shared: Shatter, Rupture, Carnage), and only while the unit stands at 0 HP, downed or dead
+// (Toxic Burst, Growth Spores and Floral Burst also fire above 0 HP, and Shard Shatter on splitting). Every other skill
+// keeps its tag, the reactions to the downing hit included ("Wolf F: Counter on Wensho."; "Crawler B: Zombie Bite on
+// Seth, out of turn."; "Broodmother: Sweep Attack on Claire, Mother's Rage."). Reach is said from the side it lands on:
+// "opposing" (the other side), "own" (the unit's side), "three" (three of the other side, Zombie Burst: "Poisons and
+// confuses 3 enemies when Downed."), "self" (none). `cause`: the trait that casts it, said before the timing when the
+// unit holds it ("Blood Essence, Phylactery, when downed"; "Holy Blast, Ascension, when downed").
+tba_downTrig = new haxe.ds.StringMap();
+for (dq in [["Unstable", "opposing"], ["UnstableIce", "opposing"], ["ShardShatter", "opposing"], ["UnstableEnergy", "opposing"], ["UnstableDark", "opposing"], ["Discharge", "opposing"],
+    ["UnleashSouls", "opposing"], ["ToxicBurst", "opposing"], ["UnstablePoison", "opposing"], ["Combust", "opposing"], ["Meltdown", "opposing"], ["Rupture", "opposing"],
+    ["FloralBurst", "own"], ["GrowthSpores", "own"], ["Carnage", "own"], ["Ascension", "own"], ["ZombieBurst", "three"]]) tba_downTrig.set(dq[0], {reach: dq[1], cause: ""});
+tba_downTrig.set("BloodEssence", {reach: "self", cause: "Phylactery"});
+tba_downTrig.set("HolyBlast", {reach: "", cause: "Ascension"});      // (Ascension at level 2 casts it before dying; its target as recorded)
+// the unit holds a skill or trait of class cn (full name)
+tba_enHoldsClass = function(c, cn) { var r = false; if (c != null && Reflect.field(c, "allSkills") != null) for (s in c.allSkills()) if (!r && s != null && tba_cn(s) == cn) r = true; r; };
+// Last Gasp (a mission's modifier: "Cultist enemies gain Last Gasp at start of battle: Automatically take an extra turn
+// when downed."; never in the logs): the extra turn is named by a turn line at its first skill record, "Cultist A's
+// turn, Last Gasp.", and the skills in it carry no tag, being the unit's own turn's (reasoned from LastGasp.hx, not
+// heard). A hero's turn line takes it as a state word (the turn handler above).
+// (review fix, 2026-12-10) the units said are kept for one battle (a new battle object clears them) and while the unit
+// stays down: a revive (a "revived" record line, below) takes it out, so a second downing names Last Gasp again
+tba_lastGaspSaid = []; tba_lastGaspB = null;
+tba_lastGaspLine = function(b, c) {
+  var r = "";
+  if (b != tba_lastGaspB) { tba_lastGaspB = b; tba_lastGaspSaid = []; }
+  if (b != null && c != null && c.isDummy != true && b.selectedCharacter == c && tba_teamOf(b, c) == 2 && tba_enHoldsClass(c, "timegame.traits.LastGasp")) {
+    var hp = Reflect.field(c, "hp");
+    if (((hp != null && hp <= 0) || c.isDowned == true) && tba_lastGaspSaid.indexOf(c) < 0) { tba_lastGaspSaid.push(c); r = tba_name(c) + "'s turn, " + tba_mechGet("Last Gasp", "say", "Last Gasp"); }
   }
   r;
-});
-tba_mechAdd("Detonate", {fallTrigger: false});      // the Sapper Drone's own blast: it kills itself after the record (read, Detonate's text), not as it falls
-for (nq in ["Champion Nexus", "Soul Nexus"]) tba_mechAdd(nq, {allyDeathBanner: true});
+};
+// (review fix, 2026-12-10) the class the Zombie's Crawl makes, from the trait's field (_zombie_type, "Crawler" in the
+// enemy census: timegame.characters.enemy.Crawler), so only that unit's join is the revive; another join on the side in
+// that turn keeps its line
+tba_enCrawlType = function(zc) {
+  var r = "Crawler";
+  if (zc != null && Reflect.field(zc, "allSkills") != null) for (s in zc.allSkills()) if (s != null && tba_cn(s) == "timegame.traits.enemy.Crawl") { var zt = Reflect.field(s, "_zombie_type"); if (zt != null && Std.string(zt) != "" && Std.string(zt) != "null") r = Std.string(zt); }
+  r;
+};
 tba_mechAdd("Well of Souls", {allyDeathCause: true});
-tba_mechOn("record", function(point, ctx, line) {
-  var r = line; var c = ctx.who; var b = Reg.getBattleState(); var now = FlxG.game.ticks;
-  if (c != null && b != null && c.isDummy != true) {
-    if (ctx.kind == "downed") { tba_enDowned.push(c); if (tba_enDowned.length > 30) tba_enDowned.shift(); }
-    if (ctx.kind == "dies") {
-      tba_enDeaths.push([c, tba_teamOf(b, c), now]); if (tba_enDeaths.length > 12) tba_enDeaths.shift();
-      // Well of Souls: a downed fighter (said downed earlier, no hit just before) whose living ally holds it
-      var pre = tba_name(c) + " dies";
-      if (StringTools.startsWith(r, pre) && (tba_enDowned.indexOf(c) >= 0 || c.isDowned == true) && tba_hitRing.indexOf(c) < 0) {
-        var cw = "";
-        for (f in tba_fighters(b)) if (cw == "" && f != c && f.isDead != true && tba_teamOf(b, f) == tba_teamOf(b, c) && Reflect.field(f, "allSkills") != null) for (s in f.allSkills()) if (cw == "" && s != null && tba_mf(tba_mechOfSkill(s), "allyDeathCause") == true) cw = tba_mechCause(tba_mechOfSkill(s), Std.string(s.get_name()));
-        if (cw != "" && r.indexOf(", " + cw) < 0) r = pre + ", " + cw;
-      }
-    }
-    // S52: Atomize, the skill just announced aimed at this fighter, names its removal
-    if ((ctx.kind == "leaves" || ctx.kind == "dies") && tba_lastSkill != null && tba_cn(tba_lastSkill) != "String" && tba_lastTarget == c && now - tba_lastSkillAt < 4000) {
-      var me = tba_mechOfSkill(tba_lastSkill);
-      if (tba_mf(me, "removes") == true) { var rc = tba_mechCause(me, Std.string(tba_lastSkill.get_name())); if (r.indexOf(", " + rc) < 0) r += ", " + rc; }
-    }
-  }
-  r;
-});
-tba_mechOn("banner", function(point, ctx, line) {
-  var r = line; var bt = Std.string(ctx.text); var b = Reg.getBattleState();
-  if (b != null && r == bt) {
-    var owner = null; var on = "";
-    for (f in tba_fighters(b)) if (owner == null && f.isDead != true && Reflect.field(f, "allSkills") != null) for (s in f.allSkills()) if (owner == null && s != null && tba_mf(tba_mechOfSkill(s), "allyDeathBanner") == true && (Std.string(s.get_name()) == bt || Std.string(s.get_shortName()) == bt)) { owner = f; on = Std.string(s.get_name()); }
-    if (owner != null) {
-      r = tba_name(owner) + ": " + tba_mechSay(tba_mech(on), on);
-      var dead = null; for (dd in tba_enDeaths) if (dd[1] == tba_teamOf(b, owner) && dd[0] != owner && FlxG.game.ticks - dd[2] < 4000) dead = dd[0];
-      if (dead != null) r += ", " + tba_mechGet("from the death of", "say", "from") + " " + tba_name(dead) + "'s death";
-    }
-  }
-  r;
-});
 
 // =====================================================================================================
 // S59, WHAT AN ENEMY HOLDS WHEN THE BATTLE OPENS. Seen live (census): with no pre-battle speech the opening effects
@@ -358,23 +236,9 @@ tba_mechAdd("Mech Shield", {reflects: true, trigger: "Mech Shield", triggerFor: 
 // Character.summon, or the place six on, on either side). Added: the arrival names the owner and, for a timed
 // summon, its turns (S38's count): "enemy Cana joins the battle, with Ranger." "Nurse joins the battle, with Doctor,
 // 5 turns left." Only for the enemy side; the party's own summons are the player's doing and are said as before.
-tba_mechOn("record", function(point, ctx, line) {
-  var r = line; var c = ctx.who; var b = Reg.getBattleState();
-  if (ctx.kind == "joins" && r != "" && c != null && b != null && c.isSummoned == true && tba_teamOf(b, c) == 2) {
-    var sm = Reflect.field(c, "summoner");
-    if (sm != null && sm != c && sm.isDummy != true && Reflect.field(sm, "battleEffects") != null) r += ", " + tba_mechGet("joins with", "say", "with") + " " + tba_name(sm);
-    var left = tba_summonTurns(c, tba_cn(c).indexOf("Drone") >= 0); if (left != "") r += ", " + left;
-  }
-  r;
-});
 
 // =====================================================================================================
 // the per-look rules of this file
-tba_mechOn("frame", function(point, ctx, line) {
-  var out = ctx.out; var b = ctx.battle;
-  if (b.postBattle != true) { tba_enRewordResist(out, b); tba_enConfNote(b); }
-  tba_enOpenCheck(out, b);
-  "";
-});
+tba_mechOn("frame", function(point, ctx, line) { tba_enOpenCheck(ctx.out, ctx.battle); ""; });
 
 "tba ok"

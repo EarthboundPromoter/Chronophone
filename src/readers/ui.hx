@@ -155,12 +155,32 @@ tba_cardText = function(card) {
   }
   var r = [names, stats]; r;
 };
+// THE LEADER TAG (polish review 2026-12-10, item 24; owner: "Yes" to "can't lead"). The tag is a picture, and two
+// pictures share its place: PartyMenuGroup.new L184 to L196 makes it "no_leader.png" when the card's noLeader is set
+// (PartySelectState.addSelectedCharacter L474: a mission that lets anyone lead, and a class that cannot), else
+// "leader.png"; updateLeader L233 to L238 shows it when the hero is the leader or noLeader is set. The readers tested
+// only that it was shown, so a hero who cannot lead was said "leader" (2026-12-08 202251 seq 17802 Claire, 17814 Javed,
+// arrows only between). One test for every card line (tba_cardLine, panels.hx tba_cardMarks): the picture drawn,
+// "leader" only for leader.png, "can't lead" for no_leader.png ("Javed, Immortal, can't lead."); a picture whose name
+// cannot be read goes by the card's noLeader. "" when the tag is not shown.
+tba_leaderWord = function(card, tag) {
+  var r = "";
+  if (tag != null && Reflect.field(tag, "exists") == true && Reflect.field(tag, "visible") == true) {
+    var fr = tba_frameOf(tag); if (fr == null || Std.string(fr) == "") fr = tba_uiFrame(tag);
+    var f = fr == null ? "" : Std.string(fr).toLowerCase();
+    if (f.indexOf("no_leader") >= 0) r = "can't lead";
+    else if (f.indexOf("leader") >= 0) r = "leader";
+    else r = Reflect.field(card, "noLeader") == true ? "can't lead" : "leader";
+  }
+  r;
+};
+tba_cardLeader = function(card) { tba_leaderWord(card, Reflect.field(card, "leaderLabel")); };
 // [the parts of the card's line, where the stats begin in them (Formation's column goes there)]
 tba_cardLine = function(card) {
   var tx = tba_cardText(card); var parts = [];
   for (nm in tx[0]) { parts.push("label"); parts.push(nm); parts.push(""); }
-  var ll = Reflect.field(card, "leaderLabel");
-  if (ll != null && ll.exists == true && ll.visible == true) { parts.push("state"); parts.push("leader"); parts.push(""); }
+  var lw = tba_cardLeader(card);
+  if (lw != "") { parts.push("state"); parts.push(lw); parts.push(""); }
   var sp = Reflect.field(card, "skillPointIcon");
   if (tba_spBadgeOn(sp)) { parts.push("state"); parts.push(tba_spWords(sp, false)); parts.push(""); }
   var at = parts.length;
@@ -169,17 +189,6 @@ tba_cardLine = function(card) {
 };
 // the card's line as one text (the panel review's card lines): "Claire, Genius, leader, 2 skill points, HP 727/727, ..."
 tba_cardLineText = function(card) { var ps = tba_cardLine(card)[0]; var ws = []; var k = 0; while (k + 2 < ps.length) { ws.push(Std.string(ps[k + 1])); k += 3; } ws.join(", "); };
-// FRONT AND BACK (owner, 2026-12-06, promised to a player): the formation's two columns are the front (places 1 to 3,
-// drawn on the left of the party menu) and the back (places 4 to 6, on the right): PartyMenuGroup.setDefaultPosition
-// L338 to L353 puts a place below 3 in the left column and the rest in the right one, top to bottom, the same places
-// the battle's place words call front and back. Said always, whatever place_words says (that setting is the battle's,
-// owner ruling 3), in two places only: the party menu's Formation step (here) and the map's 1 to 6 (map.hx
-// tba_faceWords). A hero's column from its place in the party; "" for a hero with no place there (a reserve hero).
-tba_frontBack = function(ch) {
-  var p = ch == null ? null : Reflect.field(ch, "partyPosition"); var mem = Reg.party == null ? null : Reflect.field(Reg.party, "members");
-  var r = (p == null || p < 0 || p > 5 || mem == null || mem.indexOf(ch) < 0) ? "" : (p < 3 ? "front" : "back");
-  r;
-};
 // the party menu's Formation step (_selectedMenuOption "formation": set when Formation is chosen, PartyMenuState
 // .update L316, cleared by _resetInterface L380 to L384), both "Select the hero you want to reposition." and "Select the
 // hero's new position.": a hero card says its column after the hero's name and class ("Wensho, Monk, front, HP ...,
@@ -229,12 +238,26 @@ tba_screens.set("PartyMenuState", function(st) {
 // reads a card), or "Moved to the reserve." for the reserve row. Said once, in place of the card the selection is on,
 // which is then taken as said, with the help line the game put back as seen, so the next move reads as any move does.
 // Put back where he was (Enter on himself, or Escape): nothing of its own; the game's own lines as before.
-tba_fmSt = null; tba_fmPick = null; tba_fmCards = []; tba_fmFaces = [];
+tba_fmSt = null; tba_fmPick = null; tba_fmCards = []; 
 tba_fmHeroes = function(m) {      // the heroes of an IntMap of cards or faces, by index (null for an empty place or a placeholder)
   var r = []; var n = 0;
   if (m != null) for (k in m.keys()) if (k + 1 > n) n = k + 1;
   for (k2 in 0...n) { var x = m.get(k2); var h = x == null ? null : Reflect.field(x, "character"); r.push(h == null || h.isDummy == true ? null : h); }
   r;
+};
+// (polish review 2026-12-10, item 28) a swap says where the two heroes now stand, each as a move says its place: "Swapped
+// with Zane. Seth front, 2 of 6; Zane back, 6 of 6." (2026-12-08 225309 seq 118: "Swapped with Zane." alone, and he then
+// walked the cards to learn the places). A hero now in the reserve row is "in the reserve".
+tba_fmPlace = function(h, cards, faces) {
+  var i = cards.indexOf(h); var r = "";
+  if (i >= 0) r = (i < 3 ? "front" : "back") + ", " + (i + 1) + " of " + cards.length;
+  else if (faces.indexOf(h) >= 0) r = "in the reserve";
+  r;
+};
+tba_fmSwapped = function(pc, o, cards, faces) {
+  var a = tba_fmPlace(pc, cards, faces); var b = tba_fmPlace(o, cards, faces); var t = "Swapped with " + Std.string(o.name) + ".";
+  if (a != "" && b != "") t += " " + Std.string(pc.name) + " " + a + "; " + Std.string(o.name) + " " + b + ".";
+  t;
 };
 tba_fmEvent = function(out, st) {
   var got = false;
@@ -245,7 +268,7 @@ tba_fmEvent = function(out, st) {
     if (ri != null && tba_fmPick == null) {
       var h = src == 1 ? (ri < faces.length ? faces[ri] : null) : (ri < cards.length ? cards[ri] : null);
       if (h != null) {
-        tba_fmPick = h; tba_fmCards = cards; tba_fmFaces = faces;
+        tba_fmPick = h; tba_fmCards = cards;
         var rec = ["I", "focus", "word", Std.string(h.name) + " selected.", ""]; out.push(rec); got = true;
       }
     } else if (ri == null && tba_fmPick != null) {
@@ -255,12 +278,12 @@ tba_fmEvent = function(out, st) {
       // onto a place (from another place or from the reserve): whoever stood on that place when he was taken
       if (now >= 0 && now != was) {
         var o = now < tba_fmCards.length ? tba_fmCards[now] : null;
-        t = (o != null && o != pc) ? "Swapped with " + Std.string(o.name) + "." : "Moved to " + (now < 3 ? "front" : "back") + ", " + (now + 1) + " of " + cards.length + ".";
+        t = (o != null && o != pc) ? tba_fmSwapped(pc, o, cards, faces) : "Moved to " + (now < 3 ? "front" : "back") + ", " + (now + 1) + " of " + cards.length + ".";
       }
       // from a place into the reserve row: whoever now stands on the place he left (the reserve's order may change)
       else if (now < 0 && nowR >= 0 && was >= 0) {
         var o2 = was < cards.length ? cards[was] : null;
-        t = (o2 != null && o2 != pc) ? "Swapped with " + Std.string(o2.name) + "." : "Moved to the reserve.";
+        t = (o2 != null && o2 != pc) ? tba_fmSwapped(pc, o2, cards, faces) : "Moved to the reserve.";
       }
       if (t != "") {
         var rec2 = ["I", "focus", "word", t, ""]; out.push(rec2); got = true;
@@ -306,9 +329,36 @@ tba_uiAllPointed = function(st, host) {
   }
   names;
 };
+// (2026-12-11, item 81's ride finding, 2026-12-08 225309 seq 6731) The pointed card is a party menu hero card, so it is
+// said as item 51 rules for every screen that draws these cards (THE PARTY CARD'S LINE above): "Wensho, Monk, HP
+// 753/753, MP 293/293, XP MAX, stamina 85%", then the item's count this screen draws beside it ("Stimulant Pod x1",
+// ItemsMenuState._onitemOK L257: the item's short name and Party.itemCount). It had been read in drawn order, "HP,
+// 753/753, ..., MAX, XP, Stamina 85%".
+tba_imCard = function(st, d) {
+  var r = d;
+  if (d != null && d[0] != null && d.length < 7) {
+    var card = tba_cardOf(d[0]);
+    if (card == null) { var q = [d[0]]; var k = 0; while (card == null && k < q.length && k < 60) { var x = q[k]; if (tba_cn(x) == "timegame.ui.PartyMenuGroup" && Reflect.field(x, "character") != null) card = x; else for (y in tba_kids(x)) q.push(y); k++; } }
+    if (card != null) {
+      var it = Reflect.field(st, "selectedItem"); var sn = "";
+      if (it != null) { try { sn = Std.string(it.get_shortName()); } catch (e:Dynamic) { sn = ""; } }
+      var cnt = ""; var inCard = tba_gather(card, [], 0); var extra = [];
+      for (l in tba_gather(d[0], [], 0)) {
+        var t = tba_trim(tba_lt(l));
+        if (sn != "" && sn != "null" && cnt == "" && StringTools.startsWith(t, sn + " x")) { cnt = t; extra.push(l); }
+        else if (inCard.indexOf(l) < 0) extra.push(l);
+      }
+      var ps = tba_cardLine(card)[0]; var parts = []; var j = 0;
+      while (j + 2 < ps.length) { if (!(cnt != "" && tba_trim(Std.string(ps[j + 1])) == cnt)) { parts.push(ps[j]); parts.push(ps[j + 1]); parts.push(ps[j + 2]); } j += 3; }
+      for (l2 in extra) { parts.push("text"); parts.push(tba_lt(l2)); parts.push(tba_li(l2)); }
+      r = [d[0], d[1], d[2], d[3], d[4], null, parts, null, parts.join("|") + "|" + d[2] + "|" + d[3]];
+    }
+  }
+  r;
+};
 tba_screens.set("ItemsMenuState", function(st) {
   var host = Reflect.field(st, "parent_state"); var p1 = Reflect.field(st, "_pointer"); var r = null;
-  if (host != null && p1 != null && p1.exists && p1.visible && p1.pointingAt != null) r = tba_uiEmpty(tba_pointedIn(st, host));
+  if (host != null && p1 != null && p1.exists && p1.visible && p1.pointingAt != null) r = tba_imCard(st, tba_uiEmpty(tba_pointedIn(st, host)));
   else if (host != null) {
     var names = tba_uiAllPointed(st, host);
     if (names.length > 0) { var parts = ["label", "all", "", "text", names.join(", "), ""]; r = [st, [], -1, 0, null, null, parts]; }
@@ -621,7 +671,8 @@ tba_screens.set("BestiaryState", tba_entryText); tba_screens.set("GlossaryState"
 // CelestialCall at the mission's start, which tba_gsGives records, read from that code; the pack picker's pack (a pack
 // whose items are ["modifiers.Meteor"], ItemSelectState) reaches it the same way. Skills and items are made with
 // Type.createInstance as the game's own vendor makes them, attached to nothing, once per class (kept by class name). A
-// relic is left as it is (the game already says its skills where it shows them).
+// relic was left as it is (the game says its skills at its vendors); from 2026-12-10 (polish review, item 27) a relic's skills
+// are said as an item's are wherever the game does not say them (a battle's reward list, the equipped list).
 tba_ItemCls = Type.resolveClass("timegame.Item"); tba_GranterCls = Type.resolveClass("timegame.items.templates.SkillGranter");
 tba_gsGives = new haxe.ds.StringMap(); tba_gsGives.set("timegame.items.modifiers.Meteor", "timegame.items.CelestialCall");
 tba_gsSkillWords = new haxe.ds.StringMap(); tba_gsClassWords = new haxe.ds.StringMap();
@@ -666,19 +717,63 @@ tba_gsWords = function(o) {
   // (only an object is looked into: a menu's data may also be a number or a word)
   var tk = d == null ? "" : Std.string(Type.typeof(d)); var obj = tk == "TObject" || (StringTools.startsWith(tk, "TClass") && tk != "TClass(String)" && tk != "TClass(Array)");
   if (obj && tba_ItemCls != null && Std.is(d, tba_ItemCls)) {
-    if (Reflect.field(d, "isGem") != true) { ws = tba_gsOf(d); if (ws.length == 0 && tba_gsGives.get(tba_cn(d)) != null) ws = tba_gsClass(tba_cn(d)); }
+    // (polish review 2026-12-10, item 27) a relic too: the game says a relic's skills only at its vendors (in its own
+    // text, which tba_gsSaid finds, so they are not said twice), not on the reward lists or the equipped list
+    ws = tba_gsOf(d); if (ws.length == 0 && tba_gsGives.get(tba_cn(d)) != null) ws = tba_gsClass(tba_cn(d));
   }
   else if (obj && !Std.is(d, tba_UIElement) && Reflect.field(d, "items") != null && Std.string(Type.typeof(Reflect.field(d, "items"))) == "TClass(Array)") {
     for (nm in Reflect.field(d, "items")) if (nm != null) for (w in tba_gsClass("timegame.items." + Std.string(nm))) if (ws.indexOf(w) < 0) ws.push(w);
   }
   ws.length == 0 ? "" : "(" + ws.join("; ") + ")";
 };
-// the items menu's own box of granted skills (ItemsMenuState._skillDialog) when it is shown, else the words made above
+// the items menu's own box of granted skills (ItemsMenuState._skillDialog) when it is shown, else the words made above.
+// (polish review 2026-12-10, item 21, as item 41) The box's words are taken as drawn, blanks and all, with the pictures
+// inside them (the damage types: "Deals 1.5x Focus Physical and 1.25x Focus Fire damage", where the brackets had said
+// "Focus and 1.25x Focus damage"), their places moved one on for the opening bracket. [text, icons]; the mod's own
+// words have no pictures.
 tba_gsIsBox = function(c) { var fs = Reg.getBottomLevelState(); fs != null && c != null && tba_cn(fs) == "ItemsMenuState" && Reflect.field(fs, "_skillDialog") == c; };
 tba_gsBracket = function(st, o) {
-  var box = (st != null && tba_cn(st) == "ItemsMenuState") ? Reflect.field(st, "_skillDialog") : null; var r = "";
-  if (box != null && tba_shown(box) && tba_has(Reflect.field(box, "dialogText"))) r = "(" + tba_trim(tba_lt(box.dialogText)) + ")";
-  else r = tba_gsWords(o);
+  var r = null;
+  if (tba_gsOwnBox(st)) { var dt = Reflect.field(st, "_skillDialog").dialogText; r = ["(" + tba_lt(dt) + ")", tba_icShift(tba_li(dt), 1)]; }
+  else r = [tba_gsWords(o), ""];
+  r;
+};
+// AN ITEM USED UP ON THE ITEMS MENU (polish review 2026-12-10, item 22). When the last of an item is used, the game gives
+// the list the focus back first (ItemsMenuState.update L379 to L384), and that highlights the old list's option at the
+// same place, writing its description and building its granted skill box; only then does updateItemList put a new
+// list in place at the first item, with no highlight. So the next item sat beside the used-up item's words until the
+// next move ("Medical Drone, unavailable, (x1). Target gains Meteor Strike skill ...", 2026-12-08 202251 seq 6344), on
+// the game's own screen too. Each look notes the list and its selected item; when the list is a new object and the
+// selected item is another than at the last look, each of the description box's and the skill box's words that is
+// still what the last look saw (the game drew nothing new for the new item) is marked stale for that option, and is left
+// out of its line (tba_helpBoxes, tba_gsOwnBox) until the game draws it again (a move, which changes it). No timer: the
+// marks are compared at each look.
+tba_imList = null; tba_imItem = null; tba_imStaleO = null; tba_imStaleH = null; tba_imStaleB = null; tba_imHelpL = null; tba_imBoxL = null;
+tba_imSel = function(st) {
+  var mc = Reflect.field(st, "_menuChrome"); var ol = mc == null ? null : mc.optionList; var r = null;
+  if (ol != null && ol.length > 0) { var i = mc.selectedOption; if (i == null || i < 0) i = 0; if (i >= ol.length) i = ol.length - 1; r = ol[i]; }
+  r;
+};
+tba_imLook = function(st) {
+  if (st != null && tba_cn(st) == "ItemsMenuState") {
+    var mc = Reflect.field(st, "_menuChrome"); var ol = mc == null ? null : mc.optionList;
+    var o = tba_imSel(st); var it = o == null ? null : Reflect.field(o, "data");
+    var sd = Reflect.field(st, "_skillDialog");
+    var hNow = tba_lt(Reflect.field(st, "_helpText")); var bNow = sd != null && tba_shown(sd) ? tba_lt(Reflect.field(sd, "dialogText")) : "";
+    if (ol != null && tba_imList != null && ol != tba_imList && o != null && it != tba_imItem) {
+      tba_imStaleO = o; tba_imStaleH = hNow == tba_imHelpL ? hNow : null; tba_imStaleB = bNow != "" && bNow == tba_imBoxL ? bNow : null;
+    }
+    tba_imList = ol; tba_imItem = it; tba_imHelpL = hNow; tba_imBoxL = bNow;
+  } else { tba_imList = null; tba_imItem = null; tba_imStaleO = null; tba_imHelpL = null; tba_imBoxL = null; }
+  0;
+};
+// the description box (which) 0, or the skill box 1, still holds the words marked stale for the selected option
+tba_imStale = function(st, which) {
+  var r = false;
+  if (st != null && tba_imStaleO != null && tba_cn(st) == "ItemsMenuState" && tba_imSel(st) == tba_imStaleO) {
+    if (which == 0) r = tba_imStaleH != null && tba_lt(Reflect.field(st, "_helpText")) == tba_imStaleH;
+    else { var sd = Reflect.field(st, "_skillDialog"); r = tba_imStaleB != null && sd != null && tba_lt(Reflect.field(sd, "dialogText")) == tba_imStaleB; }
+  }
   r;
 };
 // already said: some part holds the first skill's "Name:" (a relic at the vendor, the items menu's box in the review)
@@ -692,10 +787,11 @@ tba_gsSaid = function(arr, w) {
 // menu's _skillDialog, the brackets are its words and are said whatever panel_auto says, as the box was before batch 2
 // (read as dialogue, ahead of the item, at every setting): with panel_auto 0 it had gone silent. The brackets the mod
 // adds where the game draws no box (vendors, gain boxes, the battle's item list, the pack picker) stay a panel part.
-tba_gsOwnBox = function(st) { var box = (st != null && tba_cn(st) == "ItemsMenuState") ? Reflect.field(st, "_skillDialog") : null; box != null && tba_shown(box) && tba_has(Reflect.field(box, "dialogText")); };
+// (item 22) A box still holding a used-up item's skill is not the selected item's: the words made from the item stand in.
+tba_gsOwnBox = function(st) { var box = (st != null && tba_cn(st) == "ItemsMenuState") ? Reflect.field(st, "_skillDialog") : null; box != null && tba_shown(box) && tba_has(Reflect.field(box, "dialogText")) && !tba_imStale(st, 1); };
 tba_gsPart = function(rec, st, o) {
-  var w = tba_gsBracket(st, o);
-  if (w != "" && !tba_gsSaid(rec, w)) { rec.push(tba_gsOwnBox(st) ? "text" : "panel"); rec.push(w); rec.push(""); }
+  var wb = tba_gsBracket(st, o); var w = wb[0];
+  if (w != "" && !tba_gsSaid(rec, w)) { rec.push(tba_gsOwnBox(st) ? "text" : "panel"); rec.push(w); rec.push(wb[1]); }
   0;
 };
 // the panel review: a vendor's or gain box's description box carries the brackets after its text (panels.hx
@@ -713,8 +809,8 @@ tba_gsPanel = function(st, lines) {
   var c = st == null ? null : tba_focusedChrome(st);
   if (lines != null && c != null && c.optionList != null && c.optionList.length > 0) {
     var i = c.selectedOption; if (i < 0) i = 0; if (i >= c.optionList.length) i = c.optionList.length - 1;
-    var w = tba_gsBracket(st, c.optionList[i]);
-    if (w != "") { var all = []; for (ln in lines) for (x in ln) all.push(x); if (!tba_gsSaid(all, w)) { var nl = ["text", w, ""]; lines.push(nl); } }
+    var wb = tba_gsBracket(st, c.optionList[i]); var w = wb[0];
+    if (w != "") { var all = []; for (ln in lines) for (x in ln) all.push(x); if (!tba_gsSaid(all, w)) { var nl = ["text", w, wb[1]]; lines.push(nl); } }
   }
   0;
 };
@@ -742,6 +838,103 @@ tba_spArrival = function(st) {
   // Skills screen said the whole map line again, without its section ("Mission map, 21 columns, 2 sections. 20
   // Particles, 0 Encyclopedias. Party is here, 0 4, fork, 2 ways")
   var r = ["skills arrival|" + tba_spArrN, parts, "skills"]; r;
+};
+
+// ---- DISTORTION CHOICES, NAME FIRST (polish review 2026-12-10, item 33; owner: "Name first on distortion is good."). The
+// choice after a battle (DistortionChoiceState) draws each distortion's rarity picture before its name, so the general
+// reader said "rarity 4, Beast Slayer. Affects: All Allies. ..." (2026-12-08 202251 seq 6137). The pictures before the
+// first label now follow it, as the distortion event's box already says it ("Resolute", then "rarity 4"): "Beast
+// Slayer, rarity 4. Affects: All Allies. ...". The words, the pictures and the key are the general reader's.
+tba_screens.set("DistortionChoiceState", function(st) {
+  var d = tba_pointed(st); var r = d;
+  if (d != null && d[0] != null && d.length < 7) {
+    var parts = []; var key = tba_boxParts(parts, d[0]);
+    var pre = []; var k = 0; var out = [];
+    while (k + 2 < parts.length && parts[k] == "icon") { pre.push(parts[k]); pre.push(parts[k + 1]); pre.push(parts[k + 2]); k += 3; }
+    if (pre.length > 0 && k + 2 < parts.length && parts[k] == "label") { out.push(parts[k]); out.push(parts[k + 1]); out.push(parts[k + 2]); k += 3; }
+    for (x in pre) out.push(x);
+    while (k < parts.length) { out.push(parts[k]); k++; }
+    r = [d[0], d[1], d[2], d[3], d[4], null, out, null, key + d[2] + "|" + d[3]];
+  }
+  r;
+});
+
+// ---- THE HERO ON SKILLS, RELICS AND QUESTS (polish review 2026-12-10, item 26; owner: "Yes"). Page Down and Page Up (the
+// game's pageRight and pageLeft: main-row equals and minus, Page Down and Page Up, the shoulders) save the screen, close
+// it and open a new one of the same class for the next or previous hero (SkillsMenuState.update L440 to L533,
+// GemsMenuState L1203 to L1249, QuestState L414 to L489), and the readers took that as an ordinary arrival with no hero
+// named. Each of the three now has a context line (core.hx tba_contextParts): the hero's name and class, said on
+// arriving and after every page, first, as the status sheet says its hero. Skills and Relics read their hero box's first
+// label, "Claire - Genius", as "Claire, Genius"; Quests draws no hero box, so its line is made from the screen's stored
+// hero (QuestState.character), the name and the class as All Heroes shows it (sync.hx tba_spClass).
+tba_heroBoxContext = function(st) {
+  var sc = Reflect.field(st, "_statusChrome"); var r = "";
+  // (the first label that is not the skill point badge's count: the badge is added after the box's labels, but is passed over in any case)
+  if (sc != null && sc.exists == true && sc.alive != false) for (l in tba_gather(sc, [], 0)) if (r == "" && !tba_underClass(l, "timegame.ui.SkillPointIcon")) r = StringTools.replace(tba_trim(tba_lt(l)), " - ", ", ");
+  r;
+};
+tba_stateContext.set("SkillsMenuState", tba_heroBoxContext);
+tba_stateContext.set("GemsMenuState", tba_heroBoxContext);
+tba_stateContext.set("QuestState", function(st) {
+  var c = Reflect.field(st, "character"); var r = "";
+  if (c != null && c.isDummy != true) { var nm = tba_trim(Std.string(c.name)); var cl = tba_trim(tba_spClass(c)); r = nm == "" || nm == "null" ? "" : nm + (cl == "" || cl == "null" ? "" : ", " + cl); }
+  r;
+});
+
+// ---- A MISSION VENDOR'S PURCHASE (polish review 2026-12-10, item 31). Purchase in the vendor's confirm box
+// (VendorDialog._onConfirmOK L292 to L323) takes the particles (Party.adjustSupplies, the counter updated at once,
+// SupplyChrome.updateSuppliesFromParty), adds the item, rebuilds the list (fillItemList) and plays its sound: the readers
+// said only the list's new first row (2026-12-09 111142 seq 10998), nothing of what was
+// bought. Each look notes the vendor, whether its confirm box held the input, the item highlighted in its list (kept
+// highlighted while the confirm box is open, _onItemDialogOK L255 to L264) and the party's particles; when the confirm
+// box held the input at the last look and the particles are now fewer, the item was bought in this frame: "Bought
+// Syrette. 135 Particles left.", before the list's row. A restock is confirmed in a box of its own
+// (refreshConfirmDialog) and is not a purchase. No timer: the looks are compared.
+// (2026-12-10, owner decision on the merged polish) The town vendor too. CityVendorDialog is a VendorDialog (its new,
+// VendorState.hx L48, builds the base dialog): the same confirm box and item list. Its purchase (_onConfirmOK L183 to
+// L223) takes the town's particles, not a party's (Unlocks.adjustSupplies L192, the counter updated at once,
+// SupplyChrome.updateSupplies L193, which reads Unlocks.getSupplies), so its look notes Unlocks.getSupplies(). Its
+// restock is confirmed in a separate box (_onRefreshOK L74 to L82, _onRefreshConfirmOK L93) and is not a purchase.
+// The same line: "Bought Lizard Scale. 598 Particles left."
+tba_vdV = null; tba_vdConf = false; tba_vdName = ""; tba_vdSup = null;
+tba_vdOf = function() {
+  var r = null;
+  for (c in Chrome.currentChromes) if (r == null && c != null && c.exists && c.alive) { var p = Reflect.field(c, "parent"); var pn = p == null ? "" : tba_cn(p); if (pn == "timegame.encounters.states.VendorDialog" || pn == "timegame.city.CityVendorDialog") r = p; }
+  r;
+};
+tba_vdBought = function(out, st) {
+  var v = tba_vdOf(); var got = false;
+  var pty = Reg.party; var town = v != null && tba_cn(v) == "timegame.city.CityVendorDialog";
+  var sup = town ? Unlocks.getSupplies() : (pty == null ? null : Reflect.field(pty, "supplies"));
+  if (v != null && v == tba_vdV && tba_vdConf && sup != null && tba_vdSup != null && sup < tba_vdSup) {
+    var rec = ["I", "focus", "word", tba_vdName == "" ? "Bought." : "Bought " + tba_vdName + ".", ""];
+    var pl = tba_counterText(false); if (pl != "") { rec.push("word"); rec.push(pl + " left"); rec.push(""); }
+    out.push(rec); got = true;
+  }
+  tba_vdV = v; tba_vdConf = false; tba_vdName = ""; tba_vdSup = sup;
+  if (v != null) {
+    var cd = Reflect.field(v, "confirmDialog"); tba_vdConf = cd != null && cd.exists == true && cd.hasInputFocus == true;
+    var il = Reflect.field(v, "itemDialog");
+    if (il != null && il.optionList != null && il.selectedOption != null && il.selectedOption >= 0 && il.selectedOption < il.optionList.length) tba_vdName = tba_trim(tba_lt(il.optionList[il.selectedOption]));
+  }
+  got;
+};
+
+// ---- THE TOWN VENDOR'S COUNT (polish review 2026-12-10, item 34). CityVendorDialog.addItem (L146 to L178) draws, after
+// an item's name, how many the player has in brackets: a relic's unbound copies (Unlocks.getUnboundGems), a bundle's
+// count (Unlocks.getBundleCount), a book's (SkillBooks.bookCount). It was said as drawn, "<relic>, [0], 60 Particles"
+// (2026-12-09 165446 seq 1062). Now in words: "0 unbound" for a relic (the option's item, isGem), "0 owned" for the
+// rest: "Lizard Scale, 1 unbound, 60 Particles". Any other line is returned as it is.
+tba_ownedText = function(c, o, t) {
+  var r = t; var p = c == null ? null : Reflect.field(c, "parent");
+  if (p != null && tba_cn(p) == "timegame.city.CityVendorDialog" && t != null) {
+    var tt = tba_trim(Std.string(t));
+    if (tt.length >= 3 && tt.charAt(0) == "[" && tt.charAt(tt.length - 1) == "]") {
+      var ns = tt.substr(1, tt.length - 2); var n = Std.parseInt(ns);
+      if (n != null && Std.string(n) == ns) { var d = o == null ? null : Reflect.field(o, "data"); r = ns + (d != null && Reflect.field(d, "isGem") == true ? " unbound" : " owned"); }
+    }
+  }
+  r;
 };
 
 "tba ok"

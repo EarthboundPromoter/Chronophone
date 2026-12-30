@@ -47,11 +47,27 @@
 //   minLevel     the entry applies only when the skill object's level is at least this (L2 and L3 wordings).
 //   shields      (S09) true: an effect that absorbs, blocks or cuts part of a hit; named, while held, on a hit the
 //                game marks reduced ("Leon takes 20, Holy Shield"). Only effects held count, not skills known.
+//                (Polish item 2: a hit the game's nullify record names its shield for takes the name from the record;
+//                this field is then the fallback only, where no record stands behind the hit.)
+//   blockLeft    (polish item 2) what a shield has left, said on the last line of a strike for it: "pool", the
+//                effect's data ("Blocks up to N damage.": "120 left"); "uses", Block's and Barricade's count of hits
+//                still to nullify ("2 uses left", "1 use left"); "maxUses", the skill's uses against its most (Junk
+//                Armor). Unset: nothing (one-shot, chance, reducers, Infinity Barrier).
 //   dispels      (S27) true: a skill that removes or takes effects; an effect loss said within three seconds of its
 //                announcement, in the same turn, names it: "Brute loses Howl, Shatter". A number: from that skill
 //                level up (not minLevel, which would also drop the entry's other fields below that level).
 //   dispelsOnly  (Q7-5) with dispels: the effect names it takes; other losses just after it are not named with it
 //                (Break Ice takes Frostbite only).
+//   turnDispel   (polish fix 1, 2026-12-10) with dispels: a passive that takes its holder's debuffs at its turn start,
+//                with no skill record (or an effect that does, Antibiotics). A debuff its holder loses then names it:
+//                "Brute loses Burn, Thick Skin." (battle.hx, A PASSIVE'S DISPEL AT ITS HOLDER'S TURN START).
+//   turnHeal     (polish follow-up, 2026-12-10) true, with turnDispel: the passive heals its holder at that moment too
+//                (Shed Skin, Life Support System, Regeneration, Fighting Spirit); the loss waits for that heal's line:
+//                "Seth heals 27, Shed Skin." "Seth loses Venom Spray, Shed Skin."
+//   endDispel    (polish, 2026-12-10) true, with dispels: what takes debuffs at a turn's end, with no skill record
+//                (battle.hx, A DISPEL AT A TURN'S END). With turnHeal it heals each unit just before (Healing Aria), and
+//                the heal read since the last skill record shows it; without, its holder's turn ends (MU-N8). The
+//                loss names it: "Claire loses Venom Spray, Healing Aria."
 //   takesControl (S21) true: what makes its holder play itself; named on its turn line ("Keekuko's turn,
 //                uncontrolled, Own Tempo").
 //   converts     (S14) true: a skill, trait or effect that turns damage its holder takes into another type; named as
@@ -63,6 +79,36 @@
 //                Bond, with Brute A", "Brute A gains Taunt, to Leon", "Paul gains Protect, from Leon"; seen live).
 //                "from" is said "to" on the record the giver holds, tied to the partner by its targetCharacter ("Leon
 //                gains Protect, to Harry", "Harry gains Support, to Leon"; 2026-12-02).
+//   moves        (polish, 2026-12-10) true: a link that moves damage between its two units (a share the game flags
+//                isRedirect), so a moved number may name it for its partner (S11, tba_numberExtra). A link that moves
+//                none (Taunt) is never named there: "Wensho takes 30 Dark, Taunt for Brute A." was heard for Dark Bond.
+//   (polish item 36, owner 2026-12-10: the links' two shapes; links.hx, BONDS) An entry with `link` is a bond: its
+//                records are said as one line per bond, its acting unit first, and its end as one line.
+//   bondVerb     for a link whose name is a plain English verb: its "-ing" words ("Leon protecting Lydia.", "Illia
+//                bargaining with Leon."; the end "Leon no longer protecting Lydia."). Without it the game's name is said
+//                "X's Effect on Y" ("Brute A's Dark Bond on Zane.", "Brute A's Dark Bond on Zane ends."). No verb is
+//                made from a name that is not one.
+//   bondBy       the words of a bondVerb link in the other unit's effect list ("protected by Leon"; default bondVerb)
+//   bondCause    words after the bond's line, its end and its list words (Squad Support: "Harry supporting Ishikawa and
+//                Seth, Squad Support.")
+//   bondData     true: a record that keeps its other unit in its data, not its targetCharacter (Sic 'em, a swallower's
+//                record)
+//   bondParty    true: a guard its acting unit puts on its side's list: "Javed's Bulwark on all allies."
+//   riderOf      the link a rider comes with (Trash Talker: Taunt): folded into that link's line with "with" when the
+//                rider's holder is the link's acting unit and it lands on exactly the link's units at the same moment
+//                ("Paul taunting Blue Blob and Red Blob, with Trash Talker."); otherwise a separate bond line
+//   riderLate    (polish fix 3, 2026-12-10) true, with riderOf: a rider that may come a look after its link (Racketeer's
+//                picture): the bond of the link's cast waits for it, at the latest to the action's end (links.hx, A
+//                RIDER THAT COMES LATE)
+//   bondFrom    a relic of the acting unit that gives the link by chance in another of its skills: named as the bond's
+//                cause then ("Leon taunting Invoker, Leon's Sword."); bondFromNot: the skills that give the link
+//                themselves, never its doing
+//   rider        (polish item 36, riders) true: a skill that rides another (Thrash's Venom Bite: "Primary target is
+//                also hit with Venom Bite"): a miss or a resist of it names it ("Seth misses Scorpion D, Venom Bite.",
+//                "Hvy Drone A: resisted, Venom Bite."), and a resisted one's floating word is not said after it
+//   resistTurn   (polish item 36, riders) the lowest level from which this effect or trait adds Resist at a turn's
+//                boundary: a Resist count rising outside an action names it when it is the unit's only such source
+//                ("Leon: Resist now 2, Haven's Fortify.")
 //   withCause    ("float:" and "word:" keys) true: the skill announced in the last four seconds of the same turn is
 //                added as the cause ("Blue Blob loses turn progress, Hack"). "other": that skill only when another
 //                fighter used it, else an effect the fighter carries with "interrupts" ("Brute B: Interrupted, Prank").
@@ -78,6 +124,14 @@
 //   departCause  (Q7-5) true: the same as deathCause for a departure ("leaves" line) of its holder (Fickle).
 //   fallCause    (Q7-5) the same as stackCause, for a fall in the count only ("Charlie: Heroism x2, an ally downed"),
 //                and for the loss of every stack ("Charlie loses Heroism x5, an ally downed").
+//   reacts       (2026-12-10, EVENT FIRST keyed to the cause, battle.hx) the events on its holder that a rise in this
+//                effect's count reacts to, so the count line waits for that event's line: a list of "hit" (a hit the
+//                holder takes), "miss" (a hit that misses the holder, a dodge), "hits" (a hit the holder makes: a
+//                reaction landing on the attacker), "own" (a hit or miss on the holder by a skill of the effect's name:
+//                its tick, a trap's attack), "heal" (a heal the holder gets). Unset: a change is said at once.
+//   reactsFall   the same for a fall in the count and for the loss of every stack, where it differs from reacts
+//                ([]: a fall is said at once, as one at the turn's end). A fall or loss that carries cause words
+//                (a dispel, fallCause) is said at once.
 //   recordAdd    (Q7-4) words added after a comma to every skill line of a fighter while it holds this effect
 //                ("Rex: Leadstorm, Overdrive"); recordFor: a list of the record skills it applies to.
 //   automatic    (Q7-5) true: a skill the game fires by itself in its holder's own turn without flagging it a
@@ -104,17 +158,19 @@
 //                Fortify).
 //   deathMark    (S29, Q7-8) true, or the giver's lowest level: an effect that makes its holder die at the downing
 //                instead of bleeding out; the death line names it ("Brute A dies, Sever Soul"; battle.hx tba_deathMark).
+//                (polish item 37: a picture-only mark, an icon of that name on the unit's row, counts too)
+//   reviveCause  (polish item 37) true: a skill or trait whose revive writes a record with no skill (Combust); named
+//                on a revive read in the same look as a downing on the other side ("Zane revived, Combust").
 //   (The fields below are read in enemies.hx and bosses.hx, drafts 5 and 6, merged in Q7-7.)
 //   swallows     (S52) true: an effect by which one fighter holds another out of play (Big Slam, Devour); the
 //                swallowed one's gain says "swallowed by <fighter>", its loss "released", its state and its untagged
 //                ticks name it.
+//   after        what the line of an effect's gain or loss says after its name (src\jwords.cpp effect): "countdown", a gain's
+//                turns left (the effect's `data`); "block", a gain's damage type, from its picture; "hp", a loss's HP and
+//                maximum; "watched", neither line said, a watcher's own line being the words
 //   removes      (S52) true: a skill that takes a fighter out of the battle (Atomize); the leave or death line of the
 //                fighter it was just aimed at names it.
-//   targetTrigger (S55) words said instead of "out of turn" for a record whose TARGET holds this skill, trait or
-//                effect (Coward: the ally in front made to Protect its holder). targetTriggerFor: the record skills.
 //   fallTrigger  (S58) false: this skill's record made by an enemy at 0 HP is not worded "as it falls" (Detonate).
-//   allyDeathBanner (S58) true: a trait whose banner shows on an ally's death; the banner names its holder and the
-//                death ("Champion: Champion Nexus, from Cryo Trt's death").
 //   allyDeathCause (S58) true: a living fighter holding this is the cause of a downed ally's death with no hit
 //                ("Zombie dies, Well of Souls").
 //   joinCause    (S49) true or words: an arrival on its holder's side is its doing, unless another fighter of that
@@ -170,21 +226,30 @@ tba_mechTriggers = 0;                     // how many entries carry "trigger" (t
 
 // an entry for a key that has one already is merged into it, field by field (Q7-3): the shared entries here and a
 // hero's file may both speak of "Shake Off" or "Protect" without either losing its fields
+// (perf/look-checks-native step 4; dev\PLAN_stage6.md section 20) WRITTEN AT LOAD ONLY: every call of tba_mechAdd and every
+// write of tba_mechT is a statement of a reader file at its load, never inside a function, and no entry's field is changed
+// in place (e.swallows = ..., Reflect.setField on an entry) anywhere but here. The look family takes data from the table at
+// each switch, after every reader load (look_native.hx tba_lkSwNames: the swallowing names, which src\jsync.cpp sw_quiet
+// relies on; (step 6) tba_lkReplTables: the class keys and the replacing entries with their minLevel, repl_quiet's), so a
+// write at another time would leave it stale. dev\journal_test\look_test.py checks the rule (the calls and the table's
+// writes by name; not a write through another name for the table or an entry, of which there is none)
 tba_mechAdd = function(key, e) {
   var old = tba_mechT.get(key);
   if (old == null) { tba_mechT.set(key, e); if (Reflect.field(e, "trigger") != null) tba_mechTriggers++; }
   else { if (Reflect.field(old, "trigger") == null && Reflect.field(e, "trigger") != null) tba_mechTriggers++; for (f in Reflect.fields(e)) Reflect.setField(old, f, Reflect.field(e, f)); }
   0;
 };
-tba_mechHandler = function(name, f) { tba_mechFns.set(name, f); 0; };
 tba_mechOn = function(point, f) { var l = tba_mechAll.get(point); if (l == null) { l = []; tba_mechAll.set(point, l); } l.push(f); 0; };
 
 // the entry for a key, or null; one field of an entry (null when there is no entry or no such field)
+// (perf stage 6, tba_jr: tba_mech and tba_mf are copied in the dll, src\jreads.cpp Reads::sk_says and Reads::sk_left, over the table handed over, their text pinned in src\jreads_pins.h; a change here changes both in one commit, else the copy is off; the dev build and the ride build, not a release)
 tba_mech = function(key) { key == null ? null : tba_mechT.get(Std.string(key)); };
 tba_mf = function(e, field) { e == null ? null : Reflect.field(e, field); };
 // a field of a key's entry, or the given default
+// (perf stage 6, tba_jr: tba_mechGet is copied in the dll, src\jreads.cpp Reads::sk_left, its text pinned in src\jreads_pins.h; a change here changes both in one commit, else the copy is off; the dev build and the ride build, not a release)
 tba_mechGet = function(key, field, dflt) { var v = tba_mf(tba_mech(key), field); v == null ? dflt : v; };
 // the entry for a skill object: by its class first ("class:FireTeam"), then by its display name; none below its minLevel
+// (perf stage 6, tba_jr: tba_mechOfSkill is copied in the dll, src\jreads.cpp Reads::sk_says, its text pinned in src\jreads_pins.h; a change here changes both in one commit, else the copy is off; the dev build and the ride build, not a release)
 tba_mechOfSkill = function(sk) {
   var e = null;
   if (sk != null && tba_cn(sk) != "String") {
@@ -195,8 +260,10 @@ tba_mechOfSkill = function(sk) {
   e;
 };
 // the words for a name: the entry's say, or the name itself
+// (perf stage 6, tba_jr: tba_mechSay is copied in the dll, src\jreads.cpp Reads::sk_says, its text pinned in src\jreads_pins.h; a change here changes both in one commit, else the copy is off; the dev build and the ride build, not a release)
 tba_mechSay = function(e, name) { var w = tba_mf(e, "say"); w == null ? name : Std.string(w); };
 // the words for a name as a cause: cause, else say, else the name
+// (perf stage 6, tba_jr: tba_mechCause is copied in the dll, src\jreads.cpp Reads::sk_says, its text pinned in src\jreads_pins.h; a change here changes both in one commit, else the copy is off; the dev build and the ride build, not a release)
 tba_mechCause = function(e, name) { var w = tba_mf(e, "cause"); w == null ? tba_mechSay(e, name) : Std.string(w); };
 // a class counter's picture word as said
 tba_mechCounter = function(pic) { tba_mechSay(tba_mech("counter:" + pic), pic); };
@@ -222,125 +289,10 @@ tba_mechFrame = function(out, b) {
   0;
 };
 
-// the skill line: the end of a record made in another fighter's turn. The record's own skill may name it
-// (outOfTurn); otherwise a skill the fighter has whose entry carries "trigger" (and, with triggerFor, lists this
-// record's skill); otherwise "out of turn".
-tba_mechTrigger = function(e, a, sk) {
-  var w = tba_mf(e, "outOfTurn");
-  if (w == null && tba_mechTriggers > 0 && a != null && a.character != null) {
-    // the fighter's own skills, then its summoner's (a summon made to act by its host's passive)
-    var holders = [a.character]; var smn = Reflect.field(a.character, "summoner"); if (smn != null && smn != a.character) holders.push(smn);
-    for (hc in holders) if (w == null && Reflect.field(hc, "allSkills") != null) for (s in hc.allSkills()) if (w == null && s != null) {
-      var se = tba_mechOfSkill(s); var tg = tba_mf(se, "trigger");
-      if (tg != null && tba_mechTriggerOk(se, a, sk)) w = tg;
-    }
-  }
-  // commands (Q7-5, batch 4's gap): an ally made to act by the turn's owner, who holds a skill whose entry says
-  // `commands` (Command, Instruct, Deja Vu): "Leon: Guard Strike on Brute A, Command."
-  if (w == null && a != null && a.character != null) {
-    var cb = Reg.getBattleState(); var ow = cb == null ? null : cb.selectedCharacter;
-    // the skill just announced by an ally, when it says `commands` (Deja Vu: "Keekuko: Deja Vu on Leon." then "Leon:
-    // Guard Strike on Brute A, Deja Vu."); this runs before the record is noted, so tba_lastSkill is the previous one
-    var lps = tba_lastSkill; var lpa = tba_lastActor;
-    if (cb != null && lps != null && tba_cn(lps) != "String" && lpa != null && lpa != a.character && tba_teamOf(cb, lpa) == tba_teamOf(cb, a.character) && cb.battleTurns.length == tba_lastTurns) { var lpe = tba_mechOfSkill(lps); if (tba_mf(lpe, "commands") == true) w = tba_mechCause(lpe, Std.string(lps.get_name())); }
-    if (w == null && ow != null && ow != a.character && Reflect.field(ow, "allSkills") != null && tba_teamOf(cb, ow) == tba_teamOf(cb, a.character)) for (cs in ow.allSkills()) if (w == null && cs != null) { var ce = tba_mechOfSkill(cs); if (tba_mf(ce, "commands") == true) w = tba_mechCause(ce, Std.string(cs.get_name())); }
-  }
-  w == null ? "out of turn" : Std.string(w);
-};
-// a trigger entry's conditions: triggerFor (the record's skill listed), triggerSame (the same skill another fighter
-// of the same side announced just before; this runs before the record itself is noted, so tba_lastSkill and
-// tba_lastActor are still the previous record's), triggerWhen (a function's yes)
-tba_mechTriggerOk = function(se, a, sk) {
-  var ok = true; var tf = tba_mf(se, "triggerFor");
-  if (tf != null && tf.indexOf(sk) < 0) ok = false;
-  if (ok && tba_mf(se, "triggerSame") == true) {
-    var pb = Reg.getBattleState(); var pa = tba_lastActor; var ps = tba_lastSkill;
-    ok = pa != null && ps != null && pa != a.character && pb != null && tba_teamOf(pb, pa) == tba_teamOf(pb, a.character) && Std.string(ps.get_name()) == sk;
-  }
-  var tw = tba_mf(se, "triggerWhen"); if (tw != null && tba_cn(tw) == "String") tw = tba_mechFns.get(tw);
-  if (ok && tw != null) ok = tw({who: a.character, skill: a.skill, record: a, last: tba_lastSkill, lastActor: tba_lastActor}) == true;
-  ok;
-};
-// the skill line's own additions: "add" after a comma, then the handlers
-tba_mechSkillLine = function(e, a, line) {
-  var r = line; var ad = tba_mf(e, "add");
-  if (ad != null && r != "") r += ", " + ad;
-  // causesNext (Q7-5): the fighter's own skill just before, in this same battle turn, names itself on this record
-  // (Pray at level 3 gives a free Holy skill: "Lydia: Renewal on Leon, Pray"). This runs before the record is
-  // noted, so tba_lastSkill is still the previous record's.
-  var nb = Reg.getBattleState(); var ps = tba_lastSkill;
-  if (r != "" && a != null && nb != null && ps != null && tba_cn(ps) != "String" && tba_lastActor == a.character && nb.battleTurns.length == tba_lastTurns && a.skill != ps) {
-    var pe = tba_mechOfSkill(ps); var psn = Std.string(ps.get_name());
-    if (tba_mf(pe, "causesNext") == true && (a.skill == null || tba_cn(a.skill) == "String" || Std.string(a.skill.get_name()) != psn)) r += ", " + tba_mechCause(pe, psn);
-  }
-  // recordAdd (Q7-4): words from an effect the fighter holds while it acts
-  var ru = a == null ? null : a.character; var rsn = a == null || a.skill == null || tba_cn(a.skill) == "String" ? "" : Std.string(a.skill.get_name());
-  // (picture-only records count: Leadstorm's own effect may be one; Q7-5)
-  var rfx = []; if (r != "" && ru != null && Reflect.field(ru, "battleEffects") != null && ru.battleEffects.effects != null) for (rx in ru.battleEffects.effects) if (rx != null && rx.skill != null) rfx.push(Std.string(rx.skill.get_name()));
-  for (fxn in rfx) {
-    var fe = tba_mech(fxn); var ra = tba_mf(fe, "recordAdd"); var rf = tba_mf(fe, "recordFor");
-    if (ra != null && (rf == null || rf.indexOf(rsn) >= 0) && r.indexOf(", " + Std.string(ra)) < 0) r += ", " + Std.string(ra);
-  }
-  if (tba_mf(e, "pick") != null && a != null && a.skill != null && tba_cn(a.skill) != "String") tba_pickNote(e, a);
-  if (tba_mf(e, "silent") == true) r = "";
-  tba_mechRun("skill", e, {who: a.character, skill: a.skill, target: a.target, record: a}, r);
-};
-// a record line other than a skill's (downed, dies, leaves, revived, free turn, joins): the handlers for "record"
-tba_mechRecord = function(kind, who, rec, line) {
-  var all = tba_mechAll.get("record");
-  all == null ? line : tba_mechRun("record", null, {kind: kind, who: who, record: rec}, line);
-};
-// effect names for a gain, loss or renew line: each by its say, left out when silent or when a handler gives ""
-tba_mechNames = function(names, point, who) {
-  var r = [];
-  for (n in names) {
-    // (Q7-7 live: an effect of a skill with no display name, VillainPhases' 5-turn mark on the finale's helper heroes,
-    // was said "Wensho, Zeke, Lydia gain null."; a name the game draws nowhere is left out, as a silent one is)
-    var e = tba_mech(n); var w = (tba_mf(e, "silent") == true || n == null || Std.string(n) == "null" || Std.string(n) == "") ? "" : tba_mechSay(e, n);
-    // S31 (Q7-6): an aspect taken up (a skill made from the game's Aspect template: the Cyborg's weapons, the Samurai's
-    // spirits, Flight, Death Shroud, Steam Mech) says the turns its record runs: "SK04-A gains Arm Missile Pod, 4 turns"
-    if (w != "" && point == "gain") { var atn = tba_aspectTurns(who, n); if (atn > 0) w += ", " + atn + (atn == 1 ? " turn" : " turns"); }
-    if (w != "" && point == "gain" && tba_mf(e, "gainCause") != null) { var gcw = tba_causeWords(tba_mf(e, "gainCause"), who, n); if (gcw != "") w += gcw; }
-    // (2026-12-02, owner: a "from" link read on the record the giver holds is said "to". The Medic's Support puts one
-    // record on the ally and one on the Medic, tied to the ally, and the Medic's line had said "Harry gains Support,
-    // from Wensho"; now "Harry gains Support, to Wensho", while Wensho's stays "from Harry". Protect the same.)
-    // (2026-12-07, item 49 (4)) every partner the fighter's records of this name tie it to, not only the first: "Leon:
-    // Protect x3, to Lydia, Wensho, Claire" (it had been "Leon: Protect, to Lydia x3" after he protected three allies)
-    if (w != "" && point == "gain" && tba_mf(e, "link") != null) w += tba_linkWords(who, n, Std.string(e.link));
-    // (2026-12-06, review B5: copies, the number of this name in this one line, so that a handler counting the fighter's
-    // records of the name can tell two stacks gained at once from a rise: guru.hx's Pacifist)
-    if (w != "" && (tba_mf(e, "fn") != null || tba_mechAll.get(point) != null)) w = tba_mechRun(point, e, {who: who, name: n, copies: tba_countOf(names, n)}, w);
-    if (w != "" && point == "gain") w += tba_floatFold(n);      // (C3: the floating picture's word, last)
-    if (w != "") r.push(w);
-  }
-  r;
-};
-// (2026-12-06, C3) the floating picture's word an effect's gain is said with, as ", <word>", or ""
-tba_floatFold = function(n) { var fw = tba_mechGet(n, "floatWord", null); fw == null || Std.string(fw) == "" ? "" : ", " + Std.string(fw); };
 // S31 (Q7-6): the turns the aspect effect named n on fighter c runs (its record's durationTurns), or 0 when it is no
 // aspect or carries no turns
 tba_Aspect = Type.resolveClass("timegame.skills.templates.Aspect");
 tba_isAspect = function(sk) { sk != null && tba_Aspect != null && tba_cn(sk) != "String" && Std.is(sk, tba_Aspect); };
-tba_aspectTurns = function(c, n) {
-  var r = 0;
-  if (c != null && c.battleEffects != null && c.battleEffects.effects != null) for (e in c.battleEffects.effects) if (r == 0 && e != null && e.skill != null && Std.string(e.skill.get_name()) == n && tba_isAspect(e.skill)) { var dt = Reflect.field(e, "durationTurns"); if (dt != null && dt > 0) r = dt; }
-  r;
-};
-// gainCause and stackCause: true, the skill just announced in the same turn (not the effect itself); words, those
-// words; as ", <cause>" or ""
-tba_causeWords = function(v0, who, n) {
-  var r = ""; var v = v0;
-  // (Q7-6: never once the turn's end ticks have come after the skill: what comes then is not its doing)
-  if (tba_tickAt > tba_lastSkillAt && v != null && (tba_cn(v) == "Array" || Std.string(v) == "true")) v = null;
-  // a list (Q7-5, batch 4's gap): the skill just announced, only when it is one of these ("Plague": ["Bubo Burst"])
-  if (v != null && tba_cn(v) == "Array") { if (tba_lastSkill != null && tba_cn(tba_lastSkill) != "String" && v.indexOf(Std.string(tba_lastSkill.get_name())) >= 0) r = tba_recentCause(who, true); }
-  else if (v != null && Std.string(v) == "true") { r = tba_recentCause(who, true); if (r == ", " + n) r = ""; }
-  else if (v != null && Std.string(v) != "" && Std.string(v) != "false") r = ", " + Std.string(v);
-  r;
-};
-// (stackCause true: not on the fighter the skill just announced was aimed at, whose line already says it: "Ivan:
-// Ice Bolt on Brute A." then "Brute A: Frostbite x3"; a spread onto Brute B names it. Q7-5)
-tba_stackCause = function(n, who) { var v = tba_mf(tba_mech(n), "stackCause"); v == null || (Std.string(v) == "true" && who != null && tba_lastTarget == who) ? "" : tba_causeWords(v, who, n); };
 // S41, random picks (Q7-4): a record whose skill's entry has "pick" is noted; the pick is said once it holds something
 tba_pickPend = [];      // [skill object, entry, fighter, line start, words when noted, ticks]
 tba_pickValue = function(e, sk, who) {
@@ -363,6 +315,8 @@ tba_pickNote = function(e, a) {
   tba_pickPend.push([a.skill, e, a.character, tba_name(a.character) + ": " + sn, tba_pickValue(e, a.skill, a.character), FlxG.game.ticks]);
   0;
 };
+// (His ruling e7520f5, the review of steps 4, 2 and 3, finding 4) a poll while a pick waits, and only then: test 1 (no work
+// with none waiting), and test 3 (the picked value is read as drawn, up to 2 s, and asks its own looks, resync 6)
 tba_pickCheck = function(out, b) {
   var keep = []; var now = FlxG.game.ticks;
   for (p in tba_pickPend) {
@@ -371,46 +325,8 @@ tba_pickCheck = function(out, b) {
     else if (!late) keep.push(p);
   }
   tba_pickPend = keep;
-  if (keep.length > 0) out.push(["C", "resync", "6"]);
+  if (keep.length > 0) out.push(["C", "resync", "6", ""]);
   0;
-};
-// S08: the fighter an effect record named n on fighter c ties it to: the record's targetCharacter, else the user
-// of the skill that made it, when that is another fighter; or null. tba_linkGiven is left true when the partner is the
-// record's targetCharacter and the record's skill is one of c's: c gave the effect to the partner (the Support
-// record on the Medic, a Protect record on the Knight)
-tba_linkGiven = false;
-tba_linkPartner = function(c, n) {
-  var r = null; tba_linkGiven = false;
-  // (the effect records, then the picture-only records: Racketeer's picture, B147; Q7-5)
-  var lrecs = []; if (c != null && c.battleEffects != null) { if (c.battleEffects.effects != null) for (x in c.battleEffects.effects) lrecs.push(x); var lie = Reflect.field(c.battleEffects, "iconEffects"); if (lie != null) for (x2 in lie) lrecs.push(x2); }
-  for (e in lrecs) if (r == null && e != null && e.skill != null && Std.string(e.skill.get_name()) == n) {
-    var tc = Reflect.field(e, "targetCharacter"); var sc = Reflect.field(e.skill, "character");
-    if (tc != null && tc != c && Reflect.field(tc, "battleEffects") != null) { r = tc; tba_linkGiven = sc == c; }
-    else if (sc != null && sc != c && Reflect.field(sc, "battleEffects") != null) r = sc;
-  }
-  r;
-};
-// (2026-12-07, item 49 (4)) the link words for every record named n on fighter c, as ", <word> <partner>, <partner>":
-// each record's partner as tba_linkPartner finds it (its targetCharacter, else its skill's user), each named once, in the
-// order of the records, with "from" said "to" on a record the holder gave (lw0: the entry's link word). Partners under
-// different words are grouped by word, in order: "to Lydia, Claire, from Wensho" (a Knight protecting two allies and
-// protected by a third). "" when no record names another fighter.
-tba_linkWords = function(c, n, lw0) {
-  var words = []; var groups = []; var seen = [];
-  var lrecs = []; if (c != null && c.battleEffects != null) { if (c.battleEffects.effects != null) for (x in c.battleEffects.effects) lrecs.push(x); var lie = Reflect.field(c.battleEffects, "iconEffects"); if (lie != null) for (x2 in lie) lrecs.push(x2); }
-  for (e in lrecs) if (e != null && e.skill != null && Std.string(e.skill.get_name()) == n) {
-    var tc = Reflect.field(e, "targetCharacter"); var sc = Reflect.field(e.skill, "character"); var lp = null; var given = false;
-    if (tc != null && tc != c && Reflect.field(tc, "battleEffects") != null) { lp = tc; given = sc == c; }
-    else if (sc != null && sc != c && Reflect.field(sc, "battleEffects") != null) lp = sc;
-    if (lp != null && seen.indexOf(lp) < 0) {
-      seen.push(lp);
-      var lw = lw0; if (lw == "from" && given) lw = "to";
-      var gi = words.indexOf(lw); if (gi < 0) { words.push(lw); groups.push([]); gi = words.length - 1; }
-      groups[gi].push(tba_name(lp));
-    }
-  }
-  var ws = []; var i = 0; while (i < words.length) { ws.push(words[i] + " " + groups[i].join(", ")); i++; }
-  ws.length == 0 ? "" : ", " + ws.join(", ");
 };
 // the words a point adds for a fighter (turn: the turn line; state: target row, review line, status screen): the
 // field of that name on each effect the fighter carries, and what each handler for the point gives ("" nothing)
@@ -476,18 +392,92 @@ tba_mechAdd("class:RuneSonic", {say: "Imbue Sonic"});
 tba_mechAdd("class:RuneStun", {say: "Imbue Stun"});
 
 // links (S08): the word before the partner's name on the gain line. Shared ones seen live; a hero's own go in its file.
-tba_mechAdd("Dark Bond", {link: "with"});
-tba_mechAdd("Protect", {link: "from"});
-tba_mechAdd("Taunt", {link: "to"});
-tba_mechAdd("Trash Talker", {link: "to"});
-tba_mechAdd("Support", {link: "from"});
+// (polish item 36) Every link is now a bond (links.hx); `link` stays the word of the gain line said where a record gives
+// no bond. The verbs are the names that are plain English verbs (owner, 2026-12-10: "X's Effect on Y" for every other
+// name; Charm's verb is Claude's reading of the rulings, the owner may strike it).
+tba_mechAdd("Dark Bond", {link: "with", moves: true});
+tba_mechAdd("Protect", {link: "from", moves: true, bondVerb: "protecting", bondBy: "protected by"});
+// (Leon's Sword: "Hits with SkillType.Attack skills have a 33% chance to taunt non-boss enemies"; the skills that give a
+// Taunt themselves, the survey's list, are never its doing)
+tba_mechAdd("Taunt", {link: "to", bondVerb: "taunting", bondBy: "taunted by", bondFrom: "Leon's Sword", bondFromNot: ["Taunt", "Goading Strike", "Feud", "Pander", "Boast", "Entice", "Barricade", "Bloom", "Berserker"]});
+// (TrashTalk.onNewEnemyBattleEffectPassive, read: it puts an effect on any enemy gaining a Taunt, whoever's)
+tba_mechAdd("Trash Talker", {link: "to", riderOf: "Taunt"});
+tba_mechAdd("Support", {link: "from", moves: true, bondVerb: "supporting", bondBy: "supported by"});
+// (Squad Support: the Medic's tie to each ally in formation, recomputed after every action; "Harry supporting Ishikawa
+// and Seth, Squad Support.")
+tba_mechAdd("Squad Support", {link: "from", bondVerb: "supporting", bondBy: "supported by", bondCause: "Squad Support"});
+// the other plain verbs among the links' names (the survey's inventory)
+for (lv in [["Track", "tracking", "tracked by"], ["Charm", "charming", "charmed by"], ["Bargain", "bargaining with", "bargaining with"], ["Analyze", "analyzing", "analyzed by"], ["Grab", "grabbing", "grabbed by"], ["Serve", "serving", "served by"], ["Assist", "assisting", "assisted by"], ["Extort", "extorting", "extorted by"], ["Entangle", "entangling", "entangled by"], ["Entomb", "entombing", "entombed by"], ["Pounce", "pouncing on", "pounced on by"], ["Devour", "devouring", "devoured by"]]) tba_mechAdd(lv[0], {link: "from", bondVerb: lv[1], bondBy: lv[2]});
+// (polish fix 5, 2026-12-10, read in the game's code) the partner a record keeps in its data: Sic 'em's record on the
+// pet keeps the enemy itself; Grab's on the grabber (Grab._handleTarget lines 66 and 77), Soul Eater's on the Dark Knight
+// (Souleater.trigger lines 39 to 44) and Invade Mind's on the caster (lines 42 and 48) keep the partner's record, whose
+// unit is the partner (links.hx tba_bondDataOf). The swallowers' records keep a damage count, a number (Big Slam's
+// onBeingHitEffect lines 155 to 157): no partner in data, found from the swallowed unit's record (it had been read as one)
+for (ldq in ["Grab", "Sic 'em", "Soul Eater", "Invade Mind"]) tba_mechAdd(ldq, {link: "from", bondData: true});
+for (ldq2 in ["Devour", "Big Slam", "Toxic Slam", "Blazing Slam", "Drag Under"]) tba_mechAdd(ldq2, {link: "from"});
+// the links whose names make no plain verb: "X's Effect on Y". Blessing, Mark, Debt and the "Limit one" casts are tied
+// to their caster (owner, 2026-12-10: "Yes" to these as links): "Lydia's Blessing on Wensho ends."
+for (lsq in ["Parasitic Bond", "Blessing", "Mark", "Debt", "Possession", "Draw Soul", "Assign Target", "Marked Target", "Motion Tracker", "Acquire Target", "Lover's Trance", "Restraining Order", "Absorb Soul", "Bloodlet", "Directive", "Nuisance", "Celebrity", "Bodyguard", "Wall of Ice", "Sleight of Hand", "Subpoena", "Gaze", "Suggestion", "Big Slam", "Toxic Slam", "Blazing Slam", "Drag Under", "Sic 'em", "Invade Mind"]) tba_mechAdd(lsq, {link: "from"});
+// (owner, 2026-12-10: Parasitic Bond the same as Dark Bond) its share keeps "for" in S11's second pass (`moves`)
+tba_mechAdd("Parasitic Bond", {moves: true});
+// the party guards: on the acting unit's side list ("Javed's Bulwark on all allies."); their damage lines are
+// left as they are (owner, 2026-12-10: "Let's leave it alone for now"). Inspire is a plain verb.
+// (polish fix 5, read: Bulwark lines 34 and 37, BrambleBulwark 30 and 33, Forcefield 58 and 61, Inspire 50 and 53: a
+// record on the side's list, and the user's with that record in its data.) Imperial Guard and Guardian Shield run
+// Bulwark, so the side's record is named "Bulwark", and no record carries their names on the list (Guardian Shield's
+// record sits on the Guardian, a number in its data): they are no links, as before the links wave
+for (lpq in ["Bulwark", "Vine Guard", "Forcefield"]) tba_mechAdd(lpq, {link: "from", bondParty: true});
+tba_mechAdd("Inspire", {link: "from", bondParty: true, bondVerb: "inspiring", bondBy: "inspired by"});
 
 // S09: shields, absorbs and negations (the census's list)
 for (shq in ["Holy Shield", "Blood Shield", "Block", "Balloon", "Red Balloon", "Surge Protector", "Bone Shield", "Biotic Battery", "Demon Shield", "Insurance", "Barkskin", "Flame Shield", "Bunker", "Flash Freeze", "Junk Armor", "Guard Strike", "Parmula", "Spellscreen", "Spirit Shield", "Sulfuric Residue", "Demon Handbook", "Frost Shield", "Kinetic Barrier", "Power Armor", "Football Pads", "Blind", "Smoke Grenade", "Stoneskin", "Invisible Wall", "Morph Core", "Smoke Bomb", "Divine Shield", "Great Shell", "Service Kevlar", "Heavy Armor", "No-Sell", "Temper", "Shield of Faith", "Personal Shield", "Defend"]) tba_mechAdd(shq, {shields: true});
+// (polish item 2) what each shield has left, said on its last line of a strike (POLISH_REVIEW 2026-12-10, "What is left,
+// per kind"): pools in the effect's data, use counts; the rest say nothing after their name
+for (plq in ["Carapace", "No-Sell", "Bone Shield", "Flame Shield", "Frost Shield", "Holy Shield", "Blood Shield", "Great Shell", "Spellscreen", "Invisible Wall", "Heavy Armor", "Kinetic Barrier", "Insurance", "Channel", "Frozen Armor", "Biotic Battery", "Flame Wreath", "Frost Barrier", "Guardian Shield", "Mech Shield", "Dome Shield", "Cencom Forcefield", "Rock Shell", "Bunker"]) tba_mechAdd(plq, {blockLeft: "pool"});
+tba_mechAdd("Block", {blockLeft: "uses"}); tba_mechAdd("Barricade", {blockLeft: "uses"}); tba_mechAdd("Junk Armor", {blockLeft: "maxUses"});
 
 // S27: skills that remove or take effects (the census's list; level-gated ones apply from that level)
 for (dq in ["Shatter", "Cleanse", "Shake Off", "Yoink", "Reprogram", "Firestorm", "Antibiotics", "Faith Healing", "Give Treat", "Magic Wand", "MU-N8", "Bloodlet", "Shed Skin", "Thick Skin", "Cauterize", "Meditate"]) tba_mechAdd(dq, {dispels: true});
 for (dq2 in [["Hack", 2], ["Banish", 2], ["Curse", 2], ["Plunder", 2], ["Laugh", 2], ["Extort", 2], ["Healing Aria", 2], ["Healing Rain", 2], ["Self-Repair", 2], ["Penance", 2], ["Treat", 2], ["Mourn", 2], ["Loaf Off", 2], ["Edict", 3], ["Medkit", 3], ["Offering", 3], ["Chakra", 3], ["Regenerate", 3]]) tba_mechAdd(dq2[0], {dispels: dq2[1]});
+// (polish fix 1) the passives that dispel at their holder's turn start, read from the game: Shed Skin, "Dispel one Debuff
+// at the start of turn and heal for 20% of missing HP for each removed." (ShedSkin.new; 2 and 3 debuffs at levels 2 and
+// 3, ShedSkin.onTurnStart L33 to L50); Life Support System, "Regenerate 10% of missing HP at the start of every turn.",
+// level 2 "Removes one debuff" (its JSON; LifeSupportSystem.onTurnStartEffect L81 to L82, from level 2)
+tba_mechAdd("Shed Skin", {turnDispel: true, turnHeal: true});
+tba_mechAdd("Life Support System", {dispels: 2, turnDispel: true, turnHeal: true});
+// (polish follow-up, 2026-12-10) the other turn-start dispellers, read in the game's code (every class whose turn
+// start calls BattleEffects.removeDebuff, L847):
+// - Regeneration, "Regenerate 20% of missing HP every turn. Prevented by damage over time.", level 2 "Chance to dispel
+//   one Debuff" (Regeneration.onTurnStart, Regeneration.hx line 45 on: below full HP the heal, then from level 2 a
+//   chance at one debuff; at full HP neither);
+// - Fighting Spirit, level 2 "Regenerate 10-20% of Max HP when critical", level 3 "Dispel one Debuff when critical"
+//   (FightingSpirit.onTurnStart, line 41 on: when critical, from level 2 the heal, then from level 3 one debuff);
+// - Thick Skin, "35% chance to dispel one Debuff at the start of turn." (ThickSkin.onTurnStart, line 28 on: the chance,
+//   removeDebuff, a sparkle picture; no heal, no level);
+// - Cerean DNA (class AlienDNA), level 3 "Dispel up to 3 Debuff at the start of turn" (AlienDNA.onTurnStart, line 53
+//   on: from level 3, up to three; no heal);
+// - Antibiotics, "Dispels all Debuff on target every turn." (Antibiotics.onTurnStartEffect, line 49 on: the effect a
+//   cast leaves, at each of its holder's turn starts, every debuff; no heal).
+// Not at a turn start: MU-N8 and Healing Aria take a debuff at their holder's turn end (MUN8.onTurnEndEffect,
+// HealingAria.onTurnEndEffect; marked below, `endDispel`); Dark Mandate and Tactical Advantage when a free turn is awarded; No-Sell when it
+// counters; Pharmaceuticals with a healing item; Self-Repair with its cast (its record names it, dispels 2 above).
+tba_mechAdd("Regeneration", {dispels: 2, turnDispel: true, turnHeal: true});
+tba_mechAdd("Fighting Spirit", {dispels: 3, turnDispel: true, turnHeal: true});
+tba_mechAdd("Thick Skin", {turnDispel: true});
+tba_mechAdd("Cerean DNA", {dispels: 3, turnDispel: true});
+tba_mechAdd("Antibiotics", {turnDispel: true});
+// (polish, 2026-12-10) the two at a turn's end, read in the game's code:
+// - Healing Aria, a Song: "Heals allies for 0.35x [singer]'s Technique at the end of [singer]'s turn.", level 2
+//   "Dispels one Debuff when healing", level 3 "Heals weakest ally twice" (HealingAria.onTurnEndEffect, HealingAria.hx
+//   line 74 on: for each ally, line 85 the heal, then from level 2 line 94 removeDebuff on that ally; from level 3 a
+//   second heal after the loop, line 106). Heal, then dispel.
+// - MU-N8, an aura: "Allies lose one Debuff effect every turn." (MUN8.onTurnEndEffect, MUN8.hx line 49 on: line 50
+//   removeDebuff on the holder at any level, line 52 a "heal" sound if one went, no heal; from level 3 line 56 a Resist).
+// Both run in the holder's turn end (Character.handleTurnEnd, through BattleEffects.handleTurnEndEffects L722: each
+// effect's onTurnEndEffect, L732, then its count lowered, L733), while the unit is still selected: the game deselects
+// it later, after a timer (BattleAI.handleTurnEnd L656, then L681 handleCharacterDeselect).
+tba_mechAdd("Healing Aria", {endDispel: true, turnHeal: true});
+tba_mechAdd("MU-N8", {endDispel: true});
 
 // S21: what makes a hero play itself (the census's list; a hero's own may be added in its file)
 for (tq in ["Own Tempo", "Erratic", "Rogue AI", "Lone Wolf", "Frenzy", "AutoAid"]) tba_mechAdd(tq, {takesControl: true});
@@ -566,55 +556,16 @@ tba_mechAdd("Mech Shield", {reflects: true});      // (Q7-6, S60: the enemy Mech
 // out"); Dark Bargain's ally "can no longer bleed out" at any level
 for (dq in ["Sever Soul", "Soulflay", "Grave's Call", "Blessed Water"]) tba_mechAdd(dq, {deathMark: 3});
 tba_mechAdd("Dark Bargain", {deathMark: true});
+// (polish item 37, 2026-12-10) the five the survey found missing, each with the game's "death" description ("Instantly
+// die instead of bleeding out when downed."): Icy Grasp, Queen's Bite and Banish leave an effect of their name at any
+// level; Burn Bright (a distortion) and Weigh Heart (at level 3: "Downed enemies are instantly killed") mark their units
+// with pictures only, which the death record looks for too (battle.hx, the icon rows)
+for (dq3 in ["Icy Grasp", "Queen's Bite", "Banish", "Burn Bright"]) tba_mechAdd(dq3, {deathMark: true});
+tba_mechAdd("Weigh Heart", {deathMark: 3});
 
 // Sin's seven faces: the banner shows the new face's name alone, said as the change it is (battle.hx tba_faceOwner)
 for (fq in ["Pride", "Envy", "Gluttony", "Greed", "Lust", "Sloth", "Wrath"]) tba_mechAdd("banner:" + fq, {face: true});
 
-// REDIRECTED HITS (S11's remainder, Q7-8; the shared form of drafts 7's look-alike handlers for Venerated, Pale
-// Servants and Guard Imp; Sleight of Hand's moved hit carries Sleight of Hand itself, so S05 names it, heard). A hit
-// the game moves onto another fighter is a new number flagged Damage.isRedirect that carries the attacker's skill
-// (read in each passive's own routine), so S05 named the attack, not what moved it. A passive whose entry has
-// `redirects` names the moved hit by its mechanism and its host, the fighter holding it: "Zombie takes 60, Pale
-// Servants for Sovras". The host is found only by the passive's own tie to the hit fighter: the fighter's summoner
-// holding such a passive (Pale Servants, Guard Imp), or, for an entry with `redirectHolds`, the fighter the hit's
-// parent was aimed at, when the hit fighter holds that effect (Venerated: the Fortified ally).
-tba_redirOf = function(c) {
-  var r = null;
-  if (c != null && Reflect.field(c, "allSkills") != null) for (s in c.allSkills()) if (r == null && s != null && tba_mf(tba_mechOfSkill(s), "redirects") == true) r = s;
-  r;
-};
-tba_redirBase = function(d, t) {
-  var ty = Std.string(d.type); var v = Std.string(Math.round(d.value)); var who = tba_name(t); var r = "";
-  if (ty == "MP") r = who + " loses " + (StringTools.startsWith(v, "-") ? v.substr(1) : v) + " MP";
-  else r = who + " takes " + v + (ty == "Physical" ? "" : " " + ty) + (d.didCrit == true ? ", crit" : "");      // ("crit": owner, 2026-12-06)
-  r;
-};
-tba_mechOn("number", function(point, ctx, line) {
-  var r = line; var d = ctx.number; var t = ctx.who; var b = Reg.getBattleState();
-  if (r != "" && d != null && t != null && b != null && t.isDummy != true && d.didMiss != true) {
-    var ty = Std.string(d.type); var red = Reflect.field(d, "isRedirect") == true; var dsk = Reflect.field(d, "skill");
-    if (ty != "Healing" && ty != "MPHealing" && ty != "Miss" && ty != "Blocked") {
-      var par = Reflect.field(d, "parent"); var host = null; var hs = null;
-      // (Q7-8 live: a Protect share onto Leon whose parent hit was aimed at Sovras was said "Leon takes 5 Dark, Pale
-      // Servants for Sovras". So a host counts only by the passive's own tie to the hit fighter: its summoner (Pale
-      // Servants, Guard Imp), or the parent hit's target when the entry's redirectHolds effect is on the hit fighter
-      // (Venerated: Fortify).)
-      // (Q7-8 live: the Zombie's share of Pale Servants is NOT flagged isRedirect as the mod reads it, and has no
-      // parent: Drain Punch aimed at Sovras gave "Sovras Physical 46" and "Zombie Physical 46" together. So on the
-      // summoner route the share is also a hit on the summon carrying the very skill just aimed at its summoner.)
-      var sm = Reflect.field(t, "summoner");
-      var smHit = red || (tba_lastTarget == sm && tba_lastSkill != null && dsk != null && tba_cn(dsk) != "String" && Std.string(dsk.get_name()) == Std.string(tba_lastSkill.get_name()));
-      if (sm != null && sm != t && Reflect.field(sm, "isDummy") != true && smHit) { var s1 = tba_redirOf(sm); if (s1 != null && tba_mf(tba_mechOfSkill(s1), "redirectHolds") == null) { host = sm; hs = s1; } }
-      var pt = par == null ? null : Reflect.field(par, "target");
-      if (hs == null && red && pt != null && pt != t && Reflect.field(pt, "isDummy") != true) {
-        var s2 = tba_redirOf(pt); var need = s2 == null ? null : tba_mf(tba_mechOfSkill(s2), "redirectHolds");
-        if (s2 != null && need != null && t.battleEffects != null && tba_fxList(t.battleEffects).indexOf(need) >= 0) { host = pt; hs = s2; }
-      }
-      if (hs != null) r = tba_redirBase(d, t) + ", " + tba_mechCause(tba_mechOfSkill(hs), Std.string(hs.get_name())) + " for " + tba_name(host);
-    }
-  }
-  r;
-});
 
 // (owner, 2026-12-03) the two skills that write each missile's hit in its own timer, 0.15 s apart (RECORD_CENSUS.md, class 5): their strike waits for the last missile (battle.hx, VOLLEYS)
 tba_mechAdd("Missile Barrage", {volley: true});
@@ -629,10 +580,84 @@ tba_mechAdd("Snake Bite Coating", {floatWord: "poisoned"});
 tba_mechAdd("Rend", {floatWord: "bleeding"});
 tba_mechAdd("Honor", {floatWord: "attack up"});
 tba_mechAdd("Zen Trance", {floatWord: "attack up"});
+// (2026-12-10, polish item 7, owner: "Yes") the same fold for the pairs the 12-08 and 12-09 logs show, each a gain line
+// followed by its picture over the same unit: "Blue Blob gains Venom Bite." then "Blue Blob: Poisoned." becomes "Blue
+// Blob gains Venom Bite, poisoned." (12-09 111142 251 to 253); the picture is then left out by the root rule above
+tba_mechAdd("Venom Bite", {floatWord: "poisoned"});
+tba_mechAdd("Envenom", {floatWord: "poisoned"});
+tba_mechAdd("Seth's Toxin", {floatWord: "poisoned"});
+tba_mechAdd("Zombie Bite", {floatWord: "poisoned"});
+tba_mechAdd("Gamma Wave", {floatWord: "poisoned"});
+tba_mechAdd("Flame Jet", {floatWord: "burning"});
+tba_mechAdd("Chainsaw", {floatWord: "bleeding"});
 // (owner, 2026-12-06 evening, item 36: an exception to C5, "Sure. Seems fine.") the Combust proc's damage keeps
 // "Combust" as its cause although "Zane: Combust, automatic." (or "out of turn") was just said: Combust also leaves a
 // burn whose later ticks say "Combust", so a proc line without the word read as something else
 // ("Brute A takes 634 Fire, crit, Combust; Brute B 250 Fire, Combust.")
 tba_mechAdd("Combust", {alwaysCause: true});
+// (polish item 37) Combust's revive (Combust.onEnemyDownedPassive) writes a revive record with no skill: named after the
+// revive when a unit of the other side was downed in the same look (battle.hx, the revive record)
+tba_mechAdd("Combust", {reviveCause: true});
+
+// (2026-12-10, owner: "Yes. Definitely.") EVENT FIRST keyed to the cause (battle.hx): only these changes wait, each
+// for the kind of event that causes it on the unit (reacts, reactsFall above); every other count, stack and loss
+// line is said at once. From the game's code:
+//   Honor          Honor.onBeingHitPassive L27 adds (a hit taken); onTurnEndEffect L63 ends stacks at the turn's end
+//   Acrobatics     Acrobatics.onBeingHitPassive L27 adds on a direct hit; onSkillDodge L34 clears every stack (a dodge)
+//   Ancient Rage   AncientRage.onBeingHitPassive L24 (a direct hit taken)
+//   Ancient Power  AncientPower.onBeingHitPassive L32; its rise from its holder's spell (onSkillFinishPassive L25) has
+//                  no event to wait for and is said at once
+//   Resolve        Resolve.onBeingHitPassive L38 (and onSacrificeHPPassive L45, damage its holder does to itself)
+//   Seth's Toxin   SethsToxin.onBeingHitPassive L35 puts it on the wearer's attacker (a hit that unit made);
+//                  onTurnEndEffect L56 its tick
+//   Envenom        Envenom.onHitPassive L39 puts it on the unit the holder attacks; onTurnEndEffect L49 its tick. The
+//                  12-09 logs show it rising where the attack missed (132513 5573 to 5574, a Caltrops miss), so a miss
+//                  is its event too
+//   Venom Bite     landed by its skill's hit; VenomBite.onBeingHitEffect L100 procs on a direct hit; onTurnEndEffect
+//                  L125 its tick
+//   Venom Spray    landed by its skill's hit (the Venom Queen's counter, VenomSpray.handleCounterPassive L46);
+//                  onTurnEndEffect L91 its tick
+//   Melt Armor     landed by its skill's hit (MeltArmor.onBeingHitEffect L73 is the fire proc it then gives)
+//   Queen's Bite   landed by its skill's hit; QueensBite.onTurnEndEffect L47 its tick
+//   Venom Library  landed by its holder's hit
+//   Caltrops       Caltrops.trigger L94 to L101 takes a stack and attacks the unit that set it off (a hit or a miss
+//                  of Caltrops); the side's count waits for that unit's line (floating.hx)
+//   Morph Core     (night batch, 2026-12-10) MorphCore.onBeingHitEffect L26 to L39 cancels a hit taken and ends one of
+//                  its records: the fall waits for the block line ("[unit]: blocked, Dark Bond, Morph Core." then
+//                  "[unit]: Morph Core now 1.", said the other way round before); its gains (onBattleStart L42,
+//                  onRevivedPassive L47) have no event to wait for and are said at once
+// Not marked: Heroism's losses (fallCause, "an ally downed"), Mother's Rage and Counter (counter-attacks, said as their
+// skill lines), Undeterred (its heal answers a debuff gained, said in the same look, no hit or heal before it).
+tba_mechAdd("Honor", {reacts: ["hit"], reactsFall: []});
+tba_mechAdd("Acrobatics", {reacts: ["hit"], reactsFall: ["miss"]});
+tba_mechAdd("Ancient Rage", {reacts: ["hit"], reactsFall: []});
+tba_mechAdd("Ancient Power", {reacts: ["hit"], reactsFall: []});
+tba_mechAdd("Resolve", {reacts: ["hit"], reactsFall: []});
+tba_mechAdd("Seth's Toxin", {reacts: ["hits"], reactsFall: ["own"]});
+tba_mechAdd("Envenom", {reacts: ["hit", "miss"], reactsFall: ["own"]});
+tba_mechAdd("Venom Bite", {reacts: ["hit"], reactsFall: ["own"]});
+// (polish item 36, riders, owner 2026-12-10) Thrash's rider: "Primary target is also hit with Venom Bite" (game text). Its
+// miss and its resist name it ("Seth misses Scorpion D, Venom Bite.", "Hvy Drone A: resisted, Venom Bite."); its gain
+// stays a separate line, as Thrash's other units' lines are not its (the owner's exception to the riders' fold)
+tba_mechAdd("Venom Bite", {rider: true});
+// (polish item 36, riders) what adds Resist at a turn's boundary, from the level given (the survey of 2026-12-10): a
+// Resist count rising outside an action names it when it is the unit's only such source (enemies.hx S26). Fortify's is
+// in bespoke/inquisitor.hx.
+for (rtq in [["Ballad", 2], ["Power Ballad", 2], ["Blessing", 3], ["Mantra", 3], ["MU-N8", 3], ["Healing Vapors", 2], ["Wasteborn", 2], ["Steadfast", 1], ["Firewall", 1], ["Root Clipping", 1]]) tba_mechAdd(rtq[0], {resistTurn: rtq[1]});
+tba_mechAdd("Venom Spray", {reacts: ["hit"], reactsFall: ["own"]});
+tba_mechAdd("Melt Armor", {reacts: ["hit"], reactsFall: []});
+tba_mechAdd("Queen's Bite", {reacts: ["hit"], reactsFall: ["own"]});
+tba_mechAdd("Venom Library", {reacts: ["hit"], reactsFall: []});
+tba_mechAdd("Morph Core", {reactsFall: ["hit"]});
+tba_mechAdd("Caltrops", {reacts: ["own"], reactsFall: ["own"]});
+// (rebuild battle-a, 2026-12-11) shields whose fall or loss had come before the block that caused it, as Morph Core's had:
+// Demon Shield (Demon.onTargetedEffect L65 writes the block record, L86 removes a stack, in one frame: "[unit]: Demon Shield
+// now 1." then "[unit]: blocked, Demon Shield."), and the picture-only Red Balloon and Junk Armor (floating.hx: "[unit] loses
+// Red Balloon." before "[unit]: blocked, Red Balloon."). Each now waits for the block line.
+for (rfq in ["Demon Shield", "Red Balloon", "Junk Armor"]) tba_mechAdd(rfq, {reactsFall: ["hit"]});
+// (rebuild battle-a, 2026-12-11) Poison Sting's count falls with its tick (PoisonSting.onTurnEndEffect L128), as Venom Spray's
+// does; a blocked tick's count had come before its block line ("[unit]: Poison Sting now 3." then "[unit]: blocked, Poison
+// Sting, Frost Shield, 465 left."). It now waits for the tick's line, a block line among them (battle.hx tba_evPend).
+tba_mechAdd("Poison Sting", {reactsFall: ["own"]});
 
 "tba ok"

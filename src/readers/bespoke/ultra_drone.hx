@@ -26,9 +26,8 @@ tba_bossWatch("UltraArmor", function(c, s, b, memo) {
   memo.on = on;
   r;
 });
-tba_bx_ultraArmorName = function(point, ctx, line) { point == "gain" || point == "lose" ? "" : line; };
-tba_mechAdd("Ultra Armor", {fn: tba_bx_ultraArmorName});
-tba_mechAdd("Ult Armor", {fn: tba_bx_ultraArmorName});
+tba_mechAdd("Ultra Armor", {after: "watched"});
+tba_mechAdd("Ult Armor", {after: "watched"});
 
 // Not here: Protective casting Protect while the armor is closed (ProtectiveArmor.activate) is S55's (drafts 5). Ultra
 // Laser's record and numbers are said as built; its charge is drawn nowhere.

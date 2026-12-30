@@ -48,12 +48,13 @@ tba_bx_adaptiveWord = function(c) {
   }
   r;
 };
-tba_mechAdd("Adaptive Armor", {fn: function(point, ctx, line) { var w = point == "gain" && line != "" ? tba_bx_adaptiveWord(ctx.who) : ""; w == "" ? line : line + ", " + w; }});
+tba_mechAdd("Adaptive Armor", {after: "block"});
 tba_bx_aaB = null; tba_bx_aaSeen = []; tba_bx_aaWord = [];
 tba_mechOn("frame", function(point, ctx, line) {
   var b = ctx.battle; var r = [];
+  var go = b != tba_bx_aaB || tba_lkPic;      // (its picture changes by a picture added)
   if (b != tba_bx_aaB) { tba_bx_aaB = b; tba_bx_aaSeen = []; tba_bx_aaWord = []; }
-  for (c in tba_fighters(b)) {
+  if (go) for (c in tba_fighters(b)) {
     var w = tba_bx_adaptiveWord(c); var i = tba_bx_aaSeen.indexOf(c);
     if (i < 0) { if (w != "") { tba_bx_aaSeen.push(c); tba_bx_aaWord.push(w); } }
     else { if (w != "" && w != tba_bx_aaWord[i]) r.push(tba_name(c) + ": Adaptive Armor, " + w); tba_bx_aaWord[i] = w; }

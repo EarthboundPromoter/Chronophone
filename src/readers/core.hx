@@ -32,8 +32,10 @@ tba_Slider = Type.resolveClass("timegame.ui.Slider");
 tba_Tooltip = Type.resolveClass("timegame.ui.Tooltip");
 tba_FlxText = Type.resolveClass("flixel.text.FlxText");
 tba_UIElement = Type.resolveClass("timegame.ui.UIElement");
+tba_FlxTypedGroup = Type.resolveClass("flixel.group.FlxTypedGroup"); tba_FlxTypedSpriteGroup = Type.resolveClass("flixel.group.FlxTypedSpriteGroup");      // (perf stage 4: the groups' own walks, tba_groupHas and panels.hx tba_pvLooseIn)
 tba_debug = false;      // dev: set true through the bridge to log every look
 
+// (perf stage 6, tba_jr: tba_cn is copied in the dll, src\jreads.cpp Reads::cn_of, its text pinned in src\jreads_pins.h; a change here changes both in one commit, else the copy is off; the dev build and the ride build, not a release)
 tba_cn = function(o) {
   var r = "";
   if (o != null) { var c = Type.getClass(o); if (c != null) r = Type.getClassName(c); }
@@ -203,14 +205,33 @@ tba_cancelDefer = false;  // a cancel's first look found the selection it leaves
 tba_live = function(c) { c != null && c.exists && c.alive && c.visible; };
 
 // is this UI element part of the given screen (and not of a screen underneath it)?
+// (2026-12-15, dev\PLAN_perf.md stage 4) THE GROUPS INSIDE A GROUP, FOUND BY THE GROUP. The battle screen keeps every
+// effect picture it has played in two of its groups, left there once it is over (panels.hx, A GROUP'S LOOSE LABELS), so
+// those groups grow all battle, and a search one level down looked at each member for a group inside it: for every menu
+// box not drawn directly in the screen (a sub-menu the game has closed is still listed), on each selection said. Seen
+// live in a muted test battle (2026-12-15): five such boxes, each walking 2,430 members, 15.6 of the panel note's 27 ms
+// at 39,000 records. Only a member with a members field can hold the element, and in the game's code only Flixel's
+// FlxTypedGroup has one (its subclasses inherit it; FlxTypedSpriteGroup has a getter, which Reflect.field does not run;
+// timegame.Party has one but is no Flixel object, so no group holds it; read, the decompile's field tables). So the
+// group's own walk by class (FlxTypedGroup.forEachOfType, the game's compiled Flixel code) hands the same test every
+// FlxTypedGroup and FlxTypedSpriteGroup among the members, and the pictures are passed over natively. The answer is the
+// same whatever the order. Used only where the group is a FlxTypedGroup whose length is its list's length (the walk
+// stops at the length); any other group is walked as before.
 tba_groupHas = function(g, target, depth) {
-  var found = false;
+  var found = [false];
   var m = Reflect.field(g, "members");
   if (m != null) {
-    if (m.indexOf(target) >= 0) found = true;
-    else if (depth > 0) for (k in m) if (!found && k != null && Reflect.field(k, "members") != null && !Std.is(k, tba_UIElement) && tba_groupHas(k, target, depth - 1)) found = true;
+    if (m.indexOf(target) >= 0) found[0] = true;
+    else if (depth > 0) {
+      if (tba_FlxTypedGroup != null && tba_FlxTypedSpriteGroup != null && Std.is(g, tba_FlxTypedGroup) && Reflect.field(g, "length") == m.length) {
+        var look = function(k) { if (!found[0] && k != null && Reflect.field(k, "members") != null && !Std.is(k, tba_UIElement) && tba_groupHas(k, target, depth - 1)) found[0] = true; };
+        g.forEachOfType(tba_FlxTypedGroup, look, false);
+        if (!found[0]) g.forEachOfType(tba_FlxTypedSpriteGroup, look, false);
+      }
+      else for (k in m) if (!found[0] && k != null && Reflect.field(k, "members") != null && !Std.is(k, tba_UIElement) && tba_groupHas(k, target, depth - 1)) found[0] = true;
+    }
   }
-  found;
+  found[0];
 };
 tba_inState = function(st, c) {
   var top = c; var d = 0;
@@ -796,7 +817,9 @@ tba_helpBoxes = function(st) {
   for (c in Chrome.currentChromes) if (c.exists && c.alive && c.visible && !c.hasInputFocus && c.optionList.length == 0 && tba_cn(c) == "timegame.ui.Chrome" && c.title == null && c.smallTitle == null && tba_cn(c.parent) == "" && tba_inState(st, c)) {
     var g = tba_gather(c, [], 0);
     // (a hero's story on the status sheet is part of a long stat block: left to the panel review, ruling 3b-2)
-    if (g.length == 1 && tba_kids(c).length <= 3 && !(tba_cn(st) == "StatusMenuState" && tba_lt(g[0]).length > 200)) r.push(c);
+    // (polish review 2026-12-10, item 19) the Skills screen's description box is part of the skill row's line (panels.hx),
+    // not a help line, so only the screen's real help ("Select a skill.") is kept as heard
+    if (g.length == 1 && tba_kids(c).length <= 3 && !(tba_cn(st) == "StatusMenuState" && tba_lt(g[0]).length > 200) && !(tba_cn(st) == "SkillsMenuState" && c == Reflect.field(st, "_descriptionChrome")) && !(c == Reflect.field(st, "_helpChrome") && tba_imStale(st, 0))) r.push(c);      // (item 22, ui.hx: a used-up item's description beside the next item is left out)
   }
   r;
 };
@@ -977,7 +1000,13 @@ tba_contextParts = function(rec, st) {
 };
 // ---- lines that explain the selected option, drawn in a box of their own (an effect's source and what it does)
 tba_stateDetail = new haxe.ds.StringMap();
-tba_stateDetail.set("BattleStatusState", function(st) { var r = tba_gather(st._effectInfoChrome, [], 0); r; });
+// (2026-12-11, item 53) the effect's name in that box in full, as the row says it (review.hx tba_fxFull)
+tba_fxBoxLine = function(st, l) {
+  var t = tba_trim(tba_lt(l)); var f = tba_fxFull(Reflect.field(st, "_selectedCharacter"), t);
+  var r = f == t ? l : ["panel", f, tba_li(l)];
+  r;
+};
+tba_stateDetail.set("BattleStatusState", function(st) { var r = []; for (l in tba_gather(st._effectInfoChrome, [], 0)) r.push(tba_fxBoxLine(st, l)); r; });
 // a building upgrade: what it is for (the detail box's second line; the box's name repeats the row), then, on the
 // upgrade list, the next level (BUILDING UPGRADES below). The level rows in full stay for the panel review.
 tba_stateDetail.set("timegame.city.BuildingMenuState", function(st) {
@@ -1114,6 +1143,9 @@ tba_bldBought = function(out, st) {
     if (rows != null) for (nc in rows) now.push((nc == null || nc.level == null) ? -1 : nc.level);
     if (st == tba_bldSt) for (bi in 0...now.length) if (!got && bi < tba_bldLv.length && tba_bldLv[bi] >= 0 && now[bi] > tba_bldLv[bi]) {
       var rec = ["I", "focus"]; tba_bldBuyParts(rec, st, bi); out.push(rec); got = true;
+      // (polish review 2026-12-10, item 31) then the particles left, as P says them (the game updates its counter in the
+      // frame of the purchase, BuildingMenuState._onConfirmSelect L201): "658 Particles left."
+      var pl = tba_counterText(false); if (pl != "") { rec.push("word"); rec.push(pl + " left"); rec.push(""); }
       var d = tba_bldRow(st); if (d != null) { tba_focus = st; tba_item = d[0]; tba_itemKey = d[8]; }
       tba_helpParts([], st, false, 0);
     }
@@ -1223,6 +1255,23 @@ tba_multiHit = function(f) {
 // hero's skill of that short name. The battle status screen's Active Effects rows likewise (review.hx tba_fxFull).
 // Any other option, or a name the game drew in full, is as drawn.
 tba_SkillCls = Type.resolveClass("timegame.Skill");
+// (2026-12-10, item 53, FULL NAMES outside battle) a hero's class on a hero list (the Temple's bind list, the party
+// and reserve choices): CharacterSelectGroup.setCharacters (L168 to L169, outc) draws the definition's className when it
+// has under 11 letters, else its battleName ("Jackal Prst", "Spr Soldier", "Plague Doc"). The option's data is the
+// Character; the line inside the option that reads its battleName is said as the className ("Jackal Priest"), as L and
+// All Heroes already say it. [short, full], or null where the two are the same.
+tba_optClassFull = function(o) {
+  var r = null; var ch = o == null ? null : Reflect.field(o, "data");
+  if (ch != null && tba_CharacterCls != null && Std.is(ch, tba_CharacterCls)) {
+    var cd = null; try { cd = ch.characterDefinition(); } catch (e:Dynamic) { cd = null; }
+    var cl = cd == null ? null : Reflect.field(cd, "className"); var bn = cd == null ? null : Reflect.field(cd, "battleName");
+    if (cl != null && bn != null) {
+      var cs = tba_trim(Std.string(cl)); var bs = tba_trim(Std.string(bn));
+      if (bs != "" && cs != "" && bs != "null" && cs != "null" && bs != cs) r = [bs, cs];
+    }
+  }
+  r;
+};
 tba_fullName = function(st, c, o, text) {
   var r = text; var b = Reg.getBattleState(); var t = tba_trim(text);
   if (b != null && st == b && c != null && o != null && t != "" && (c == b.skillChrome || c == b.itemChrome || c == Reflect.field(b, "breakChrome") || tba_isSubMenu(b, c))) {
@@ -1313,20 +1362,41 @@ tba_navJp = 0; tba_navAgain = false;
 tba_navUp = 0; tba_slSteps = 0;      // (2026-12-07, batch 3 item 45) the directions let go this frame (from the pump), and a slider's steps since the last release
 tba_slHook = 0;      // (the batch 3 review's finding 7) the slider's own steps this frame, its change callback's calls (from the pump)
 tba_navActs = ["up", "down", "left", "right", "pageLeft", "pageRight"];
+// THE DOUBLED BUTTON (polish review 2026-12-10, item 20; keys.cpp): the game can answer one direction press as fresh
+// twice, a frame apart (mission setup: the hero cards read Up or Down and hand the focus to a button, whose own
+// question on the next frame has no delay entry for the held key yet). tba_navPress is the count of fresh direction
+// presses the game has had (from the pump; -1 before the first); tba_navPressAt is that count when a selection's line
+// was last said (sync.hx). A direction read counts as a press only when the count has moved since; the page keys are
+// not counted and read as before.
+tba_navPress = -1; tba_navPressAt = -2;
 tba_navRead = function() {
-  var r = tba_navJp != 0;
+  var fresh = tba_navPress != tba_navPressAt;
+  var r = tba_navJp != 0 && fresh;
   var ls = Reflect.field(InputHandler, "_lastState"); var kd = Reflect.field(InputHandler, "_keyRepeatDelay");
   if (!r && ls != null && kd != null && Reflect.field(InputHandler, "_lastUpdateTicks") == FlxG.game.ticks) {
     var sec = Reflect.field(InputHandler, "SECONDARY_REPEAT_DELAY"); if (sec == null) sec = 0.05;
-    for (a in tba_navActs) if (!r && ls.get(a) == true) { var dl = kd.get(a); if (dl != null && dl > sec + 0.001) r = true; }
+    for (a in tba_navActs) if (!r && (fresh || a == "pageLeft" || a == "pageRight") && ls.get(a) == true) { var dl = kd.get(a); if (dl != null && dl > sec + 0.001) r = true; }
   }
   r;
 };
 tba_navOk = function(st) {
   var ok = !tba_teOn && InputHandler.inputLocked != true;
   if (ok && Reflect.field(Type.getClass(st), "MOVEMENT_LOCKED") == true) ok = false;
-  if (ok) for (c in Chrome.currentChromes) if (ok && c != null && Std.is(c, tba_Dialog) && c.exists && c.alive && c.visible && c.hasInputFocus == true) ok = false;
+  var dsb = tba_dsBox(st);      // (item 23) the distortion box is the one dialogue box whose selection says itself again
+  if (ok) for (c in Chrome.currentChromes) if (ok && c != null && c != dsb && Std.is(c, tba_Dialog) && c.exists && c.alive && c.visible && c.hasInputFocus == true) ok = false;
   ok;
+};
+// THE DISTORTION BOX (polish review 2026-12-10, item 23; owner: "Yeah."). The box a map event opens for a distortion
+// (DistortionDialogState.displayNextDialog L222 to L231: the distortion's own group, then the Dialog "We have experienced
+// space-time distortion!") is said by the dialogue reader and the screen's page (panels.hx); its Dialog then holds the
+// input and reads only select, though Chrome.update asks Up and Down every frame (it moves only with two or more rows).
+// So Up and Down were dead presses (2026-12-08 202251 seq 3323 to 3337, eight presses, nothing said). Now the box is a
+// selection like any other for the edge repeat: taken as said when it first shows (and when its words change), and said
+// again, the dialogue's words and then the page's, at an Up or Down the game reads there. Left and Right stay silent: the
+// game never asks them in a one-column box.
+tba_dsBox = function(st) {
+  var d = st == null || tba_cn(st) != "DistortionDialogState" ? null : Reflect.field(st, "distortionDialog");
+  d != null && d.exists == true && d.alive == true && d.visible != false && d.hasInputFocus == true ? d : null;
 };
 // a focused menu that is not taking the keys this moment: its own lock, or the delay after it is made (Chrome.update)
 tba_navHeld = function(c) { c != null && (Reflect.field(c, "inputLocked") == true || (Reflect.field(c, "inputDelay") != null && c.inputDelay > 0)); };
@@ -1523,7 +1593,8 @@ tba_syncFocus = function(out, st) {
         // (2026-12-08, item 51) a cost drawn as its number with "MP" beside it, a battle skill row's "104" and "MP", is said
         // as one, "104 MP", as the Skills screen says a skill's cost ("18 MP", panels.hx); it had been "Melt Armor, 104, MP."
         var inner = [];
-        if (td >= 2) for (ol in (inBattleList ? tba_gatherNoFx(o, [], 1) : tba_gather(o, [], 1))) if (ol != o) { var ip = [tba_curText(cur, ol, tba_ltx(ol)), tba_li(ol)]; inner.push(ip); }
+        var ocf = inBattleList ? null : tba_optClassFull(o);      // (2026-12-10, item 53) a hero list's class in full (tba_optClassFull)
+        if (td >= 2) for (ol in (inBattleList ? tba_gatherNoFx(o, [], 1) : tba_gather(o, [], 1))) if (ol != o) { var ip = [tba_ownedText(c, o, tba_curText(cur, ol, tba_ltx(ol))), tba_li(ol)]; if (ocf != null && tba_trim(Std.string(ip[0])) == ocf[0]) ip[0] = ocf[1]; inner.push(ip); }
         var ii = 0;
         while (ii < inner.length) {
           var it0 = tba_trim(Std.string(inner[ii][0])); var nx0 = ii + 1 < inner.length ? tba_trim(Std.string(inner[ii + 1][0])) : "";
@@ -1537,6 +1608,19 @@ tba_syncFocus = function(out, st) {
         tba_focus = c; tba_item = o; tba_itemKey = ckey;
         out.push(rec);
       }
+    }
+  } else if (c == null && tba_dsBox(st) != null) {
+    // THE DISTORTION BOX (item 23, above tba_dsBox): its words and the page's, as one line, only at an edge repeat
+    var dsb = tba_dsBox(st); var dt = tba_lt(dsb.dialogText);
+    var pg = tba_pages.get("DistortionDialogState"); var pp = pg == null ? null : pg(st); var precs = pp == null ? [] : pp[1];
+    var dkey = "distortion|" + dt; for (pr in precs) dkey += "|" + pr.join("|");
+    var sameD = tba_focus == dsb && tba_itemKey == dkey;
+    if (!sameD) { tba_focus = dsb; tba_item = dsb; tba_itemKey = dkey; tba_skAdopt = false; }
+    else if (again) {
+      tba_navAgain = true;
+      if (tba_trim(dt) != "") { rec.push("text"); rec.push(dt); rec.push(tba_li(dsb.dialogText)); }
+      for (pr2 in precs) { var k = 2; while (k + 2 < pr2.length) { rec.push(pr2[k]); rec.push(pr2[k + 1]); rec.push(pr2[k + 2]); k += 3; } }
+      out.push(rec);
     }
   } else {
     var rd = tba_screens.get(tba_cn(st));

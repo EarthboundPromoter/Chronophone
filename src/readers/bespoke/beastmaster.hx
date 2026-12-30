@@ -10,9 +10,12 @@
 // his own announcement; so the entry applies only when the fighter who announced last is on the other side.
 // Now: "Khaled: Smack on Brute, Pack Leader." The free turn Pack Leader passes to the beast (level 1) is not drafted:
 // whether the beast's free turn has a record of its own is not read (S20 already leaves Ghalib's refused one unsaid).
+// (2026-12-11) Direct records no skill of its own, so in the Beastmaster's turn the unit who announced last can still be the
+// enemy whose turn came before ("Khaled: Smack on Blue Blob, Pack Leader." for a directed Smack, acceptance 18, 12-03
+// and 12-11). The counter comes in the enemy's turn, so the turn's owner must be on the other side too.
 tba_bx_packLeaderWhen = function(ctx) {
-  var b = Reg.getBattleState();
-  b != null && ctx.lastActor != null && ctx.who != null && tba_teamOf(b, ctx.lastActor) != tba_teamOf(b, ctx.who);
+  var b = Reg.getBattleState(); var tw = b == null ? null : b.selectedCharacter;
+  b != null && ctx.lastActor != null && ctx.who != null && tba_teamOf(b, ctx.lastActor) != tba_teamOf(b, ctx.who) && (tw == null || tba_teamOf(b, tw) != tba_teamOf(b, ctx.who));
 };
 tba_mechAdd("Pack Leader", {trigger: "Pack Leader", triggerWhen: tba_bx_packLeaderWhen});
 

@@ -6,7 +6,11 @@
 #include <ctype.h>
 
 // the defaults, the one copy: the settings start as these, and the settings menu reads its "Default" lines from here
-static const Settings settings_defaults = { 1, 1, 1, 1, 1, 500, 1, 2, 0, 1, 1, 0, 1, 1, 2, 1, 0, 0, 0, 0, 0, 0, 1, 1, "elite, vendor, camp, rescue, reinforcement, boss" };
+static const Settings settings_defaults = { 1, 1, 1, 1, 1, 500, 1, 2, 1, 1, 1, 0, 1, 1, 2, 1, 0, 0, 0, 0, 0, 0, 1, 1, "elite, vendor, camp, rescue, reinforcement, boss" };
+// (dev\REPLAY_INPUTS.md) the replay inputs in the play log, "journal_replay_log": 1 writes the rows a recorded battle is
+// replayed from (jn_in, jn_id, jn_poll, jn_look, jn_set); 0 leaves them out, every spoken line the same. The dev and the ride
+// build's, on by default there; a release has no such line and writes none. Outside the shared table
+int settings_journal_replay_log = 0;
 Settings settings = settings_defaults;
 // the one setting that is words, not a number: the kinds of node the map's points of interest jump between
 static const char *MAP_POINTS_HELP = "mission map: the kinds of node that comma and period (and the pad's right stick left and right) move the game's cursor between, among the nodes the party can still reach. Any of battle, elite, boss, reinforcement, rescue, camp, vendor, unknown, separated by commas.";
@@ -66,6 +70,7 @@ static bool write_file(const wchar_t *path)
     fprintf(f, "# %s settings. One name = value per line; lines starting with # are comments.\n# A missing line means the default. The mod reads this file when the game starts.\n\n", TBA_NAME);
     for (auto &e : entries) fprintf(f, "# %s: %s\n%s = %d\n", e.name, e.help, e.name, *e.v);
     fprintf(f, "# map_points_of_interest: %s\nmap_points_of_interest = %s\n", MAP_POINTS_HELP, settings.map_points);
+    // ==== end of stage 4's block ====
     keys_write(f);      // the mod's keys: their one table is in keys.cpp
     bool ok = !ferror(f);
     if (fclose(f) != 0) ok = false;
@@ -141,6 +146,7 @@ void settings_load()
         int v = atoi(val); bool ok = false;
         // the backlog cap's lines (retired 2026-12-06): read, and set nothing, without a complaint in the log
         if (strcmp(p, "combat_backlog") == 0 || strcmp(p, "speech_rate") == 0) { retired_seen = true; continue; }
+        if (strncmp(p, "journal", 7) == 0) { retired_seen = true; continue; }   // (the journal's old switches, retired 2026-12-24: there is no other path to switch to)
         for (auto &en : entries) if (strcmp(en.name, p) == 0) { *en.v = v < en.lo ? en.lo : v > en.hi ? en.hi : v; ok = true; seen++; }
         if (!ok) log_line("settings", "line %d skipped (unknown name): %s", n, p);
     }

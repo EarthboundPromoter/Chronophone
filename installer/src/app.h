@@ -14,7 +14,7 @@
 #include <vector>
 #include <functional>
 
-#define INSTALLER_VERSION "0.9.83"
+#define INSTALLER_VERSION "0.9.84"
 
 // ---- the mod and the game, in one place
 #define GAME_TITLE L"Time Break Chronicles"

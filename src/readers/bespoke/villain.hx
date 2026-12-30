@@ -29,27 +29,6 @@ tba_mechOn("frame", function(point, ctx, line) {
   r;
 });
 
-// Q7-8: the phase change's own deaths and departures name no cause. At phase 6 VillainPhases kills every active
-// member of the enemy party itself (forcedDeath, a death record with no skill; FINALE_NOTES, lines 362 to 368), and
-// S30's rule took the hero's Defend announced just before as the cause (Q7-7 heard "Thrall C dies, Defend."); at phase
-// 1 Xendros is moved to the map team with no death, and a same-side Protect was taken as the cause of his going (Q7-7
-// heard "Xendros leaves, Protect."). So a death or departure within eight seconds of a phase rise (the deaths come
-// about 1.2 seconds after _phase rises), or a departure into the map team, is said bare: "Thrall C dies."
-tba_vpBare = function(line, who) {
-  var r = line; var c = r.indexOf(", ");
-  if (c > 0 && who != null && StringTools.startsWith(r, tba_name(who) + " ")) r = r.substr(0, c);
-  r;
-};
-tba_mechOn("record", function(point, ctx, line) {
-  var r = line; var b = Reg.getBattleState(); var k = Std.string(ctx.kind);
-  // (Q7-8 live: Xendros's departure into the map team is composed before this file's frame handler first finds the
-  // VillainPhases object, so the map-team test stands on its own; "Xendros leaves, Protect." was heard again)
-  if (r != "" && b != null && (k == "dies" || k == "leaves")) {
-    var mt = Reflect.field(b, "mapTeam"); var inMap = k == "leaves" && mt != null && ctx.who != null && mt.indexOf(ctx.who) >= 0;
-    if (inMap || (tba_vpS != null && b == tba_vpB && FlxG.game.ticks - tba_vpAt < 8000)) r = tba_vpBare(r, ctx.who);
-  }
-  r;
-});
 
 // Not drafted here, by the census: the helper heroes' arrival and turns (S38, S63), Atomize (S52, drafts 5), Alt
 // Reality's Wobble (S51, drafts 5), Dark Mirror's copies (S39), the barrier's ending (its dialog "villain_7" is said as

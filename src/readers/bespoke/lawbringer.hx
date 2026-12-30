@@ -8,5 +8,8 @@
 // with targetCharacter set to the other, so S08's link names the partner on both gain lines: "Brute gains Duel, with
 // Samuel." and "Samuel gains Duel, with Brute." The narrowed target lists are drawn and said as drawn (S35).
 tba_mechAdd("Duel", {link: "with"});
+// (polish item 36) a bond, its name a plain verb, the same both ways: "Samuel dueling Brute.", in Brute's effect list
+// "dueling Samuel" (links.hx, BONDS)
+tba_mechAdd("Duel", {bondVerb: "dueling", bondBy: "dueling"});
 
 "tba ok"

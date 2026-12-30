@@ -1,6 +1,6 @@
 # Chronophone options
 
-How to change Chronophone's settings and keys. This guide is for version 0.9.83.
+How to change Chronophone's settings and keys. This guide is for version 0.9.84.
 
 ## The settings menu
 
@@ -49,7 +49,7 @@ Settings that are on or off take 1 for on and 0 for off.
   history keeps.
 - **update_check** (0 or 1, default 1): 1 asks GitHub once each time the game
   starts whether a newer Chronophone has been released, and if one has, says
-  so after the greeting ("Chronophone 0.9.84 is available."). It sends nothing
+  so after the greeting ("Chronophone 0.9.85 is available."). It sends nothing
   about you or your game, and nothing is downloaded. If the computer is
   offline or GitHub doesn't answer, nothing is said. 0 never asks.
 
@@ -60,11 +60,12 @@ Settings that are on or off take 1 for on and 0 for off.
   - 2: adds every hit, heal and miss, effects gained and lost, and outcome
     words such as RESISTED.
   - 3: adds the attribute popups, such as Power up. Popups that land on
-    several units at once are grouped: "The party: Speed, Power and Toughness
+    several units at once are grouped: "All allies: Speed, Power and Toughness
     up."
 
   Nothing is held back from speech at any battle speed.
-- **combat_as_drawn** (0 or 1, default 0): how numbers are said at
+- **combat_as_drawn** (0 or 1, default 1 from 0.9.84; a file from an older
+  version keeps its own value): how numbers are said at
   combat_verbosity 2 and 3. 0 says the number of every hit. 1 says each
   number as the game draws it, so hits the game draws as one number over a
   unit are said as that one number. For example, a Flurry's eighteen Melt
@@ -97,7 +98,7 @@ Settings that are on or off take 1 for on and 0 for off.
   names them, such as stuns and stat changes. 1 gives a name they share once,
   "Raider A, B and C stunned, 1 star"; 0 gives every unit its whole name,
   "Raider A, Raider B, Raider C stunned, 1 star". When every enemy has the
-  same, the line says "All enemies"; when every hero has it, "The party".
+  same, the line says "All enemies"; when every hero has it, "All allies".
 
 ## Targets and panels
 

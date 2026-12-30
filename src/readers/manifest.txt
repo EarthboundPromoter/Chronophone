@@ -1,6 +1,7 @@
 # The order in which the library runs the reader files (tools/embed_readers.py embeds them in this order; a dev
 # build reads them from this folder). One file per line. A line ending in "/*.hx" means every .hx file in that
-# folder, by name. "#" starts a comment.
+# folder, by name. "#" starts a comment. A line marked "dev:" is a dev build's file only (tools/embed_readers.py). A line marked
+# "ride:" (2026-12-11, rebuild stage 2) is a file of the dev build and the ride build, never a release's.
 core.hx
 battle.hx
 floating.hx
@@ -11,7 +12,16 @@ panels.hx
 ui.hx
 sync.hx
 mechanics.hx
+links.hx
 enemies.hx
 bosses.hx
 describe.hx
 bespoke/*.hx
+journal.hx
+journal_effects.hx
+journal_pictures.hx
+journal_strikes.hx
+journal_life.hx
+journal_attach.hx
+journal_capwords.hx
+journal_compose.hx

@@ -21,7 +21,6 @@ tba_dump = function(o) {
   }
   tba_cn(o) + " { " + w.join(" | ") + " }";
 };
-tba_sceneSaid = [];
 tba_syncScene = function(out, st) {
   var keep = []; var mine = [];
   for (p in tba_evq) { var cn = tba_cn(p[1]); if (cn == "timegame.ui.SpeechBubble" || cn.indexOf("timegame.encounters.actions.") == 0) mine.push(p[1]); else keep.push(p); }
@@ -142,9 +141,6 @@ tba_sceneAction = function(out, st, o) {
   }
   0;
 };
-//@SCENEACT_END
-//@SCENEACT_END
-//@SCENEACT_END
 //@SCENEACT_END
 // "Skip Scene": the prompt a scene shows after one press of select; a second press skips the whole scene.
 // Said when it appears (the press that brings it up is itself the event), with what the second press does.

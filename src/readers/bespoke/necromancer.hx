@@ -3,14 +3,6 @@
 // A hero's or an enemy's bespoke entries and handlers live in a file of its own here (see bespoke/space_marine.hx).
 // The HOUSE RULES at the top of core.hx bind it, and it ends with "tba ok".
 
-// The number's base words, composed as battle.hx tba_dmgLine composes them, for the handlers below that replace a
-// misleading cause.
-tba_bx_necroBase = function(d, t) {
-  var ty = Std.string(d.type); var v = Std.string(Math.round(d.value)); var who = tba_name(t); var r = "";
-  if (ty == "MP") r = who + " loses " + (StringTools.startsWith(v, "-") ? v.substr(1) : v) + " MP";
-  else r = who + " takes " + v + (ty == "Physical" ? "" : " " + ty) + (d.didCrit == true ? ", crit" : "");      // ("crit": owner, 2026-12-06)
-  r;
-};
 
 // B97, Death Shroud and Death's Embrace (drafts-7, 2026-12-01, not yet run). Death Shroud is an aspect (the game's
 // Aspect template; DeathShroud._handlePostProc, DeathShroud.hx line 69, adds its record with durationTurns, the
@@ -30,35 +22,5 @@ tba_mechAdd("Death's Embrace", {trigger: "Death's Embrace", triggerFor: ["Dark B
 // (Q7-8: the handler drafted here became the shared `redirects` field, mechanics.hx REDIRECTED HITS.)
 tba_mechAdd("Pale Servants", {redirects: true});
 
-// B99, Reap at level 3 (drafts-7): "Critical non-boss enemies are killed and removed." Death Shroud grants Reap at
-// level 3. Reap.proc (Reap.hx line 39) tests Character.isCritical on each target; the kill comes with Reap's own hit,
-// so S30's death-cause rule (which names a cause only on a death with no hit just before) says a bare "Brute A dies."
-// The handler names Reap on a death of the other side right after the hero's Reap (the class timegame.skills.Reap,
-// not the enemy skill of the same name), in the same battle turn: "Brute A dies, Reap."
-tba_bx_reapDeath = function(point, ctx, line) {
-  var r = line; var b = Reg.getBattleState(); var ls = tba_lastSkill;
-  if (ctx.kind == "dies" && StringTools.endsWith(r, " dies") && b != null && ls != null && tba_cn(ls) == "timegame.skills.Reap" && tba_lastActor != null && ctx.who != null && tba_teamOf(b, tba_lastActor) != tba_teamOf(b, ctx.who) && b.battleTurns.length == tba_lastTurns)
-    r = r + ", " + tba_mechCause(tba_mech("Reap"), "Reap");
-  r;
-};
-tba_mechOn("record", tba_bx_reapDeath);
-
-// B96, Undying Soul (drafts-7; Q7-5 heard "Sovras loses 128 MP, Shadow Driver."): "Fatal damage converted to
-// SkillType.MP damage, unless MP is too low." Read (UndyingSoul.onFatalDamagePassive, UndyingSoul.hx line 25): the
-// game makes a new MP Damage with canMiss, flag, damage, damageType and target (no skill key of its own; the skill
-// heard was the attacker's). The handler names the trait on an MP loss of a fighter who holds Undying Soul when the
-// number carries a flag or the fighter stands at 1 HP or less (the fatal hit's HP part left him there, heard
-// "Sovras takes 1 Dark."), and its skill, if any, is the other side's: "Sovras loses 128 MP, Undying Soul."
-tba_bx_undying = function(point, ctx, line) {
-  var r = line; var d = ctx.number; var t = ctx.who; var b = Reg.getBattleState(); var sk = ctx.skill;
-  if (r != "" && d != null && t != null && b != null && t.isDummy != true && Std.string(d.type) == "MP" && r.indexOf("Undying Soul") < 0 && Reflect.field(t, "allSkills") != null) {
-    var has = false; for (s in t.allSkills()) if (s != null && Std.string(s.get_name()) == "Undying Soul") has = true;
-    var u = sk == null || tba_cn(sk) == "String" ? null : Reflect.field(sk, "character");
-    var marked = Reflect.field(d, "flag") != null || (t.hp != null && t.hp <= 1);
-    if (has && marked && (u == null || tba_teamOf(b, u) != tba_teamOf(b, t))) r = tba_bx_necroBase(d, t) + ", " + tba_mechCause(tba_mech("Undying Soul"), "Undying Soul");
-  }
-  r;
-};
-tba_mechOn("number", tba_bx_undying);
 
 "tba ok"

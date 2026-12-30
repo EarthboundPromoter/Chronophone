@@ -17,6 +17,10 @@ tba_mechAdd("Spell Refraction", {trigger: "Spell Refraction", triggerSame: true}
 // link: the record's targetCharacter, else the user of the skill that made it.) Level 3's hit on an enemy that
 // casts a Spell carries Arcane Conduit, which S05 names ("Acolyte takes 60 Energy, Arcane Conduit."); no entry.
 tba_mechAdd("Arcane Conduit", {link: "to"});
+// (polish fix 5, 2026-12-10, read: ArcaneConduit lines 55 and 64) a record on the other side's list, and the caster's
+// with that record in its data: the caster's record finds its partner, the list, there (links.hx tba_bondDataOf), so
+// it is the bond's, "[caster]'s Arcane Conduit on all enemies.", with no gain line of its own beside it
+tba_mechAdd("Arcane Conduit", {bondData: true});
 
 // B128, Feedback: "Target takes 1x Focus SkillType.Energy damage after using SkillType.Attack skills. Stacks." Its hit
 // carries Feedback (S05: "Brute takes 50 Energy, Feedback.") and its stacks are counted by S06 ("Brute: Feedback

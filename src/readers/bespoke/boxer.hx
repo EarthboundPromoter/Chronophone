@@ -10,11 +10,6 @@
 // default) the default is to say the settled HP with the loss, which is what the game draws at that moment: "Curtis
 // loses Adrenaline Rush, HP 220/900." The census's "Curtis takes 60, Adrenaline Rush" would need the amount, which no
 // number carries.
-tba_bx_rushLoss = function(point, ctx, line) {
-  var r = line; var c = ctx.who;
-  if (point == "lose" && r != "" && c != null && c.isDummy != true && c.hp != null) r = r + ", HP " + Std.string(Math.round(c.hp)) + "/" + Std.string(Math.round(c.maxHP()));
-  r;
-};
-tba_mechAdd("Adrenaline Rush", {fn: tba_bx_rushLoss});
+tba_mechAdd("Adrenaline Rush", {after: "hp"});
 
 "tba ok"

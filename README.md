@@ -1,6 +1,6 @@
 # Chronophone
 
-**Version 0.9.83 — beta**
+**Version 0.9.84 — beta**
 
 A screen-reader mod for **Time Break Chronicles**. It speaks the menus,
 dialogue, scenes, mission map and battles through your screen reader (via
@@ -41,13 +41,13 @@ it. Your `Chronophone.ini`, map marks and logs are kept.
 The installer is not code-signed, so Windows may show "Windows protected your
 PC" when you run it. Choose More info, then Run anyway.
 
-**By hand.** Extract `Chronophone-0.9.83.zip` from the same release into the
+**By hand.** Extract `Chronophone-0.9.84.zip` from the same release into the
 game folder, the one containing `TimeBreak.exe`. That adds `lime.dll`,
 `prism.dll`, `Chronophone_descriptions.txt` and a `Chronophone` folder. No
 game files are changed, and no loader is needed: the game picks up `lime.dll`
 by itself.
 
-Either way, the mod announces "Chronophone 0.9.83" when the game starts.
+Either way, the mod announces "Chronophone 0.9.84" when the game starts.
 
 **Updates.** Once per launch the mod asks GitHub whether a newer version is
 out, and says so if one is. Nothing about you is sent. Turn it off in the
@@ -81,9 +81,11 @@ The mod follows the game's cursor and speaks whatever is selected.
   Ctrl+Up and Ctrl+Down step through the panel too, and the selection stays
   where it is. On the mission map they still walk the routes.
 - **Battles** are narrated as they happen: turns, skills, hits, heals and
-  misses with their causes, effects, and units joining, leaving or falling.
-  Stuns and stat changes on several units come as one line. Targets, quick
-  checks and the status screen say front or back. Tab opens the battle status
+  misses with their causes, effects and who gave them, and units joining,
+  leaving or falling. A hit is one line with everything that added to it, and
+  leads with critical or downed when it causes them. Repeated results are
+  combined with a count, and changes to several units come as one line.
+  Targets, quick checks and the status screen say front or back. Tab opens the battle status
   screen. The battle log reads line by line with Home and End.
 - **The mission map** speaks each node as the cursor moves: its kind
   (Battle, Elite, Boss, Vendor, Camp, Rescue, Reinforcement or Unknown), a
@@ -202,10 +204,11 @@ Every screen and every class's battle mechanics have been worked through in
 the live game by scripted runs, and the early game has been played with the
 mod. A full campaign hasn't.
 
-Battle speech is detailed. Each strike is one sentence, heals are totalled,
-stat changes and stuns are grouped, and nothing is held back at faster battle
-speeds: every line is spoken. With Numbers set to As drawn, the numbers are
-said as the game draws them instead of one by one.
+Battle speech is detailed, and was rebuilt in 0.9.84. Nothing is held back at
+faster battle speeds: every line is spoken. The numbers are said as the game
+draws them by default; the Numbers setting can say every hit instead. The
+rebuilt speech has mostly been played with numbers as drawn, so if a line
+sounds wrong with every hit said, please report it.
 
 A few rare mechanics are only partly covered.
 
